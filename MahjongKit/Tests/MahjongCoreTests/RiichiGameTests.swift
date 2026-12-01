@@ -341,7 +341,7 @@ import Testing
         let events = try g.apply(.abortHand, by: 0)
         #expect(events.contains { if case .aborted = $0 { true } else { false } })
         let r = try #require(g.result)
-        #expect(r.winner == nil && r.headline == "Abortive draw" && r.note?.contains("nine different") == true)
+        #expect(r.winner == nil && r.headline == "Abortive draw" && r.note == "Nine different terminals and honors were dealt to @0")
         #expect(r.payments == [0, 0, 0, 0] && r.dealerKeeps == true)
         // Eight kinds are not enough.
         let eight = Game(rules: .riichi, hands: [TileFace.parse("19m 19p 19s ES 2345m 5p"), filler, filler, filler],
@@ -426,7 +426,7 @@ import Testing
         try g.apply(.discard(try #require(g.lastDrawnID)), by: 1)
         let r = try #require(g.result)
         #expect(r.winner == nil && r.headline == "Exhaustive draw")
-        #expect(r.note?.hasPrefix("East discarded only terminals and honors") == true)
+        #expect(r.note == "A mangan for discarding only terminals and honors, none of them called: @0")
         // A dealer's self-drawn mangan: 4,000 from everyone, in place of the ready-hand payments.
         #expect(r.payments == [12000, -4000, -4000, -4000])
     }

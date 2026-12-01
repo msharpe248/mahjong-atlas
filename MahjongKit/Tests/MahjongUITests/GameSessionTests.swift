@@ -590,4 +590,51 @@ import MahjongCore
         #expect(s.match.scores == [25_000, 25_000, 25_000, 25_000])
         #expect(Set(s.plans.map(\.name)).isSubset(of: ["Concealed hand", "All Simples", "Value Pung", "All Pungs", "Half Flush", "Full Flush", "Seven Pairs", "Thirteen Orphans"]))
     }
+
+    // MARK: Sichuan
+
+    @MainActor private func sichuanSession() -> GameSession {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        // The human deals with a hand waiting on the 2 or 5 of Dots, holding two Bamboo tiles too.
+        let filler = TileFace.parse("147m 258m 369m 1479p")
+        let game = Game(rules: .sichuan, hands: [TileFace.parse("123m 456m 78m 22p 55p 5s"), filler, filler, filler],
+                        wall: TileFace.parse("8p 8p 8p 6p 6p 6p 3p 3p 3p 4p 4p 7s"), dealer: 0)
+        var match = Match(config: MatchConfig(rules: .sichuan, hands: 1), seed: 7)
+        match.game = game
+        return GameSession(match: match, settings: settings, persists: false)
+    }
+
+    @Test @MainActor func aSichuanHandStartsByChoosingASuitToGiveUp() throws {
+        let s = sichuanSession()
+        #expect(s.mode == .voidSuit)
+        s.requestHint()
+        #expect(s.hint == .voidSuit(.bamboo), "the hint is the suit there is least of")
+        #expect(s.hintText == "Give up Bamboo: you hold the least of it")
+        s.voidSuit(.bamboo)
+        #expect(s.voidedSuit(0) == .bamboo)
+        // The computer players have not chosen yet, so play has not started.
+        #expect(s.mode == .waiting)
+        s.stop()
+    }
+
+    @Test @MainActor func tilesOfTheSuitGivenUpMustGoFirstAndTheGameSaysSo() async throws {
+        let s = sichuanSession()
+        s.fastForDemo = true
+        s.voidSuit(.bamboo)
+        s.start()
+        for _ in 0..<100 where s.mode != .discard { try await Task.sleep(for: .milliseconds(20)) }
+        #expect(s.mode == .discard)
+        let character = try #require(s.handTiles.first { $0.face.suit == .characters })
+        s.discard(character.id)
+        #expect(s.notice == "You gave up Bamboo, so those tiles have to go first.")
+        #expect(s.handTiles.count == 14)
+        let bamboo = try #require(s.handTiles.first { $0.face.suit == .bamboo })
+        s.discard(bamboo.id)
+        #expect(s.handTiles.count == 13)
+        s.stop()
+    }
 }

@@ -47,6 +47,10 @@ public struct ChineseWin: Sendable {
     public var isDealer = false
     /// Hands in a row the dealer has kept the deal before this one.
     public var dealerStreak = 0
+    /// Sichuan: the suit the winner gave up, and whether the winning tile was thrown straight
+    /// after a kong.
+    public var voidSuit: Suit?
+    public var isKongDiscard = false
     /// Hong Kong: seven pairs are being played as a winning hand.
     public var allowsSevenPairs = false
     /// Riichi: the winner had declared riichi; on the first turn; and won within a turn of it.

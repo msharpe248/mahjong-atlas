@@ -115,6 +115,20 @@ struct PlayerBadge: View {
                         .font(.system(size: (compact ? 12 : 13) * k, weight: .semibold))
                         .foregroundStyle(look.theme.text.color)
                         .lineLimit(1)
+                    if game.hasWon(seat) {
+                        // Sichuan: this player has gone out and is watching the rest.
+                        Text("Won")
+                            .font(.system(size: (compact ? 9 : 10) * k, weight: .heavy))
+                            .foregroundStyle(look.theme.onAccent.color)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(look.theme.accent.color, in: Capsule())
+                    } else if let gone = session.voidedSuit(seat) {
+                        // The suit this player gave up: they will throw any tile of it.
+                        Text("no \(["萬", "●", "‖"][gone.rawValue])")
+                            .font(.system(size: (compact ? 9 : 10) * k, weight: .semibold))
+                            .foregroundStyle(look.theme.secondaryText.color)
+                            .accessibilityLabel("gave up \(GameSession.suitName(gone))")
+                    }
                     if game.hasDeclaredRiichi(seat) {
                         // The stake on the table, as a mark by the name.
                         Text(session.readyTitle)
@@ -346,7 +360,8 @@ struct Compass: View {
 
     var body: some View {
         let game = session.game
-        let round = session.isAmerican ? "Hand \(session.match.handNumber)" : "\(game.prevalentWind.name) round"
+        // Rules without winds have no round to name.
+        let round = session.isAmerican || session.rules == .sichuan ? "Hand \(session.match.handNumber)" : "\(game.prevalentWind.name) round"
         Group {
             if size < 56 {
                 // Tight on space: one line.

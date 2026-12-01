@@ -1,6 +1,6 @@
 # Mahjong
 
-Mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi and American rules, scoring,
+Mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan and American rules, scoring,
 and one human against three computer players. Swift and SwiftUI only; no third-party code.
 
 ## Layout
@@ -36,7 +36,7 @@ xcodebuild -project Mahjong.xcodeproj -scheme "Mahjong iOS" \
 Before shipping, change `PRODUCT_BUNDLE_IDENTIFIER` (currently `com.example.mahjong`) and set
 your development team on both targets.
 
-Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|american` deals immediately,
+Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|american` deals immediately,
 `--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,
 `--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
 `--sheet newGame|help|reference|tiles|scores|settings` opens a screen. A `--demo` match is never
@@ -59,6 +59,9 @@ the last ten loose, earlier ones in a chart with counts), one loose pile, or by 
 - `ChineseScorer` scores a finished hand against all 81 patterns and picks the best reading.
 - `HongKongScorer` does the same in faan and `TaiwaneseScorer` in tai (sixteen-tile hands of
   five sets, with the dealer keeping the deal: `RuleSet.setsInHand`, `reserve`, `dealerRepeats`).
+- `SichuanScorer` scores in fan. Sichuan adds a phase for giving up a suit, pays kongs and wins
+  as they happen (`Game.ledger`), and lets a hand continue after a win (`Game.wonSeats`) until
+  three players have won, with an end-of-wall settlement.
 - `RiichiScorer` scores yaku in han with fu and the points table. Riichi's extra rules live in
   `Game` beside the shared path: the dead wall and dora indicators, riichi declarations
   (`Action.riichi`, `RiichiState`), furiten, counters and stakes, and drawn-hand payments. The rule sets other than American ("classic" ones,

@@ -78,6 +78,7 @@ struct ActionBar: View {
             if c.step == .courtesyPass { return "Courtesy pass: choose \(count) for \(session.name((session.seat + 2) % 4))" }
             let target = session.name((session.seat + c.step.offset) % 4)
             return "\(c.step.title) (to \(target))" + (blind ? " — fewer is a blind pass" : "")
+        case .voidSuit: return "Choose a suit to give up for this hand"
         case .vote: return "Do a second Charleston?"
         case .courtesyOffer: return "Courtesy pass: how many tiles will you trade across?"
         case .finished: return session.game.result?.headline
@@ -130,6 +131,13 @@ struct ActionBar: View {
                 session.passCharleston()
             }
             .disabled(!ready)
+        case .voidSuit:
+            sortButton(withSort)
+            TableButton(compact ? "" : "Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }
+                .accessibilityLabel("Hint")
+            ForEach(Suit.allCases, id: \.self) { suit in
+                TableButton(GameSession.suitName(suit), prominent: true) { session.voidSuit(suit) }
+            }
         case .vote:
             sortButton(withSort)
             TableButton("Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }

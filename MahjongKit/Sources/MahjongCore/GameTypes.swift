@@ -58,6 +58,8 @@ public enum Action: Codable, Sendable, Hashable {
     case riichi(Int)
     /// Riichi, with abortive draws: call the hand off for nine different terminals and honors.
     case abortHand
+    /// Sichuan: name the suit to give up for this hand.
+    case voidSuit(Suit)
     /// Declare mahjong on a self-drawn tile.
     case declareWin
     case concealedKong(TileFace)
@@ -72,6 +74,8 @@ public enum Action: Codable, Sendable, Hashable {
 
 public enum Phase: String, Codable, Sendable {
     case charleston
+    /// Sichuan: each player is choosing the suit they will give up.
+    case voiding
     /// The current player holds an extra tile and must discard (or win, kong, swap a joker).
     case turn
     /// Other players may claim the last discard.
@@ -153,8 +157,13 @@ public struct HandResult: Codable, Sendable {
     public var dealerKeeps: Bool?
     public var sticksLeft: Int?
     public var readySeats: [Seat]?
-    /// Why a hand ended without anyone winning or the wall running out.
+    /// Why a hand ended without anyone winning or the wall running out. Players are written
+    /// as `@0` to `@3`, for whoever shows it to put names to.
     public var note: String?
+    /// A heading to use for a hand nobody won, in place of the usual one.
+    public var title: String?
+    /// Who deals the next hand, where the rules decide that from this one (Sichuan).
+    public var nextDealer: Seat?
     /// Riichi: anyone else who won on the same discard.
     public var otherWinners: [OtherWinner]?
 }
@@ -194,6 +203,10 @@ public enum GameEvent: Sendable, Equatable {
     case wallExhausted
     /// The hand was called off early, for the reason given.
     case aborted(String)
+    /// Sichuan: everyone has named the suit they are giving up.
+    case suitsVoided
+    /// Sichuan: points changed hands at once for a kong.
+    case kongPaid(Seat, Int)
 }
 
 public enum GameError: Error, Equatable {
@@ -211,6 +224,8 @@ public struct TurnOptions: Sendable {
     /// Riichi, with abortive draws: the hand may be called off (nine different terminals and
     /// honors on the first turn).
     public var canAbort = false
+    /// Sichuan: with four tiles or fewer left in the wall, a hand that can win has to.
+    public var mustWin = false
     public var concealedKongs: [TileFace] = []
     public var addKongs: [TileFace] = []
     public var jokerExchanges: [JokerExchange] = []

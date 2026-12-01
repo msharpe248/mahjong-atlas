@@ -90,7 +90,7 @@ extension RuleSet {
         case .chinese: ChineseScorer.minimumPoints
         case .hongKong: HongKongScorer.minimumFaan
         case .riichi: 1
-        case .taiwanese, .american: 0
+        case .taiwanese, .sichuan, .american: 0
         }
     }
 
@@ -100,6 +100,7 @@ extension RuleSet {
         case .hongKong: "\(n) faan"
         case .taiwanese: "\(n) tai"
         case .riichi: "\(n) han"
+        case .sichuan: "\(n) fan"
         default: "\(n) point\(n == 1 ? "" : "s")"
         }
     }
@@ -110,6 +111,7 @@ extension RuleSet {
         case .hongKong: "faan"
         case .taiwanese: "tai"
         case .riichi: "han"
+        case .sichuan: "fan"
         default: "points"
         }
     }

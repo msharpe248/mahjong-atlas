@@ -22,7 +22,7 @@ struct HelpTopic: Identifiable, Hashable {
     var american = false
     var sections: [Section]
 
-    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, americanPlay, americanScoring, controls]
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, americanPlay, americanScoring, controls]
 
     static let tiles = HelpTopic(
         id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
@@ -258,6 +258,48 @@ struct HelpTopic: Identifiable, Hashable {
             Section(heading: "Two rarer rules", bullets: [
                 "If the wall runs out and every tile you discarded was a terminal or an honor, with none of them called, you are paid as for a self-drawn mangan.",
                 "If you discard the tile that gives another player their third dragon pung or fourth wind pung, and they go on to win with all three dragons or all four winds, you pay for it: the whole hand if they draw the winning tile, half if someone else discards it.",
+            ]),
+        ])
+
+    static let sichuan = HelpTopic(
+        id: "sichuan", title: "Sichuan Bloody Battle", icon: "flame.fill",
+        summary: "Give up a suit, no chows, and the hand goes on until three players have won.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "Sichuan mahjong uses only the three suits: 108 tiles, with no winds, dragons or flowers. It is fast, and a hand does not stop at the first win.",
+            ], bullets: [
+                "Before play, everyone names one suit to give up. You must throw away every tile of that suit before anything else, and you cannot win while you hold one.",
+                "There are no chows. You may pung and kong, from any player.",
+                "When someone wins, they are paid at once and drop out. The others play on until three have won or the wall is gone.",
+                "If more than one player can win on a discard, they all do.",
+                "With four tiles or fewer left in the wall, a hand that can win has to.",
+            ]),
+            Section(heading: "Scoring", body: [
+                "Any complete hand wins: four sets and a pair, or seven pairs. Each fan doubles what it is paid, up to three fan. The full table is under Winning Hands.",
+            ], bullets: [
+                "A plain hand pays 1. One fan pays 2, two fan 4, three or more 8.",
+                "All Pungs, All Simples and drawing the winning tile yourself are 1 fan each.",
+                "A Full Flush and Seven Pairs are 2 fan each.",
+                "Each four of a kind in the hand is a Root, worth 1 fan, whether or not you declared it as a kong.",
+            ], tiles: [
+                Example(caption: "Full Flush", notation: "123m 456m 789m 234m 55m"),
+                Example(caption: "Seven Pairs with a Root", notation: "1111m 3344m 5566p 99p"),
+            ]),
+            Section(heading: "Who pays", bullets: [
+                "A win on a discard is paid by the player who threw the tile.",
+                "A self-drawn win is paid by everyone still playing.",
+                "A kong is paid for the moment it is made: 2 from everyone still playing for a concealed kong, 2 from the discarder for a kong made on a discard, and 1 from everyone still playing for adding a fourth tile to a pung.",
+                "Players who have already won neither pay nor collect anything further.",
+            ]),
+            Section(heading: "If the wall runs out", body: [
+                "The players still in settle up.",
+            ], bullets: [
+                "Anyone still holding the suit they gave up pays 8 to each player with a ready hand.",
+                "Anyone else who is not ready pays each ready player what that hand could have won at best.",
+                "Anyone not ready gives back whatever they were paid for kongs.",
+            ]),
+            Section(heading: "The next hand", bullets: [
+                "The first player to win deals the next hand. If nobody won, the deal stays where it was.",
             ]),
         ])
 

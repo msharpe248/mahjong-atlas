@@ -127,6 +127,17 @@ import MahjongUI
             done.recordResult()
             render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/riichi-result-mac.png", scale: 1)
         }
+        if which == "all" || which == "sichuan" {
+            let match = midGame(.sichuan, seed: 31, minDiscards: 30)
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/sichuan-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/sichuan-phone-tall.png")
+            var done = midGame(.sichuan, seed: 31, minDiscards: 10_000)
+            done.recordResult()
+            render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/sichuan-result-mac.png", scale: 1)
+            // The choice of suit at the start of a hand.
+            render(table(app, Match(config: MatchConfig(rules: .sichuan, hands: 4), seed: 31), size: CGSize(width: 1240, height: 820)),
+                   to: out + "/sichuan-choose-mac.png", scale: 1)
+        }
         if which == "all" || which == "result" {
             var done = midGame(.chinese, seed: 21, minDiscards: 10_000)
             done.recordResult()
@@ -215,6 +226,7 @@ extension Screens {
             case .discard(let id): session.discard(id)
             case .riichi: session.declareRiichi()
             case .abortHand: session.abortHand()
+            case .voidSuit(let suit): session.voidSuit(suit)
             case .declareWin: session.declareWin()
             case .concealedKong(let f): session.kong(f, concealed: true)
             case .addKong(let f): session.kong(f, concealed: false)

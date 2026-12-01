@@ -85,10 +85,18 @@ struct ResultView: View {
                 Text(subtitle(result!))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            } else if let title = result?.title {
+                // Sichuan: the wall ran out before anyone won, and the hand was settled.
+                Text(title)
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                Text("The wall ran out before anyone went out. " + (result?.note.map { "\(session.naming($0))." } ?? "Nothing was owed."))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             } else if let note = result?.note, result?.readySeats == nil {
                 Text("Abortive draw")
                     .font(.system(size: 28, weight: .heavy, design: .rounded))
-                Text("\(note). The hand is called off: no points change hands, and the dealer keeps the deal.")
+                Text("\(session.naming(note)). The hand is called off: no points change hands, and the dealer keeps the deal.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -97,7 +105,7 @@ struct ResultView: View {
                 Text("Exhaustive draw")
                     .font(.system(size: 28, weight: .heavy, design: .rounded))
                 let names = ready.map { $0 == session.seat ? "You" : session.name($0) }
-                Text(result?.note.map { "The wall ran out. \($0)." }
+                Text(result?.note.map { "The wall ran out. \(session.naming($0))." }
                      ?? (ready.isEmpty ? "The wall ran out and nobody was ready, so no points change hands."
                          : ready.count == 4 ? "The wall ran out with everyone ready, so no points change hands."
                          : "The wall ran out. Ready: \(names.joined(separator: ", ")). The others pay 3,000 between them."))
@@ -120,6 +128,8 @@ struct ResultView: View {
     }
 
     private func subtitle(_ r: HandResult) -> String {
+        // Sichuan: several players may have won in different ways; each is listed below.
+        if session.rules == .sichuan { return "\(session.name(r.winner ?? 0) == "You" ? "Your" : session.name(r.winner ?? 0) + "'s") hand: \(r.headline)" }
         let how = r.loser.map { "on \($0 == session.seat ? "your" : session.name($0) + "'s") discard" } ?? "by self-draw"
         return "\(r.headline) \(how)"
     }
@@ -164,7 +174,7 @@ struct ResultView: View {
         VStack(spacing: 0) {
             ForEach(result.lines) { line in
                 HStack(alignment: .firstTextBaseline) {
-                    Text(line.name).font(.system(size: 15, weight: .semibold))
+                    Text(session.naming(line.name)).font(.system(size: 15, weight: .semibold))
                     Text(line.detail).font(.system(size: 13)).foregroundStyle(.secondary)
                     Spacer()
                     Text("\(line.points)").font(.system(size: 15, weight: .semibold).monospacedDigit())

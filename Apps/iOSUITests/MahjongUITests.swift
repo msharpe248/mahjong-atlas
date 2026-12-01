@@ -225,6 +225,24 @@ final class MahjongUITests: XCTestCase {
         attach(app, "riichi-result")
     }
 
+    @MainActor
+    func testASichuanHandStartsWithASuitChoiceAndPlaysThrough() {
+        var app = launch("--demo", "sichuan", "--seed", "31")
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+        // Before any tile is played, you choose a suit to give up.
+        let dots = app.buttons["Dots"]
+        XCTAssertTrue(dots.waitForExistence(timeout: 5), "The three suits should be offered")
+        XCTAssertTrue(app.buttons["Characters"].exists && app.buttons["Bamboo"].exists)
+        attach(app, "sichuan-choose")
+        dots.tap()
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label == 'gave up Dots'")).firstMatch.waitForExistence(timeout: 5)
+                      || !dots.exists, "The choice should be shown by your name")
+        app.terminate()
+        app = launch("--demo", "sichuan", "--seed", "31", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should run until three have won or the wall is gone")
+        attach(app, "sichuan-result")
+    }
+
     // MARK: - Advanced play
 
     @MainActor

@@ -141,7 +141,7 @@ public struct Tile: Hashable, Codable, Sendable, Identifiable {
 }
 
 public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
-    case chinese, hongKong, taiwanese, riichi, american
+    case chinese, hongKong, taiwanese, riichi, sichuan, american
 
     public var id: String { rawValue }
     public var title: String {
@@ -150,6 +150,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         case .hongKong: "Hong Kong"
         case .taiwanese: "Taiwanese"
         case .riichi: "Japanese Riichi"
+        case .sichuan: "Sichuan Bloody Battle"
         case .american: "American"
         }
     }
@@ -159,6 +160,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         case .hongKong: "144 tiles · chows, pungs and kongs · simple scoring in faan"
         case .taiwanese: "144 tiles · sixteen-tile hands of five sets · the dealer keeps the deal by winning"
         case .riichi: "136 tiles · riichi, dora and furiten · a hand needs a yaku"
+        case .sichuan: "108 tiles · give up a suit · no chows · play on until three have won"
         case .american: "152 tiles · jokers · Charleston · hands from the card"
         }
     }
@@ -167,8 +169,9 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
     /// suit is red.
     public func makeTiles(redFives: Bool = false) -> [Tile] {
         var faces: [TileFace] = []
-        for i in 0..<34 { faces += Array(repeating: TileFace(index: i), count: 4) }
-        if self != .riichi { for i in 34...41 { faces.append(TileFace(index: i)) } }
+        // Sichuan is played with the three suits alone.
+        for i in 0..<(self == .sichuan ? 27 : 34) { faces += Array(repeating: TileFace(index: i), count: 4) }
+        if self != .riichi && self != .sichuan { for i in 34...41 { faces.append(TileFace(index: i)) } }
         if self == .american { faces += Array(repeating: .joker, count: 8) }
         var redLeft: Set<Int> = redFives ? [4, 13, 22] : []
         return faces.enumerated().map { Tile(id: $0.offset, face: $0.element, red: redLeft.remove($0.element.index) != nil) }

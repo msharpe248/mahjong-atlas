@@ -146,6 +146,21 @@ extension ChineseGoal {
     }
 }
 
+extension ChineseGoal {
+    /// What a Sichuan hand can aim for. Any complete hand wins, and winning early matters
+    /// more than winning big, so the plain hand is the usual target.
+    static let sichuan: [ChineseGoal] = {
+        var g: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 3, kind: .plain, basic: true)]
+        func mask(_ allowed: (Int) -> Bool) -> [Bool] { (0..<34).map(allowed) }
+        g.append(ChineseGoal(name: "All Pungs", value: 6, kind: .filter(mask: mask { $0 < 27 }, pungsOnly: true), basic: true))
+        for s in 0..<3 {
+            g.append(ChineseGoal(name: "Full Flush", value: 12, kind: .filter(mask: mask { $0 / 9 == s }, pungsOnly: false), basic: true))
+        }
+        g.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs))
+        return g
+    }()
+}
+
 /// What a Chinese hand is working toward, for hints and the helper panel.
 public struct ChinesePlan: Sendable, Identifiable {
     public var name: String
@@ -185,6 +200,7 @@ struct ChineseBrain {
         case .hongKong: all = ChineseGoal.hongKong
         case .taiwanese: all = ChineseGoal.taiwanese
         case .riichi: all = ChineseGoal.riichi(seat: game.seatWind(seat), round: game.prevalentWind)
+        case .sichuan: all = ChineseGoal.sichuan
         default: all = ChineseGoal.all
         }
         if game.plays(.sevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }
@@ -193,7 +209,9 @@ struct ChineseBrain {
 
     var state: State {
         let p = game.players[seat]
-        return State(counts: p.hand.map(\.face).counts34, melds: p.melds.map {
+        // Sichuan: tiles of the suit given up are not part of any plan; they are thrown first.
+        let gone = game.voided?[seat] ?? nil
+        return State(counts: p.hand.map(\.face).filter { gone == nil || $0.suit != gone }.counts34, melds: p.melds.map {
             ChineseMeld($0.kind == .chow ? .chow : $0.kind == .pung ? .pung : .kong, $0.face, concealed: $0.concealed)
         })
     }
@@ -353,6 +371,14 @@ struct ChineseBrain {
         switch game.phase {
         case .turn: return turn(&rng)
         case .claims, .robKong: return .claim(claim(&rng))
+        case .voiding:
+            // Give up the suit there is least of, breaking ties towards the scrappier one.
+            let hand = game.players[seat].hand.map(\.face)
+            let suit = Suit.allCases.min { a, b in
+                let (x, y) = (hand.filter { $0.suit == a }, hand.filter { $0.suit == b })
+                return (x.count, Set(x).count) < (y.count, Set(y).count)
+            }
+            return .voidSuit(suit ?? .characters)
         default: return .claim(.pass)
         }
     }
@@ -363,6 +389,10 @@ struct ChineseBrain {
         // Nine scattered terminals and honors: call the hand off, unless there are so many
         // that thirteen orphans is in reach.
         if options.canAbort, ChineseScorer.orphans.filter({ state.counts[$0] > 0 }).count < 11 { return .abortHand }
+        // Sichuan: the suit given up goes first.
+        if let gone = game.voided?[seat] ?? nil, let tile = game.players[seat].hand.last(where: { $0.face.suit == gone }) {
+            return .discard(tile.id)
+        }
         // After riichi the hand is locked: kong if that is allowed (it turns up another dora),
         // otherwise the drawn tile goes straight back out.
         if let must = options.mustDiscard {

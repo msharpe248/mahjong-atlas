@@ -116,6 +116,14 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
+            case .sichuan: ScoringTable(rows: SichuanFan.allCases.map(ScoringRow.init), search: search, intro: "A hand is four sets and a pair, or seven pairs, in at most two suits. Add up the fan for everything that applies. Each fan doubles what the hand is paid, up to \(SichuanScorer.cap) fan. There is no minimum: a plain hand wins.") {
+                Section("What is paid") {
+                    Text("A hand pays 1, doubled for each fan: 2 at one fan, 4 at two, 8 at three or more. A win on a discard is paid by the player who threw the tile. A self-drawn hand is paid by everyone still playing.")
+                    Text("A kong is paid for at once: 2 from every player still in for a concealed kong, 2 from the discarder for a kong made on a discard, 1 from every player still in for adding to a pung.")
+                    Text("If the wall runs out, a player still holding the suit they gave up pays every ready player 8. A player who is not ready pays each ready player what that hand could have won, and gives back anything they were paid for kongs.")
+                }
+                .font(.subheadline)
+            }
             case .american: CardList(search: search)
             }
         }
@@ -143,6 +151,10 @@ struct ScoringRow: Identifiable {
     init(_ y: RiichiYaku) {
         let open = y.isYakuman ? "" : y.openHan == 0 ? " (–)" : y.openHan == y.closedHan ? "" : " (\(y.openHan))"
         (id, name, localName, value, group, summary) = (y.rawValue, y.name, y.japaneseName + open, y.isYakuman ? 13 : y.closedHan, y.group.rawValue, y.summary)
+    }
+
+    init(_ f: SichuanFan) {
+        (id, name, localName, value, group, summary) = (f.rawValue, f.name, f.chineseName, f.fan, f.group.rawValue, f.summary)
     }
 
     init(_ t: TaiwaneseTai) {

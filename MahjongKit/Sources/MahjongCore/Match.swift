@@ -130,7 +130,9 @@ public struct Match: Codable, Sendable {
         }
         handNumber += 1
         let n = handNumber - 1
-        game = Game(rules: config.rules, dealer: (firstDealer + passes) % 4, prevalentWind: Wind(rawValue: (passes / 4) % 4)!,
+        // Sichuan: whoever won first deals next, and the deal stays put after a drawn hand.
+        let dealer = lastResult?.nextDealer ?? (firstDealer + passes) % 4
+        game = Game(rules: config.rules, dealer: dealer, prevalentWind: Wind(rawValue: (passes / 4) % 4)!,
                     seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston, houseRules: config.activeHouseRules)
         game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         game.dealerStreak = dealerStreak

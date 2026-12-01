@@ -18,6 +18,8 @@ public final class GameSession {
         case charlestonPass(count: Int, blind: Bool)
         case vote
         case courtesyOffer
+        /// Sichuan: choosing the suit to give up.
+        case voidSuit
         case finished
     }
 
@@ -150,6 +152,7 @@ public final class GameSession {
         if game.phase == .finished { return .finished }
         guard game.seatsToAct.contains(seat) else { return .waiting }
         switch game.phase {
+        case .voiding: return .voidSuit
         case .turn: return .discard
         case .claims, .robKong: return .claim
         case .charleston:
@@ -198,6 +201,7 @@ public final class GameSession {
         case .discard(let id): return "Discard the \(tileName(id))"
         case .riichi(let id): return "Declare \(readyWord), discarding the \(tileName(id))"
         case .abortHand: return "Call the hand off: nine different terminals and honors"
+        case .voidSuit(let suit): return "Give up \(Self.suitName(suit)): you hold the least of it"
         case .declareWin: return "Declare Mahjong!"
         case .concealedKong(let f), .addKong(let f): return "Declare a kong of \(f.name(american: isAmerican))"
         case .exchangeJoker(let id, let owner, _): return "Swap your \(tileName(id)) for \(name(owner))'s joker"
@@ -465,11 +469,19 @@ public final class GameSession {
 
     public func discard(_ id: Int) {
         guard mode == .discard else { return }
-        // Riichi: a tile that only swaps with the one just called may not be thrown this turn.
         let barred = turnOptions.barredDiscards
         let hand = game.players[seat].hand
+        if turnOptions.mustWin {
+            refuse("With four tiles or fewer left in the wall, a hand that can win has to.")
+            return
+        }
         if let face = hand.first(where: { $0.id == id })?.face, barred.contains(face), hand.contains(where: { !barred.contains($0.face) }) {
-            refuse("Having just called a tile, you cannot discard the \(face.name()) this turn.")
+            // Sichuan: the suit given up goes first. Riichi: no swapping with the tile just called.
+            if let gone = voidedSuit(seat) {
+                refuse("You gave up \(Self.suitName(gone)), so those tiles have to go first.")
+            } else {
+                refuse("Having just called a tile, you cannot discard the \(face.name()) this turn.")
+            }
             return
         }
         perform(.discard(id))
@@ -481,6 +493,18 @@ public final class GameSession {
     }
 
     public func declareWin() { perform(.declareWin) }
+
+    /// Puts names to the players in a note from the engine, which writes them as @0 to @3.
+    public func naming(_ text: String) -> String {
+        (0..<4).reduce(text) { $0.replacingOccurrences(of: "@\($1)", with: $1 == seat ? "you" : name($1)) }
+    }
+
+    static func suitName(_ suit: Suit) -> String { ["Characters", "Dots", "Bamboo"][suit.rawValue] }
+
+    /// Sichuan: name the suit to do without for this hand.
+    public func voidSuit(_ suit: Suit) { perform(.voidSuit(suit)) }
+    /// The suit this player gave up, once chosen.
+    public func voidedSuit(_ seat: Seat) -> Suit? { game.voided?[seat] ?? nil }
     /// Riichi, with abortive draws: call the hand off for nine different terminals and honors.
     public func abortHand() { perform(.abortHand) }
 
@@ -526,7 +550,13 @@ public final class GameSession {
     public func exchange(_ x: TurnOptions.JokerExchange) {
         perform(.exchangeJoker(handTileID: x.handTileID, owner: x.owner, meldIndex: x.meldIndex))
     }
-    public func claim(_ c: Claim) { perform(.claim(c)) }
+    public func claim(_ c: Claim) {
+        if c != .win, rules == .sichuan, game.wall.count <= 4, claimOptions.contains(.win) {
+            refuse("With four tiles or fewer left in the wall, a hand that can win has to.")
+            return
+        }
+        perform(.claim(c))
+    }
     public func passCharleston() { perform(.charlestonPass(selection)) }
     public func vote(_ yes: Bool) { perform(.charlestonVote(yes)) }
     public func offerCourtesy(_ n: Int) { perform(.courtesyOffer(n)) }
@@ -733,7 +763,13 @@ public final class GameSession {
             say("The wall is empty")
         case .aborted(let reason):
             effect = .wallGame
-            say(reason)
+            say(naming(reason))
+        case .suitsVoided:
+            effect = nil
+            say("\(name(game.dealer)) starts")
+        case .kongPaid(let s, let amount):
+            effect = nil
+            say("\(name(s)) collects \(amount) for the kong")
         case .dealt: effect = nil
         }
         if let effect { play(effect) }

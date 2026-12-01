@@ -11,7 +11,7 @@ private func totalTiles(_ g: Game) -> Int {
 /// Plays random legal moves until the hand ends, checking invariants after every action.
 private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 1) throws {
     var rng = SeededRNG(seed: seed)
-    let expected = game.rules == .american ? 152 : game.rules == .riichi ? 136 : 144
+    let expected = game.rules == .american ? 152 : game.rules == .riichi ? 136 : game.rules == .sichuan ? 108 : 144
     var steps = 0
     while game.phase != .finished {
         steps += 1
@@ -20,6 +20,8 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
         let hand = game.players[seat].hand
         let action: Action
         switch game.phase {
+        case .voiding:
+            action = .voidSuit(Suit.allCases.randomElement(using: &rng)!)
         case .charleston:
             let c = game.charleston!
             switch c.step {
@@ -83,7 +85,8 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
     } else {
         #expect(r.payments.reduce(0, +) == 0)
     }
-    if let w = r.winner { #expect(r.payments[w] > 0) }
+    // In Sichuan a winner may have paid out more for kongs than the win brought in.
+    if let w = r.winner, game.rules != .sichuan { #expect(r.payments[w] > 0) }
 }
 
 @Suite struct GameTests {
@@ -145,6 +148,17 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
         var g = Game(rules: .riichi, dealer: seed % 4, seed: UInt64(seed), houseRules: [.redFives, .abortiveDraws])
         try playRandomly(&g, seed: UInt64(seed) &* 17)
         #expect(g.phase == .finished)
+    }
+
+    @Test(arguments: 1...60) func randomSichuanHands(seed: Int) throws {
+        var g = Game(rules: .sichuan, dealer: seed % 4, seed: UInt64(seed))
+        #expect(g.phase == .voiding && g.seatsToAct.count == 4)
+        try playRandomly(&g, seed: UInt64(seed) &* 13)
+        #expect(g.phase == .finished)
+        let won = g.wonSeats ?? []
+        #expect(won.count <= 3 && Set(won).count == won.count)
+        #expect(g.wall.isEmpty || won.count == 3, "the hand runs until three have won or the wall is gone")
+        #expect(g.result?.winner == won.first)
     }
 
     @Test(arguments: 1...60) func randomAmericanHands(seed: Int) throws {
