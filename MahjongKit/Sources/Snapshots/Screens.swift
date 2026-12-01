@@ -214,6 +214,7 @@ extension Screens {
             switch hint {
             case .discard(let id): session.discard(id)
             case .riichi: session.declareRiichi()
+            case .abortHand: session.abortHand()
             case .declareWin: session.declareWin()
             case .concealedKong(let f): session.kong(f, concealed: true)
             case .addKong(let f): session.kong(f, concealed: false)

@@ -450,6 +450,11 @@ public struct Game: Codable, Sendable {
                 return o
             }
             o.barredDiscards = barred ?? []
+            if rules == .riichi, plays(.abortiveDraws), canDeclare, players.allSatisfy(\.melds.isEmpty), thrown?[seat].isEmpty == true {
+                // Nine different terminals and honors in the opening hand.
+                let counts = hand.map(\.face).counts34
+                o.canAbort = ChineseScorer.orphans.filter { counts[$0] > 0 }.count >= 9
+            }
             if rules == .taiwanese, players.allSatisfy(\.melds.isEmpty), thrown?[seat].isEmpty == true {
                 // A ready hand may be declared with the first discard, before anyone has called.
                 var seen = Set<TileFace>()
@@ -471,7 +476,8 @@ public struct Game: Codable, Sendable {
             }
             guard canDeclare else { return o }
             o.canWin = handScore(for: seat).map(canGoOut) ?? false
-            if !wallIsSpent {
+            // Riichi allows four kongs in a hand and no more.
+            if !wallIsSpent && !(rules == .riichi && kongsMade >= 4) {
                 let counts = hand.map(\.face).counts34
                 o.concealedKongs = (0..<34).filter { counts[$0] == 4 }.map(TileFace.init(index:))
                 o.addKongs = players[seat].melds.filter { $0.kind == .pung && counts[$0.face.index] > 0 }.map(\.face)
@@ -505,7 +511,7 @@ public struct Game: Codable, Sendable {
             if rob || wallIsSpent || hasDeclaredRiichi(seat) { return out }
             let same = hand.filter { $0.face == tile.face }.count
             if same >= 2 { out.append(.pung) }
-            if same >= 3 { out.append(.kong) }
+            if same >= 3 && !(rules == .riichi && kongsMade >= 4) { out.append(.kong) }
             if seat == (from + 1) % 4, let rank = tile.face.rank, let suit = tile.face.suit {
                 for (a, b) in [(rank - 2, rank - 1), (rank - 1, rank + 1), (rank + 1, rank + 2)] where a >= 1 && b <= 9 {
                     if let ta = hand.first(where: { $0.face == .suited(suit, a) }),
@@ -608,7 +614,16 @@ public struct Game: Codable, Sendable {
             kongChain = 0
             drewAfterFlower = false
             ev.append(.discarded(seat, tile.face))
+            if plays(.abortiveDraws), discardsMade == 4, tile.face.isWind, players.allSatisfy(\.melds.isEmpty),
+               let all = thrown, all.allSatisfy({ $0 == [tile.face] }) {
+                abortHand("All four players discarded the \(tile.face.name()) first", &ev)
+                return
+            }
             openClaims(tile, from: seat, rob: false, &ev)
+
+        case .abortHand:
+            guard turnOptions(for: seat)?.canAbort == true else { throw illegal("the hand cannot be called off") }
+            abortHand("\(seatWind(seat).name) was dealt nine different terminals and honors", &ev)
 
         case .declareWin:
             guard turnOptions(for: seat)?.canWin == true else { throw illegal("not a winning hand") }
@@ -672,13 +687,21 @@ public struct Game: Codable, Sendable {
             let s = (w.from + k) % 4
             if let c = w.responses[s], c.priority > (best?.claim.priority ?? 0) { best = (s, c) }
         }
-        noteMissedWins(on: w.tile, from: w.from, winner: best?.claim == .win ? best?.seat : nil)
+        // Anyone waiting for the tile who did not claim the win has let it go by.
+        if rules == .riichi {
+            for s in 0..<4 where s != w.from && w.responses[s] != .win {
+                if waitingFaces(for: s).contains(w.tile.face) { missed?[s] = true }
+            }
+        }
         guard let (seat, claim) = best else {
             if rob { completeAddKong(w.from, w.tile, &ev) } else { draw((w.from + 1) % 4, replacement: false, &ev) }
             return
         }
         if claim == .win {
-            finishWin(seat, claimed: w.tile, loser: w.from, rob: rob, &ev)
+            // In riichi everyone who claims the win gets it; the nearest in turn is paid the
+            // counters and the stakes. Elsewhere only the nearest wins.
+            let all = (1...3).map { (w.from + $0) % 4 }.filter { w.responses[$0] == .win }
+            finishWin(seat, claimed: w.tile, loser: w.from, rob: rob, also: rules == .riichi ? all.filter { $0 != seat } : [], &ev)
             return
         }
         let handIDs: [Int]
@@ -739,6 +762,18 @@ public struct Game: Codable, Sendable {
         var fromBack = replacement
         var afterFlower = false
         if !replacement { kongChain = 0 }
+        if !replacement, rules == .riichi, plays(.abortiveDraws) {
+            // Checked once the discard that might have been won on has gone by.
+            if riichi?.allSatisfy(\.declared) == true {
+                abortHand("All four players declared riichi", &ev)
+                return
+            }
+            let kongs = players.map { $0.melds.filter { $0.kind == .kong }.count }
+            if kongs.reduce(0, +) == 4 && !kongs.contains(4) {
+                abortHand("Four kongs were declared between the players", &ev)
+                return
+            }
+        }
         while true {
             guard !wallIsSpent else {
                 phase = .finished
@@ -772,7 +807,8 @@ public struct Game: Codable, Sendable {
         ev.append(.drew(seat))
     }
 
-    private mutating func finishWin(_ seat: Seat, claimed: Tile?, loser: Seat?, rob: Bool, _ ev: inout [GameEvent]) {
+    private mutating func finishWin(_ seat: Seat, claimed: Tile?, loser: Seat?, rob: Bool, also others2: [Seat] = [], _ ev: inout [GameEvent]) {
+        var alsoWon: [OtherWinner] = []
         var lines: [ScoreLine] = []
         var payments = [0, 0, 0, 0]
         var points = 0
@@ -823,7 +859,17 @@ public struct Game: Codable, Sendable {
             payments[seat] += 1000 * pot
             let name = RiichiScorer.limitName(han: score.total, fu: score.fu, yakuman: score.yakuman)
             headline = name ?? "\(score.total) han \(score.fu) fu"
-            riichiOutcome = (seat == dealer, 0)
+            // Anyone else winning on the same discard is paid for their own hand, without the
+            // counters or the stakes.
+            for other in others2 {
+                guard let theirs = handScore(for: other, claimed: claimed, robbing: rob, revealUra: true) else { continue }
+                let theirBasic = RiichiScorer.basicPoints(han: theirs.total, fu: theirs.fu, yakuman: theirs.yakuman)
+                let pay = RiichiScorer.payments(basic: theirBasic, winner: other, dealer: dealer, loser: loser)
+                for s in 0..<4 { payments[s] += pay[s] }
+                let theirName = RiichiScorer.limitName(han: theirs.total, fu: theirs.fu, yakuman: theirs.yakuman)
+                alsoWon.append(OtherWinner(seat: other, headline: theirName ?? "\(theirs.total) han \(theirs.fu) fu", lines: theirs.lines, points: theirs.total))
+            }
+            riichiOutcome = (seat == dealer || others2.contains(dealer), 0)
         case .taiwanese:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
             points = score.points
@@ -869,10 +915,12 @@ public struct Game: Codable, Sendable {
                             cardHandID: cardHandID)
         result?.dealerKeeps = riichiOutcome?.dealerKeeps
         result?.sticksLeft = riichiOutcome?.sticksLeft
+        result?.otherWinners = alsoWon.isEmpty ? nil : alsoWon
         claimWindow = nil
         current = seat
         phase = .finished
         ev.append(.won(seat))
+        for other in alsoWon { ev.append(.won(other.seat)) }
     }
 
     /// Taiwanese: a player holding all eight flowers wins at once from everyone, and a player
@@ -907,6 +955,23 @@ public struct Game: Codable, Sendable {
         phase = .finished
         ev.append(.won(winner))
         return true
+    }
+
+    /// Riichi: the hand is called off. Nothing is paid except the riichi stakes already
+    /// declared, which stay on the table, and the dealer keeps the deal.
+    private mutating func abortHand(_ reason: String, _ ev: inout [GameEvent]) {
+        var payments = [0, 0, 0, 0]
+        var pot = sticks ?? 0
+        for s in 0..<4 where riichi?[s].declared == true {
+            payments[s] -= 1000
+            pot += 1
+        }
+        result = HandResult(winner: nil, loser: nil, selfDrawn: false, winningTile: nil,
+                            headline: "Abortive draw", lines: [], points: 0, payments: payments, cardHandID: nil,
+                            dealerKeeps: true, sticksLeft: pot, note: reason)
+        claimWindow = nil
+        phase = .finished
+        ev.append(.aborted(reason))
     }
 
     /// Riichi: when the wall runs out, players with a ready hand collect from those without:

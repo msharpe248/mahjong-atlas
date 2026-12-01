@@ -197,6 +197,7 @@ public final class GameSession {
         switch hint {
         case .discard(let id): return "Discard the \(tileName(id))"
         case .riichi(let id): return "Declare \(readyWord), discarding the \(tileName(id))"
+        case .abortHand: return "Call the hand off: nine different terminals and honors"
         case .declareWin: return "Declare Mahjong!"
         case .concealedKong(let f), .addKong(let f): return "Declare a kong of \(f.name(american: isAmerican))"
         case .exchangeJoker(let id, let owner, _): return "Swap your \(tileName(id)) for \(name(owner))'s joker"
@@ -480,6 +481,8 @@ public final class GameSession {
     }
 
     public func declareWin() { perform(.declareWin) }
+    /// Riichi, with abortive draws: call the hand off for nine different terminals and honors.
+    public func abortHand() { perform(.abortHand) }
 
     /// What declaring a ready hand is called in these rules.
     public var readyWord: String { rules == .riichi ? "riichi" : "a ready hand" }
@@ -728,6 +731,9 @@ public final class GameSession {
         case .wallExhausted:
             effect = .wallGame
             say("The wall is empty")
+        case .aborted(let reason):
+            effect = .wallGame
+            say(reason)
         case .dealt: effect = nil
         }
         if let effect { play(effect) }
@@ -815,7 +821,7 @@ public final class GameSession {
         if statsRecordedFor != match.handNumber, let result = game.result {
             statsRecordedFor = match.handNumber
             let over = match.isOver
-            let won = result.winner == seat
+            let won = result.winner == seat || result.otherWinners?.contains { $0.seat == seat } == true
             let first = match.standings.first == seat
             let score = match.scores[seat]
             if over { playMatchJingle(won: first, after: result.winner == nil ? .wallGame : won ? .win : .winOpponent) }

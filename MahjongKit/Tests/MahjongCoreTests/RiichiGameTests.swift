@@ -276,6 +276,130 @@ import Testing
         #expect(checked >= 3, "some winners should have held a red five, found \(checked)")
     }
 
+    // MARK: Several winners on one discard
+
+    @Test func everyoneWhoClaimsTheSameDiscardWins() throws {
+        // Seats 0 and 2 both wait on the 8 of Bamboo, which the dealer (seat 1) throws.
+        var g = Game(rules: .riichi,
+                     hands: [TileFace.parse("234m 456m 345p 67s 55s"), TileFace.parse("8s 147m 258p 369s ES C"),
+                             TileFace.parse("234p 456p 678m 67s 33s"), filler],
+                     wall: wall(dora: "9s", live: "E E E S S S W W W N"), dealer: 1)
+        try g.apply(.discard(try tile(g, 1, "8s").id), by: 1)
+        // Seat 2 is next in turn, so could also chow; both can win.
+        #expect(g.claimOptions(for: 0) == [.win] && g.claimOptions(for: 2).contains(.win))
+        try g.apply(.claim(.win), by: 0)
+        try g.apply(.claim(.win), by: 2)
+        let r = try #require(g.result)
+        #expect(r.winner == 2, "the nearest to the discarder in turn order is named first")
+        #expect(r.otherWinners?.map(\.seat) == [0])
+        #expect(r.otherWinners?.first?.headline == "2 han 30 fu")
+        // Each hand is pinfu and all simples: 2,000 apiece from the discarder.
+        #expect(r.payments == [2000, -4000, 2000, 0])
+        #expect(r.dealerKeeps == false)
+    }
+
+    @Test func ifOnlyOneOfThemClaimsTheOtherIsFuritenUntilTheyDraw() throws {
+        var g = Game(rules: .riichi,
+                     hands: [TileFace.parse("234m 456m 345p 67s 55s"), TileFace.parse("8s 147m 258p 369s ES C"),
+                             TileFace.parse("234p 456p 678m 67s 33s"), filler],
+                     wall: wall(dora: "9s", live: "E E E S S S W W W N"), dealer: 1)
+        try g.apply(.discard(try tile(g, 1, "8s").id), by: 1)
+        try g.apply(.claim(.pass), by: 0)
+        try g.apply(.claim(.win), by: 2)
+        #expect(g.result?.winner == 2 && g.result?.otherWinners == nil)
+        #expect(g.result?.payments == [0, -2000, 2000, 0])
+    }
+
+    @Test func otherRulesStillGiveADiscardToTheNearestClaimant() throws {
+        let hk = TileFace.parse("147m 258p 369s SWN C")
+        var g = Game(rules: .hongKong,
+                     hands: [TileFace.parse("234m 456m 345p 67s 55s"), TileFace.parse("8s 147m 258p 369p SW F"),
+                             TileFace.parse("234p 456p 678m 67s 33s"), hk],
+                     wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1m E"), dealer: 3)
+        g.minimumPoints = 0
+        try g.apply(.discard(try #require(g.players[3].hand.first { $0.face == TileFace.parse("E")[0] }).id), by: 3)
+        // Seat 0 draws and throws; seat 1 then throws the 8 of Bamboo.
+        try g.apply(.discard(try #require(g.lastDrawnID)), by: 0)
+        try g.apply(.discard(try tile(g, 1, "8s").id), by: 1)
+        try g.apply(.claim(.win), by: 0)
+        try g.apply(.claim(.win), by: 2)
+        #expect(g.result?.winner == 2)
+        #expect(g.result?.otherWinners == nil)
+        #expect(g.result?.payments[0] == 0)
+    }
+
+    // MARK: Abortive draws
+
+    @Test func nineDifferentTerminalsAndHonorsCanCallTheHandOffWhenThatRuleIsPlayed() throws {
+        let nine = TileFace.parse("19m 19p 19s ESW 234m 5p")
+        var plain = Game(rules: .riichi, hands: [nine, filler, filler, filler], wall: wall(live: "E E E S S S W W W 6p"), dealer: 0)
+        #expect(plain.turnOptions(for: 0)?.canAbort == false)
+        #expect(throws: GameError.self) { try plain.apply(.abortHand, by: 0) }
+        var g = Game(rules: .riichi, hands: [nine, filler, filler, filler], wall: wall(live: "E E E S S S W W W 6p"), dealer: 0,
+                     houseRules: [.abortiveDraws])
+        #expect(g.turnOptions(for: 0)?.canAbort == true)
+        let events = try g.apply(.abortHand, by: 0)
+        #expect(events.contains { if case .aborted = $0 { true } else { false } })
+        let r = try #require(g.result)
+        #expect(r.winner == nil && r.headline == "Abortive draw" && r.note?.contains("nine different") == true)
+        #expect(r.payments == [0, 0, 0, 0] && r.dealerKeeps == true)
+        // Eight kinds are not enough.
+        let eight = Game(rules: .riichi, hands: [TileFace.parse("19m 19p 19s ES 2345m 5p"), filler, filler, filler],
+                         wall: wall(live: "E E E S S S W W W 6p"), dealer: 0, houseRules: [.abortiveDraws])
+        #expect(eight.turnOptions(for: 0)?.canAbort == false)
+    }
+
+    @Test func fourIdenticalFirstWindDiscardsCallTheHandOff() throws {
+        let hand = TileFace.parse("147m 258p 369s 2m 5p 8s E")
+        for rules in [[HouseRule](), [.abortiveDraws]] {
+            var g = Game(rules: .riichi, hands: [hand, hand, hand, hand], wall: wall(live: "W W W S S S 3m 3p 3s 6m"), dealer: 0,
+                         houseRules: rules)
+            for seat in 0..<4 {
+                #expect(g.current == seat && g.phase == .turn)
+                try g.apply(.discard(try tile(g, seat, "E").id), by: seat)
+            }
+            if rules.isEmpty {
+                #expect(g.phase == .turn, "without the rule play goes on")
+            } else {
+                #expect(g.phase == .finished)
+                #expect(g.result?.note == "All four players discarded the East Wind first")
+            }
+        }
+    }
+
+    @Test func fourRiichiCallTheHandOffAndTheStakesStayOnTheTable() throws {
+        let ready = TileFace.parse("234m 456m 345p 67s 55s")
+        // Each draws a different wind, so this is not four identical first discards.
+        var g = Game(rules: .riichi, hands: [ready, ready, ready, ready], wall: wall(live: "W W W S S S E S W N"), dealer: 0,
+                     houseRules: [.abortiveDraws])
+        for seat in 0..<4 {
+            #expect(g.current == seat && g.phase == .turn)
+            try g.apply(.riichi(try #require(g.lastDrawnID)), by: seat)
+        }
+        #expect(g.phase == .finished)
+        let r = try #require(g.result)
+        #expect(r.note == "All four players declared riichi")
+        #expect(r.payments == [-1000, -1000, -1000, -1000])
+        #expect(r.sticksLeft == 4 && r.dealerKeeps == true)
+    }
+
+    @Test func fourKongsBetweenTwoPlayersCallTheHandOffAndAFifthIsNeverAllowed() throws {
+        let twoKongs = TileFace.parse("1111m 2222m 345p 67s")
+        let other = TileFace.parse("3333m 4444m 345p 67s")
+        var g = Game(rules: .riichi, hands: [twoKongs, other, filler, filler],
+                     wall: wall(live: "W W W S S S E E E 9s 9s N N"), dealer: 0, houseRules: [.abortiveDraws])
+        for (seat, faces) in [(0, "1m 2m"), (1, "3m 4m")] {
+            #expect(g.current == seat && g.phase == .turn)
+            for face in TileFace.parse(faces) { try g.apply(.concealedKong(face), by: seat) }
+            #expect(g.players[seat].melds.count == 2)
+            #expect(g.turnOptions(for: seat)?.concealedKongs.isEmpty == true)
+            if g.phase == .turn { try g.apply(.discard(try #require(g.lastDrawnID)), by: seat) }
+        }
+        #expect(g.doraIndicators.count == 5)
+        #expect(g.phase == .finished)
+        #expect(g.result?.note == "Four kongs were declared between the players")
+    }
+
     // MARK: Drawn hands
 
     @Test func whenTheWallRunsOutReadyPlayersCollectAndAReadyDealerKeepsTheDeal() throws {

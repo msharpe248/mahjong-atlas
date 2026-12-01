@@ -217,7 +217,8 @@ struct HelpTopic: Identifiable, Hashable {
                 "When your hand is concealed (nothing called) and one tile from complete, you may declare riichi as you discard. It costs a 1,000-point stake, which the next winner collects.",
             ], bullets: [
                 "Riichi is a yaku in itself, so a concealed ready hand can always win this way.",
-                "After riichi your hand is locked: each tile you draw either wins or is discarded for you.",
+                "You need at least 1,000 points to declare.",
+                "After riichi your hand is locked: each tile you draw either wins or is discarded for you. You may still make a concealed kong with the tile you draw, if it leaves you waiting for the same tiles.",
                 "Winning within one turn of declaring, with no call in between, scores Ippatsu as well.",
                 "Your riichi discard is turned sideways, and a Riichi mark appears by your name.",
             ]),
@@ -243,8 +244,19 @@ struct HelpTopic: Identifiable, Hashable {
                 "If the wall runs out, players with a ready hand collect 3,000 between them from those without. A ready dealer keeps the deal.",
                 "Each time the deal is kept or a hand is drawn, a counter adds 300 to the next win.",
             ]),
-            Section(heading: "Left out", body: [
-                "Not played here: red fives, a concealed kong after riichi, several players winning on one discard (the nearest in turn wins), the abortive draws, and the rule against discarding a tile that swaps with one just called.",
+            Section(heading: "Calling and winning", bullets: [
+                "After calling a tile you may not discard the same tile straight back, nor, after a chow, the tile at the other end of the run.",
+                "If more than one player can win on a discard, they all do. The nearest in turn to the discarder also takes the counters and the riichi stakes.",
+                "A hand may hold four kongs and no more.",
+            ]),
+            Section(heading: "Optional rules", body: [
+                "Two rules can be switched on when you deal a new game.",
+            ], bullets: [
+                "Red fives: one five in each suit is red and counts as a dora.",
+                "Abortive draws: a hand is called off, with no payment, if all four players discard the same wind first, all four declare riichi, or four kongs are made between players. A player dealt nine different terminals and honors may also call it off.",
+            ]),
+            Section(heading: "Not played", body: [
+                "Two rarer rules are not in the game: a win for discarding only terminals and honors through a drawn hand, and paying for another player's limit hand after feeding its last set.",
             ]),
         ])
 

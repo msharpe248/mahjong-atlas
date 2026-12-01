@@ -152,6 +152,9 @@ struct ActionBar: View {
         if o.canWin {
             TableButton("Mahjong", systemImage: "crown.fill", prominent: true, key: "m") { session.declareWin() }
         }
+        if o.canAbort {
+            TableButton("Nine Terminals", key: "9") { session.abortHand() }
+        }
         if !o.riichiDiscards.isEmpty {
             TableButton(session.readyTitle, key: "r") { session.declareRiichi() }
         }
@@ -211,6 +214,9 @@ struct ActionBar: View {
             TableButton("Joker", systemImage: compact ? nil : "arrow.left.arrow.right", key: "j") { session.call(.joker) }
         } else {
             TableButton("Kong", key: "k") { session.call(.kong) }
+        }
+        if session.turnOptions.canAbort {
+            TableButton("Nine Terminals", key: "9") { session.abortHand() }
         }
         if session.rules == .riichi && !session.inRiichi {
             // Always offered, like the other calls, so that it says nothing about the hand.

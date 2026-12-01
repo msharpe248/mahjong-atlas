@@ -33,6 +33,8 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
             let o = game.turnOptions(for: seat)!
             if o.canWin && Double.random(in: 0..<1, using: &rng) < winChance {
                 action = .declareWin
+            } else if o.canAbort && Bool.random(using: &rng) {
+                action = .abortHand
             } else if let id = o.mustDiscard {
                 action = .discard(id)
             } else if let id = o.riichiDiscards.first, Bool.random(using: &rng) {
@@ -77,6 +79,7 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
         // Riichi stakes go onto the table, so a drawn hand can leave points unclaimed.
         let staked = (0..<4).filter { game.hasDeclaredRiichi($0) }.count
         #expect(r.payments.reduce(0, +) == (r.winner == nil ? -1000 * staked : 0) || r.winner != nil)
+        if r.note != nil { #expect(r.dealerKeeps == true && r.winner == nil) }
     } else {
         #expect(r.payments.reduce(0, +) == 0)
     }
@@ -136,6 +139,12 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
             #expect(r.points >= 1, "a hand needs a yaku")
             #expect(r.payments.reduce(0, +) == 0)
         }
+    }
+
+    @Test(arguments: 1...40) func randomRiichiHandsWithEveryHouseRule(seed: Int) throws {
+        var g = Game(rules: .riichi, dealer: seed % 4, seed: UInt64(seed), houseRules: [.redFives, .abortiveDraws])
+        try playRandomly(&g, seed: UInt64(seed) &* 17)
+        #expect(g.phase == .finished)
     }
 
     @Test(arguments: 1...60) func randomAmericanHands(seed: Int) throws {

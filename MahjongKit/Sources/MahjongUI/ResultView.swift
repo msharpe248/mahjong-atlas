@@ -54,6 +54,17 @@ struct ResultView: View {
                     CardPatternText(hand: Game.card.hand(id), size: 16)
                 }
                 scoreLines(result)
+                // Riichi: anyone else who won on the same discard, with what their hand scored.
+                ForEach(result.otherWinners ?? []) { other in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("\(other.seat == session.seat ? "You" : session.name(other.seat)) also won: \(other.headline)")
+                            .font(.system(size: 15, weight: .bold))
+                        Text(other.lines.map { "\($0.name) \($0.points)" }.joined(separator: " · "))
+                            .font(.system(size: 13))
+                            .foregroundStyle(.secondary)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
             }
             ViewThatFits(in: .vertical) {
                 content
@@ -65,11 +76,22 @@ struct ResultView: View {
     @ViewBuilder private func header(_ result: HandResult?) -> some View {
         VStack(spacing: 4) {
             if let winner = result?.winner {
-                Text(winner == session.seat ? "You win!" : "\(session.name(winner)) wins")
+                let others = result?.otherWinners ?? []
+                let names = ([winner] + others.map(\.seat)).map { $0 == session.seat ? "You" : session.name($0) }
+                Text(others.isEmpty ? (winner == session.seat ? "You win!" : "\(session.name(winner)) wins")
+                     : "\(names.dropLast().joined(separator: ", ")) and \(names.last ?? "") win")
                     .font(.system(size: 28, weight: .heavy, design: .rounded))
+                    .multilineTextAlignment(.center)
                 Text(subtitle(result!))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            } else if let note = result?.note {
+                Text("Abortive draw")
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                Text("\(note). The hand is called off: no points change hands, and the dealer keeps the deal.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
             } else if let ready = result?.readySeats {
                 // Riichi: a drawn hand is settled between those who were ready and those who were not.
                 Text("Exhaustive draw")

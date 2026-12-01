@@ -360,6 +360,9 @@ struct ChineseBrain {
     func turn(_ rng: inout SeededRNG) -> Action {
         let options = game.turnOptions(for: seat) ?? TurnOptions()
         if options.canWin { return .declareWin }
+        // Nine scattered terminals and honors: call the hand off, unless there are so many
+        // that thirteen orphans is in reach.
+        if options.canAbort, ChineseScorer.orphans.filter({ state.counts[$0] > 0 }).count < 11 { return .abortHand }
         // After riichi the hand is locked: kong if that is allowed (it turns up another dora),
         // otherwise the drawn tile goes straight back out.
         if let must = options.mustDiscard {

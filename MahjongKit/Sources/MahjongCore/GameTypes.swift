@@ -56,6 +56,8 @@ public enum Action: Codable, Sendable, Hashable {
     case discard(Int)
     /// Riichi: declare a ready hand while discarding this tile.
     case riichi(Int)
+    /// Riichi, with abortive draws: call the hand off for nine different terminals and honors.
+    case abortHand
     /// Declare mahjong on a self-drawn tile.
     case declareWin
     case concealedKong(TileFace)
@@ -151,6 +153,19 @@ public struct HandResult: Codable, Sendable {
     public var dealerKeeps: Bool?
     public var sticksLeft: Int?
     public var readySeats: [Seat]?
+    /// Why a hand ended without anyone winning or the wall running out.
+    public var note: String?
+    /// Riichi: anyone else who won on the same discard.
+    public var otherWinners: [OtherWinner]?
+}
+
+/// A second (or third) player winning on the same discard.
+public struct OtherWinner: Codable, Sendable, Identifiable {
+    public var seat: Seat
+    public var headline: String
+    public var lines: [ScoreLine]
+    public var points: Int
+    public var id: Int { seat }
 }
 
 /// A player's riichi declaration.
@@ -177,6 +192,8 @@ public enum GameEvent: Sendable, Equatable {
     case charlestonEnded
     case won(Seat)
     case wallExhausted
+    /// The hand was called off early, for the reason given.
+    case aborted(String)
 }
 
 public enum GameError: Error, Equatable {
@@ -191,6 +208,9 @@ public struct TurnOptions: Sendable {
     }
 
     public var canWin = false
+    /// Riichi, with abortive draws: the hand may be called off (nine different terminals and
+    /// honors on the first turn).
+    public var canAbort = false
     public var concealedKongs: [TileFace] = []
     public var addKongs: [TileFace] = []
     public var jokerExchanges: [JokerExchange] = []
