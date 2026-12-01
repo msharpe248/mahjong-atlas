@@ -59,6 +59,10 @@ for f in "$OUT"/*/*.png; do
   sips -s format jpeg -s formatOptions 100 "$f" --out "$WORK/flat.jpg" >/dev/null
   sips -s format png "$WORK/flat.jpg" --out "$f" >/dev/null
 done
+# Drop the simulator's orientation tag and other metadata: the pictures are already the right
+# way up, and a tag saying otherwise would turn them again in a browser or on the App Store.
+python3 -I tools/strip-png-metadata.py "$OUT"/*/*.png
+
 for d in iphone ipad mac; do
   echo "$d: $(ls "$OUT/$d" | wc -l | tr -d ' ') pictures, $(sips -g pixelWidth -g pixelHeight "$(ls "$OUT/$d"/*.png | head -1)" | awk '/pixel/ {printf "%s ", $2}')"
 done
