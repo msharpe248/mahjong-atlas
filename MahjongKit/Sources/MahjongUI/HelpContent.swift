@@ -22,7 +22,7 @@ struct HelpTopic: Identifiable, Hashable {
     var american = false
     var sections: [Section]
 
-    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, americanPlay, americanScoring, controls]
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, americanPlay, americanScoring, controls]
 
     static let tiles = HelpTopic(
         id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
@@ -124,6 +124,77 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
         ])
 
+    static let hongKong = HelpTopic(
+        id: "hong-kong", title: "Hong Kong", icon: "building.2.fill",
+        summary: "The same game with far simpler scoring: three faan to go out.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "Hong Kong mahjong is played exactly like Chinese Official: draw and discard, chow from the player before you, pung and kong from anyone, flowers set aside and replaced. Only the scoring changes, and there is much less of it to learn.",
+            ], bullets: [
+                "Hands are scored in faan. Add up the faan for everything that applies; the full table is under Winning Hands.",
+                "A hand needs 3 faan to go out. Relaxed scoring on the New Game screen removes that.",
+                "No hand counts for more than 10 faan.",
+                "The only special hand is Thirteen Orphans. Seven pairs do not win.",
+            ]),
+            Section(heading: "Getting to three faan", body: [
+                "These are the usual routes:",
+            ], bullets: [
+                "All in Triplets (3): four pungs and a pair.",
+                "Mixed One Suit (3): one suit with winds or dragons. All One Suit is worth 7.",
+                "A concealed hand of chows: Common Hand (1), Concealed Hand (1), and No Flowers or Self-Pick (1).",
+                "Pungs of dragons, your seat wind or the round wind are 1 faan each and add to anything.",
+            ], tiles: [
+                Example(caption: "All in Triplets", notation: "222m 555p 999p 777s EE"),
+                Example(caption: "Mixed One Suit with a dragon pung", notation: "123s 456s 789s CCC NN"),
+            ]),
+            Section(heading: "Flowers", bullets: [
+                "Each flower and season has a number, 1 to 4, for East, South, West and North. The one matching your seat is 1 faan.",
+                "A full set of four flowers, or four seasons, is 2 faan.",
+                "Having no flowers at all is also 1 faan.",
+            ]),
+            Section(heading: "Payment", body: [
+                "Faan turn into points on a doubling table: 3 faan is 8, 4 is 16, then 24, 32, 48, 64, 96 and 128 for the limit.",
+            ], bullets: [
+                "Win by self-draw: every player pays you the table amount.",
+                "Win on a discard: the player who threw the tile pays twice the table amount, and nobody else pays.",
+            ]),
+        ])
+
+    static let taiwanese = HelpTopic(
+        id: "taiwanese", title: "Taiwanese", icon: "16.square.fill",
+        summary: "Sixteen tiles, five sets and a pair, and a dealer who keeps the deal by winning.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "Taiwanese mahjong is played like the other Chinese styles, with chows from the player before you, pungs and kongs from anyone, and flowers set aside and replaced. Three things set it apart.",
+            ], bullets: [
+                "You hold sixteen tiles and go out with seventeen: five sets and a pair.",
+                "The last sixteen tiles of the wall are never drawn. If nobody has gone out by then, the hand is a draw.",
+                "The dealer keeps the deal after winning, and after a drawn hand. It passes on only when someone else wins.",
+            ], tiles: [
+                Example(caption: "A complete hand: five sets and a pair", notation: "123m 456m 789p 234s 666s 55p"),
+            ]),
+            Section(heading: "Scoring", body: [
+                "Hands are scored in tai. Add up the tai for everything that applies; the full table is under Winning Hands. There is no minimum, so any complete hand can go out, and no limit.",
+            ], bullets: [
+                "A concealed hand is 1 tai and drawing the winning tile is 1. Doing both is worth 3.",
+                "Pungs of dragons, your seat wind and the round wind are 1 tai each.",
+                "All Triplets and Mixed One Suit are 4 each. Pure One Suit is 8.",
+                "Flowers and seasons numbered for your seat are 1 tai each. A full set of four is 2.",
+            ]),
+            Section(heading: "The dealer", bullets: [
+                "The dealer adds 1 tai, plus 2 more for every hand in a row the deal has been kept.",
+                "Those tai count whenever the dealer wins. When another player wins, the dealer pays them on top of the hand.",
+            ]),
+            Section(heading: "Payment", bullets: [
+                "Each player who pays owes 3 plus the hand's tai.",
+                "Win by self-draw: all three players pay.",
+                "Win on a discard: only the player who threw the tile pays.",
+            ]),
+            Section(heading: "Left out", body: [
+                "Two things from the full game are not played here: winning by collecting seven or eight flowers, and declaring a ready hand in the first turns.",
+            ]),
+        ])
+
     static let americanPlay = HelpTopic(
         id: "american-play", title: "American: How to Play", icon: "play.circle.fill",
         summary: "Match a hand on the card, with jokers and the Charleston.", american: true,
@@ -209,7 +280,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "After every discard you get a few seconds to call it. The bar under the buttons shows the time running out. Do nothing, or press Pass, and play moves on.",
                 "The call buttons are the same every time, whether or not you can use the tile.",
                 "On your own turn, Mahjong and Kong (or Joker, in American play) are always offered. For a kong or a joker swap, raise the tile first if there is more than one possibility.",
-                "A call you cannot make is refused and you are told why. There is no penalty.",
+                "A call you cannot make is refused and you are told why. There is no penalty unless you switch on False Calls Cost Points in Settings. Then a wrong Mahjong pays 10 points to each of the other players, and any other wrong call pays 2 to each. Being told to raise a tile first is not a false call.",
                 "The window is longer at a relaxed pace and shorter at a fast one.",
             ]),
             Section(heading: "Help while you play", bullets: [

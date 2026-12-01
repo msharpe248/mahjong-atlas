@@ -150,7 +150,7 @@ struct WallRing: View {
     /// For a match saved before replacement draws were counted: every flower set aside and every
     /// kong took one tile from the back of the wall.
     nonisolated static func estimatedReplacements(_ game: Game) -> Int {
-        guard game.rules == .chinese else { return 0 }
+        guard game.rules.isClassic else { return 0 }
         return game.players.reduce(0) { $0 + $1.flowers.count + $1.melds.filter { $0.kind == .kong }.count }
     }
 }

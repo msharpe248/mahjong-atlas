@@ -1,7 +1,7 @@
 # Mahjong
 
-Mahjong for iPhone, iPad and Mac, with Chinese Official and American rules, scoring, and one
-human against three computer players. Swift and SwiftUI only; no third-party code.
+Mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese and American rules, scoring,
+and one human against three computer players. Swift and SwiftUI only; no third-party code.
 
 ## Layout
 
@@ -36,7 +36,7 @@ xcodebuild -project Mahjong.xcodeproj -scheme "Mahjong iOS" \
 Before shipping, change `PRODUCT_BUNDLE_IDENTIFIER` (currently `com.example.mahjong`) and set
 your development team on both targets.
 
-Launch options, handy for demos and screenshots: `--demo chinese|american` deals immediately,
+Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|american` deals immediately,
 `--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,
 `--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
 `--sheet newGame|help|reference|tiles|scores|settings` opens a screen. A `--demo` match is never
@@ -57,6 +57,11 @@ the last ten loose, earlier ones in a chart with counts), one loose pile, or by 
 - `Game` is one hand. It is a value type that only changes through `apply(_:by:)`, every action
   is `Codable`, and the shuffle comes from a seed. `Match` strings hands together and keeps score.
 - `ChineseScorer` scores a finished hand against all 81 patterns and picks the best reading.
+- `HongKongScorer` does the same in faan and `TaiwaneseScorer` in tai (sixteen-tile hands of
+  five sets, with the dealer keeping the deal: `RuleSet.setsInHand`, `reserve`, `dealerRepeats`). The rule sets other than American ("classic" ones,
+  `RuleSet.isClassic`) share one engine path: the same turn, claims, flowers and kongs. A new
+  one supplies its tiles, a scorer returning a `HandScore`, how a win is settled, and the goals
+  its computer players aim for.
 - `AmericanCard` holds the card as data (`CardDefinition`) and expands each line into concrete
   tile sets. Swapping in a new card means supplying a new `CardDefinition`; nothing else changes.
 - `Bot` chooses actions for the computer players at three skill levels. `Coach` reuses the expert

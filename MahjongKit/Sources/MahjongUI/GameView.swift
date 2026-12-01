@@ -82,7 +82,8 @@ private struct WideTable: View {
         let roomy = size.height >= 560 && size.width >= 700
         let scale = roomy ? min(max(min(size.width / 1000, size.height / 680), 1), 2.2) : 1
         let side = roomy ? min(max(size.width * 0.19, 150), 250 * scale) : min(max(size.width * 0.11, 84), 150)
-        let handWidth = min(66 * (1 + (scale - 1) * 0.7), (size.width - 28) / 15.2)
+        // Room for a full hand in one row: fourteen tiles, or seventeen in the sixteen-tile game.
+        let handWidth = min(66 * (1 + (scale - 1) * 0.7), (size.width - 28) / (CGFloat(session.rules.handSize) + 2.2))
         let middle = size.width - 16 - 2 * (side + 6)
         VStack(spacing: 4) {
             HStack(alignment: .top, spacing: 6) {
@@ -242,7 +243,7 @@ private struct SideOpponent: View {
             let badge = 46 * min(max(scale, 1), 1.5)
             let limit = 22 * scale
             // In a wide strip the concealed tiles have the full height to themselves.
-            let rackTile = Self.fit(count: 14, into: geo.size.height - badge, limit: limit)
+            let rackTile = Self.fit(count: session.rules.handSize + 1, into: geo.size.height - badge, limit: limit)
             let rackDepth = TileView.height(for: rackTile)
             let room = wide && !reveal ? width - rackDepth - 8 : width
             let tile = wide ? min(room / 4.2, 64) : max(14, (width - 8) / 4.4)
@@ -359,7 +360,9 @@ private struct TallTable: View {
     var size: CGSize
 
     var body: some View {
-        let handWidth = min(58, (size.width - 20) / 7.35)
+        // Two rows: seven tiles each, or nine in the sixteen-tile game.
+        let perRow = CGFloat((session.rules.handSize + 2) / 2)
+        let handWidth = min(58, (size.width - 20) / (perRow + 0.35))
         VStack(spacing: 6) {
             HStack(alignment: .top, spacing: 6) {
                 ForEach([3, 2, 1], id: \.self) { CompactOpponent(session: session, seat: $0) }
@@ -508,7 +511,7 @@ struct HandView: View {
     var body: some View {
         let tiles = session.handTiles
         let drawn = session.drawnTileID
-        let perRow = rows == 1 ? max(tiles.count, 1) : 7
+        let perRow = rows == 1 ? max(tiles.count, 1) : (session.rules.handSize + 2) / 2
         VStack(spacing: 4) {
             ForEach(0..<max(1, (tiles.count + perRow - 1) / perRow), id: \.self) { row in
                 HStack(spacing: 1.5) {
@@ -605,7 +608,7 @@ private struct HelperStrip: View {
 
     private var chips: some View {
         HStack(spacing: 6) {
-            if let value = session.handValue { HandValueChip(value: value, needed: session.game.pointsToGoOut) }
+            if let value = session.handValue { HandValueChip(value: value, needed: session.game.pointsToGoOut, rules: session.rules) }
             ForEach(session.progress) { p in
                 HStack(spacing: 6) {
                     CardPatternText(hand: p.hand, size: 12, onDark: true)
@@ -622,7 +625,7 @@ private struct HelperStrip: View {
             ForEach(session.plans) { p in
                 HStack(spacing: 5) {
                     Text(p.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                    Text(p.tilesAway <= 1 ? (p.tilesAway == 0 ? (session.completeButShort ? "complete, too few points" : "complete") : "ready") : "\(p.tilesAway) away")
+                    Text(p.tilesAway <= 1 ? (p.tilesAway == 0 ? (session.completeButShort ? "complete, too few \(session.rules.unit)" : "complete") : "ready") : "\(p.tilesAway) away")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(look.theme.accent.color)
                 }
@@ -640,8 +643,9 @@ private struct HelperStrip: View {
 private struct HandValueChip: View {
     @Environment(\.look) private var look
     var value: GameSession.HandValue
-    /// The points a hand needs to go out in this match.
+    /// What a hand needs to go out in this match.
     var needed: Int
+    var rules: RuleSet
     /// Too few points to go out.
     private var short: Color { Color(red: 1, green: 0.62, blue: 0.55) }
 
@@ -651,7 +655,7 @@ private struct HandValueChip: View {
             case .complete(let points, let exact):
                 let enough = points >= needed
                 Text("Hand value").foregroundStyle(.white)
-                Text("\(exact ? "" : "at most ")\(points) point\(points == 1 ? "" : "s")" + (enough ? "" : " (\(needed) needed)"))
+                Text("\(exact ? "" : "at most ")\(rules.amount(points))" + (enough ? "" : " (\(needed) needed)"))
                     .foregroundStyle(enough ? look.theme.accent.color : short)
             case .waiting(let waits, let afterDiscard):
                 Text(afterDiscard ? "Discard it and win on" : "Wins on").foregroundStyle(.white)
@@ -675,7 +679,7 @@ private struct HandValueChip: View {
     }
 
     /// "7, or 9 drawn": the points for claiming the tile, then for drawing it yourself.
-    private func label(_ wait: ChineseWait) -> String {
+    private func label(_ wait: HandWait) -> String {
         if wait.unseen == 0 { return "none left" }
         return wait.onDiscard == wait.selfDrawn ? "\(wait.onDiscard)" : "\(wait.onDiscard), or \(wait.selfDrawn) drawn"
     }

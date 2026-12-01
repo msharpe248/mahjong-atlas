@@ -80,6 +80,47 @@ struct ChineseGoal: Sendable {
     }()
 }
 
+extension ChineseGoal {
+    /// What a Hong Kong hand can aim for. Values are on the same scale as the Chinese goals
+    /// (so 8 is "enough to go out"), not in faan.
+    static let hongKong: [ChineseGoal] = {
+        // A plain hand is worth having, since a concealed hand of chows with no flowers
+        // reaches three faan, but not worth opening the hand for.
+        var g: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 3, kind: .plain, basic: true)]
+        func pung(_ f: Int) -> RequiredSet { RequiredSet(chow: false, face: f, tiles: [f, f, f]) }
+        func mask(_ allowed: (Int) -> Bool) -> [Bool] { (0..<34).map(allowed) }
+        g.append(ChineseGoal(name: "All in Triplets", value: 8, kind: .filter(mask: mask { _ in true }, pungsOnly: true), basic: true))
+        for s in 0..<3 {
+            g.append(ChineseGoal(name: "Mixed One Suit", value: 8, kind: .filter(mask: mask { $0 / 9 == s || $0 >= 27 }, pungsOnly: false), basic: true))
+            g.append(ChineseGoal(name: "All One Suit", value: 24, kind: .filter(mask: mask { $0 / 9 == s }, pungsOnly: false), basic: true))
+        }
+        for pair in [[31, 32], [31, 33], [32, 33]] {
+            g.append(ChineseGoal(name: "Small Dragons", value: 16, kind: .template(pair.map(pung), free: 2)))
+        }
+        g.append(ChineseGoal(name: "Great Dragons", value: 48, kind: .template([31, 32, 33].map(pung), free: 1)))
+        g.append(ChineseGoal(name: "Mixed Orphans", value: 12,
+                             kind: .filter(mask: mask { $0 >= 27 || $0 % 9 == 0 || $0 % 9 == 8 }, pungsOnly: true)))
+        g.append(ChineseGoal(name: "All Honor Tiles", value: 64, kind: .filter(mask: mask { $0 >= 27 }, pungsOnly: true)))
+        g.append(ChineseGoal(name: "Thirteen Orphans", value: 88, kind: .thirteenOrphans))
+        return g
+    }()
+}
+
+extension ChineseGoal {
+    /// What a Taiwanese hand can aim for. There is no minimum, so any complete hand is the
+    /// usual target and the rest are worth taking when they come.
+    static let taiwanese: [ChineseGoal] = {
+        var g: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 3, kind: .plain, basic: true)]
+        func mask(_ allowed: (Int) -> Bool) -> [Bool] { (0..<34).map(allowed) }
+        g.append(ChineseGoal(name: "All Triplets", value: 8, kind: .filter(mask: mask { _ in true }, pungsOnly: true), basic: true))
+        for s in 0..<3 {
+            g.append(ChineseGoal(name: "Mixed One Suit", value: 8, kind: .filter(mask: mask { $0 / 9 == s || $0 >= 27 }, pungsOnly: false), basic: true))
+            g.append(ChineseGoal(name: "Pure One Suit", value: 16, kind: .filter(mask: mask { $0 / 9 == s }, pungsOnly: false), basic: true))
+        }
+        return g
+    }()
+}
+
 /// What a Chinese hand is working toward, for hints and the helper panel.
 public struct ChinesePlan: Sendable, Identifiable {
     public var name: String
@@ -114,7 +155,13 @@ struct ChineseBrain {
         for t in game.players[seat].hand where t.face.index < 34 { seen[t.face.index] += 1 }
         self.unseen = seen.map { max(0, 4 - $0) }
         self.discarded = discarded
-        self.goals = level == .beginner ? ChineseGoal.all.filter(\.basic) : ChineseGoal.all
+        let all: [ChineseGoal]
+        switch game.rules {
+        case .hongKong: all = ChineseGoal.hongKong
+        case .taiwanese: all = ChineseGoal.taiwanese
+        default: all = ChineseGoal.all
+        }
+        self.goals = level == .beginner ? all.filter(\.basic) : all
     }
 
     var state: State {
@@ -131,7 +178,7 @@ struct ChineseBrain {
         let careful = level == .expert
         switch goal.kind {
         case .plain:
-            return Shanten.standard(s.counts, need: 4 - s.melds.count)
+            return Shanten.standard(s.counts, need: game.rules.setsInHand - s.melds.count)
         case .template(let sets, let free):
             var required = sets
             var freeLeft = free
@@ -165,7 +212,7 @@ struct ChineseBrain {
             }
             var c = s.counts
             for i in 0..<34 where !mask[i] { c[i] = 0 }
-            return Shanten.standard(c, need: 4 - s.melds.count, pungsOnly: pungsOnly)
+            return Shanten.standard(c, need: game.rules.setsInHand - s.melds.count, pungsOnly: pungsOnly)
         case .sevenPairs:
             return s.melds.isEmpty ? Shanten.sevenPairs(s.counts) : nil
         case .thirteenOrphans:
@@ -194,14 +241,12 @@ struct ChineseBrain {
 
     /// Tiles that would complete the hand for at least 8 points, weighted by how many are left.
     func validOuts(_ s: State) -> Int {
-        var faces: [TileFace] = []
-        for i in 0..<34 { faces += Array(repeating: TileFace(index: i), count: s.counts[i]) }
         var outs = 0
-        for w in ChineseScorer.winningFaces(s.counts, melds: s.melds.count) where unseen[w] > 0 {
-            let win = ChineseWin(concealed: faces + [TileFace(index: w)], melds: s.melds, winningTile: TileFace(index: w),
-                                 selfDrawn: false, seatWind: game.seatWind(seat), prevalentWind: game.prevalentWind,
-                                 flowers: game.players[seat].flowers.count)
-            if let score = ChineseScorer.score(win), game.canGoOut(score) { outs += unseen[w] }
+        for w in game.winningFaces(s.counts, melds: s.melds.count) where unseen[w] > 0 {
+            if let score = game.score(completing: s.counts, melds: s.melds, with: TileFace(index: w), for: seat),
+               game.canGoOut(score) {
+                outs += unseen[w]
+            }
         }
         return outs
     }
@@ -351,7 +396,8 @@ struct ChineseBrain {
         let s = state
         var seen = Set<String>()
         var out: [ChinesePlan] = []
-        let scored = ChineseGoal.all.compactMap { g in distance(g, s).map { (g, $0) } }
+        // The goals of the rules being played (this is always asked of an expert, who has them all).
+        let scored = goals.compactMap { g in distance(g, s).map { (g, $0) } }
             .sorted { utility($0.0, $0.1) > utility($1.0, $1.1) }
         for (g, d) in scored where seen.insert(g.name).inserted {
             out.append(ChinesePlan(name: g.name, tilesAway: d))

@@ -23,8 +23,8 @@ public struct Bot: Sendable {
     /// The action this bot takes for `seat`, which must be one of `game.seatsToAct`.
     public func decide(_ game: Game, seat: Seat, rng: inout SeededRNG) -> Action {
         switch game.rules {
-        case .chinese: ChineseBrain(level: level, game: game, seat: seat).decide(&rng)
         case .american: AmericanBrain(level: level, game: game, seat: seat).decide(&rng)
+        default: ChineseBrain(level: level, game: game, seat: seat).decide(&rng)
         }
     }
 }
@@ -39,7 +39,7 @@ public enum Coach {
 
     /// Chinese: the scoring patterns the hand is closest to.
     public static func chinesePlans(_ game: Game, seat: Seat, limit: Int = 3) -> [ChinesePlan] {
-        guard game.rules == .chinese else { return [] }
+        guard game.rules.isClassic else { return [] }
         return ChineseBrain(level: .expert, game: game, seat: seat).plans(limit: limit)
     }
 

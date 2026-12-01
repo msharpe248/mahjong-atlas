@@ -32,6 +32,21 @@ public struct ChineseWin: Sendable {
     public var isRobbingKong: Bool
     /// The other three copies of the winning tile were already visible on the table.
     public var isFourthTile: Bool
+    /// The flowers and seasons the winner set aside. Rule sets that care which ones they are
+    /// read this; `flowers` is just how many.
+    public var flowerTiles: [TileFace] = []
+    /// The winning tile was the replacement drawn after setting a flower aside.
+    public var isFlowerReplacement = false
+    /// The winning tile replaced a kong that was itself declared on a replacement tile.
+    public var isDoubleKong = false
+    /// The dealer went out with the tiles dealt.
+    public var isHeavenly = false
+    /// A player went out on the dealer's very first discard.
+    public var isEarthly = false
+    /// The winner is the dealer, for rules that reward that.
+    public var isDealer = false
+    /// Hands in a row the dealer has kept the deal before this one.
+    public var dealerStreak = 0
 
     public init(concealed: [TileFace], melds: [ChineseMeld] = [], winningTile: TileFace, selfDrawn: Bool,
                 seatWind: Wind = .east, prevalentWind: Wind = .east, flowers: Int = 0,

@@ -61,6 +61,7 @@ public final class AppSettings {
         var autoSort = true
         var doubleTapToDiscard = true
         var advancedCalls = false
+        var falseCallPenalty = false
         var config = MatchConfig(rules: .chinese)
         var stats: [String: RuleStats] = [:]
 
@@ -86,6 +87,7 @@ public final class AppSettings {
             autoSort = read(.autoSort, autoSort)
             doubleTapToDiscard = read(.doubleTapToDiscard, doubleTapToDiscard)
             advancedCalls = read(.advancedCalls, advancedCalls)
+            falseCallPenalty = read(.falseCallPenalty, falseCallPenalty)
             config = read(.config, config)
             stats = read(.stats, stats)
         }
@@ -127,6 +129,8 @@ public final class AppSettings {
     /// Advanced play: the game never points out a chow, pung, kong or mahjong. The player has
     /// to spot it and call it.
     public var advancedCalls: Bool { get { stored.advancedCalls } set { stored.advancedCalls = newValue; save() } }
+    /// Advanced play: a call that cannot be made costs points.
+    public var falseCallPenalty: Bool { get { stored.falseCallPenalty } set { stored.falseCallPenalty = newValue; save() } }
     /// The set-up used for the most recent match, offered again next time.
     public var config: MatchConfig { get { stored.config } set { stored.config = newValue; save() } }
 

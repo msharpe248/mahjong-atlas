@@ -27,13 +27,25 @@ public struct Game: Codable, Sendable {
     /// asked gives nothing away. They answer with a claim or `.pass` like anyone else. Used for
     /// players who call tiles unprompted; `nil` means nobody.
     public var alwaysAsked: [Seat]?
-    /// Chinese: the points a hand needs to go out, when it is not the official 8 (see
+    /// What a hand needs to go out, when it is not the rule set's standard minimum (see
     /// `MatchConfig.minimumPoints`).
     public var minimumPoints: Int?
-    /// The points a Chinese hand needs before it may go out.
-    public var pointsToGoOut: Int { minimumPoints ?? ChineseScorer.minimumPoints }
+    /// What a hand must be worth before it may go out: points or faan, as the rules count.
+    public var pointsToGoOut: Int { minimumPoints ?? rules.standardMinimum }
     /// Whether a hand with this score may go out in this game.
-    public func canGoOut(_ score: ChineseScore) -> Bool { score.points >= pointsToGoOut }
+    public func canGoOut(_ score: HandScore) -> Bool { score.points >= pointsToGoOut }
+    /// Hands in a row the dealer had kept the deal when this one began, for rules in which
+    /// that matters. Set by the match.
+    public var dealerStreak: Int?
+    /// No more tiles may be drawn: the wall is down to what the rules hold back.
+    public var wallIsSpent: Bool { wall.count <= rules.reserve }
+    /// Discards made so far this hand, including ones since claimed. Optional, like the two
+    /// below, so that games saved before they were tracked still load.
+    private var discardsMade: Int?
+    /// Kongs declared one after another on replacement tiles, without a discard in between.
+    private var kongChain: Int?
+    /// The tile just drawn replaced a flower.
+    private var drewAfterFlower: Bool?
 
     /// How many tiles have been taken from the back end of the wall (replacements for flowers
     /// and kongs). Optional so that matches saved before this was tracked still load.
@@ -54,7 +66,7 @@ public struct Game: Codable, Sendable {
         var tiles = rules.makeTiles()
         tiles.shuffle(using: &rng)
         var players = [PlayerState](repeating: PlayerState(), count: 4)
-        for _ in 0..<13 {
+        for _ in 0..<rules.handSize {
             for s in 0..<4 { players[(dealer + s) % 4].hand.append(tiles.removeLast()) }
         }
         self.players = players
@@ -83,7 +95,7 @@ public struct Game: Codable, Sendable {
 
     private mutating func start(charleston: Bool, dealerHasExtraTile: Bool = false) {
         switch rules {
-        case .chinese:
+        case .chinese, .hongKong, .taiwanese:
             for s in 0..<4 {
                 let seat = (dealer + s) % 4
                 while let i = players[seat].hand.firstIndex(where: { $0.face.isFlower }), !wall.isEmpty {
@@ -161,53 +173,105 @@ public struct Game: Codable, Sendable {
         return Game.card.winningHand(counts: counts, jokers: jokers, exposures: exposures(of: seat))
     }
 
-    /// The tiles that would complete `seat`'s Chinese hand and what each would score, lowest
-    /// tile first. The hand must be waiting: one tile short of complete. Pass `discarding` on
-    /// the player's own turn to ask what they would be waiting for after throwing that tile.
-    public func chineseWaits(for seat: Seat, discarding id: Int? = nil) -> [ChineseWait] {
-        guard rules == .chinese else { return [] }
+    // MARK: Scoring (every rule set except American)
+
+    private func sets(of seat: Seat) -> [ChineseMeld] {
+        players[seat].melds.map {
+            ChineseMeld($0.kind == .chow ? .chow : $0.kind == .pung ? .pung : .kong, $0.face, concealed: $0.concealed)
+        }
+    }
+
+    /// The facts about a finished or imagined hand that the scorers need.
+    private func win(for seat: Seat, concealed: [TileFace], winning: TileFace, selfDrawn: Bool) -> ChineseWin {
+        let p = players[seat]
+        var w = ChineseWin(concealed: concealed, melds: sets(of: seat), winningTile: winning, selfDrawn: selfDrawn,
+                           seatWind: seatWind(seat), prevalentWind: prevalentWind, flowers: p.flowers.count)
+        w.flowerTiles = p.flowers.map(\.face)
+        w.isDealer = seat == dealer
+        w.dealerStreak = dealerStreak ?? 0
+        return w
+    }
+
+    /// Scores a hand under the rules of this game. Nil if the tiles are not a complete hand.
+    func score(_ win: ChineseWin) -> HandScore? {
+        switch rules {
+        case .chinese: ChineseScorer.score(win).map(HandScore.init)
+        case .hongKong: HongKongScorer.score(win)
+        case .taiwanese: TaiwaneseScorer.score(win)
+        case .american: nil
+        }
+    }
+
+    /// Whether concealed tiles with these counts, beside `melds` sets already made, are a
+    /// complete hand in shape, whatever it would score.
+    func isCompleteShape(_ counts: [Int], melds: Int) -> Bool {
+        switch rules {
+        case .chinese: ChineseScorer.isWinningShape(counts, melds: melds)
+        case .hongKong: HongKongScorer.isWinningShape(counts, melds: melds)
+        case .taiwanese: TaiwaneseScorer.isWinningShape(counts, melds: melds)
+        case .american: false
+        }
+    }
+
+    /// The face indices that would complete a hand of `3n + 1` concealed tiles.
+    func winningFaces(_ counts: [Int], melds: Int) -> [Int] {
+        var c = counts
+        var out: [Int] = []
+        for t in 0..<TileFace.playableCount where c[t] < 4 {
+            c[t] += 1
+            if isCompleteShape(c, melds: melds) { out.append(t) }
+            c[t] -= 1
+        }
+        return out
+    }
+
+    /// What `seat`'s tiles would score if `face` completed them, for a computer player
+    /// weighing its chances. `counts` are its concealed tiles without the winning one.
+    func score(completing counts: [Int], melds: [ChineseMeld], with face: TileFace, for seat: Seat) -> HandScore? {
+        var faces: [TileFace] = []
+        for i in 0..<TileFace.playableCount { faces += Array(repeating: TileFace(index: i), count: counts[i]) }
+        var w = win(for: seat, concealed: faces + [face], winning: face, selfDrawn: false)
+        w.melds = melds
+        return score(w)
+    }
+
+    /// The tiles that would complete `seat`'s hand and what each would score, lowest tile
+    /// first. The hand must be waiting: one tile short of complete. Pass `discarding` on the
+    /// player's own turn to ask what they would be waiting for after throwing that tile.
+    public func waits(for seat: Seat, discarding id: Int? = nil) -> [HandWait] {
+        guard rules.isClassic else { return [] }
         let p = players[seat]
         let faces = p.hand.filter { $0.id != id }.map(\.face)
         guard faces.count % 3 == 1, !faces.contains(where: { $0.isFlower }) else { return [] }
-        var counts = [Int](repeating: 0, count: TileFace.playableCount)
-        for f in faces { counts[f.index] += 1 }
-        let melds = p.melds.map {
-            ChineseMeld($0.kind == .chow ? .chow : $0.kind == .pung ? .pung : .kong, $0.face, concealed: $0.concealed)
-        }
-        return ChineseScorer.winningFaces(counts, melds: p.melds.count).compactMap { index in
+        let counts = faces.counts34
+        return winningFaces(counts, melds: p.melds.count).compactMap { index in
             let face = TileFace(index: index)
             let seen = visibleCount(of: face)
             func points(selfDrawn: Bool) -> Int? {
-                ChineseScorer.score(ChineseWin(
-                    concealed: faces + [face], melds: melds, winningTile: face, selfDrawn: selfDrawn,
-                    seatWind: seatWind(seat), prevalentWind: prevalentWind, flowers: p.flowers.count,
-                    isLastTile: false, isReplacement: false, isRobbingKong: false, isFourthTile: seen == 3))?.points
+                var w = win(for: seat, concealed: faces + [face], winning: face, selfDrawn: selfDrawn)
+                w.isFourthTile = seen == 3
+                return score(w)?.points
             }
             guard let claimed = points(selfDrawn: false), let drawn = points(selfDrawn: true) else { return nil }
-            return ChineseWait(face: face, onDiscard: claimed, selfDrawn: drawn, unseen: max(0, 4 - seen - counts[index]))
+            return HandWait(face: face, onDiscard: claimed, selfDrawn: drawn, unseen: max(0, 4 - seen - counts[index]))
         }
     }
 
-    /// The most the tiles `seat` holds could score as a finished Chinese hand, whichever of them
-    /// had been the winning tile, or `nil` if they do not make a complete hand. This is for
+    /// The most the tiles `seat` holds could score as a finished hand, whichever of them had
+    /// been the winning tile, or `nil` if they do not make a complete hand. This is for
     /// explaining why a hand that looks complete cannot go out, not for scoring a win.
-    public func chineseValueAsHeld(for seat: Seat) -> ChineseScore? {
-        let p = players[seat]
-        let faces = p.hand.map(\.face)
-        let melds = p.melds.map {
-            ChineseMeld($0.kind == .chow ? .chow : $0.kind == .pung ? .pung : .kong, $0.face, concealed: $0.concealed)
-        }
+    public func valueAsHeld(for seat: Seat) -> HandScore? {
+        guard rules.isClassic else { return nil }
+        let faces = players[seat].hand.map(\.face)
         return Set(faces).compactMap { face in
-            ChineseScorer.score(ChineseWin(
-                concealed: faces, melds: melds, winningTile: face, selfDrawn: false,
-                seatWind: seatWind(seat), prevalentWind: prevalentWind, flowers: p.flowers.count,
-                isLastTile: false, isReplacement: false, isRobbingKong: false, isFourthTile: false))
+            score(win(for: seat, concealed: faces, winning: face, selfDrawn: false))
         }.max { $0.points < $1.points }
     }
 
-    /// The Chinese score `seat` would get by winning now: on `claimed` if given, otherwise on the
-    /// tile just drawn.
-    public func chineseScore(for seat: Seat, claimed: Tile? = nil, robbing: Bool = false) -> ChineseScore? {
+    /// The score `seat` would get by winning now: on `claimed` if given, otherwise on the tile
+    /// just drawn.
+    public func handScore(for seat: Seat, claimed: Tile? = nil, robbing: Bool = false) -> HandScore? {
+        guard rules.isClassic else { return nil }
         let p = players[seat]
         var faces = p.hand.map(\.face)
         let winning: TileFace
@@ -220,14 +284,18 @@ public struct Game: Codable, Sendable {
         }
         let selfDrawn = claimed == nil
         let visible = visibleCount(of: winning)
-        let melds = p.melds.map {
-            ChineseMeld($0.kind == .chow ? .chow : $0.kind == .pung ? .pung : .kong, $0.face, concealed: $0.concealed)
-        }
-        return ChineseScorer.score(ChineseWin(
-            concealed: faces, melds: melds, winningTile: winning, selfDrawn: selfDrawn,
-            seatWind: seatWind(seat), prevalentWind: prevalentWind, flowers: p.flowers.count,
-            isLastTile: wall.isEmpty, isReplacement: drewReplacement && selfDrawn, isRobbingKong: robbing,
-            isFourthTile: !robbing && visible == (selfDrawn ? 3 : 4)))
+        var w = win(for: seat, concealed: faces, winning: winning, selfDrawn: selfDrawn)
+        w.isLastTile = wallIsSpent
+        w.isReplacement = drewReplacement && selfDrawn
+        w.isRobbingKong = robbing
+        w.isFourthTile = !robbing && visible == (selfDrawn ? 3 : 4)
+        w.isFlowerReplacement = selfDrawn && drewAfterFlower == true
+        w.isDoubleKong = selfDrawn && drewReplacement && (kongChain ?? 0) >= 2
+        // Nothing has been claimed or declared, and the dealer has not yet finished a turn.
+        let untouched = players.allSatisfy(\.melds.isEmpty)
+        w.isHeavenly = selfDrawn && seat == dealer && untouched && (discardsMade ?? 0) == 0
+        w.isEarthly = !selfDrawn && !robbing && untouched && (discardsMade ?? 0) == 1 && lastDiscardSeat == dealer
+        return score(w)
     }
 
     /// What the current player may do besides discarding. Nil if it is not `seat`'s turn.
@@ -236,10 +304,10 @@ public struct Game: Codable, Sendable {
         var o = TurnOptions()
         let hand = players[seat].hand
         switch rules {
-        case .chinese:
+        case .chinese, .hongKong, .taiwanese:
             guard canDeclare else { return o }
-            o.canWin = chineseScore(for: seat).map(canGoOut) ?? false
-            if !wall.isEmpty {
+            o.canWin = handScore(for: seat).map(canGoOut) ?? false
+            if !wallIsSpent {
                 let counts = hand.map(\.face).counts34
                 o.concealedKongs = (0..<34).filter { counts[$0] == 4 }.map(TileFace.init(index:))
                 o.addKongs = players[seat].melds.filter { $0.kind == .pung && counts[$0.face.index] > 0 }.map(\.face)
@@ -268,9 +336,9 @@ public struct Game: Codable, Sendable {
         var out: [Claim] = []
         let hand = players[seat].hand
         switch rules {
-        case .chinese:
-            if let score = chineseScore(for: seat, claimed: tile, robbing: rob), canGoOut(score) { out.append(.win) }
-            if rob || wall.isEmpty { return out }
+        case .chinese, .hongKong, .taiwanese:
+            if let score = handScore(for: seat, claimed: tile, robbing: rob), canGoOut(score) { out.append(.win) }
+            if rob || wallIsSpent { return out }
             let same = hand.filter { $0.face == tile.face }.count
             if same >= 2 { out.append(.pung) }
             if same >= 3 { out.append(.kong) }
@@ -352,6 +420,9 @@ public struct Game: Codable, Sendable {
             lastDrawnID = nil
             canDeclare = false
             drewReplacement = false
+            discardsMade = (discardsMade ?? 0) + 1
+            kongChain = 0
+            drewAfterFlower = false
             ev.append(.discarded(seat, tile.face))
             openClaims(tile, from: seat, rob: false, &ev)
 
@@ -365,6 +436,7 @@ public struct Game: Codable, Sendable {
             players[seat].hand.removeAll { $0.face == face }
             players[seat].melds.append(Meld(kind: .kong, tiles: tiles, face: face, concealed: true))
             ev.append(.kong(seat))
+            kongChain = (kongChain ?? 0) + 1
             draw(seat, replacement: true, &ev)
 
         case .addKong(let face):
@@ -446,7 +518,10 @@ public struct Game: Codable, Sendable {
         lastDiscard = nil
         lastDiscardSeat = nil
         canDeclare = rules == .american
-        if rules == .chinese && kind == .kong { draw(seat, replacement: true, &ev) }
+        if rules.isClassic && kind == .kong {
+            kongChain = (kongChain ?? 0) + 1
+            draw(seat, replacement: true, &ev)
+        }
     }
 
     private mutating func completeAddKong(_ seat: Seat, _ tile: Tile, _ ev: inout [GameEvent]) {
@@ -455,15 +530,18 @@ public struct Game: Codable, Sendable {
         players[seat].melds[mi].tiles.append(tile)
         players[seat].melds[mi].kind = .kong
         ev.append(.kong(seat))
+        kongChain = (kongChain ?? 0) + 1
         draw(seat, replacement: true, &ev)
     }
 
-    /// Gives `seat` a tile and starts their turn. Chinese flowers are set aside and replaced.
+    /// Gives `seat` a tile and starts their turn. Flowers are set aside and replaced.
     private mutating func draw(_ seat: Seat, replacement: Bool, _ ev: inout [GameEvent]) {
         current = seat
         var fromBack = replacement
+        var afterFlower = false
+        if !replacement { kongChain = 0 }
         while true {
-            guard !wall.isEmpty else {
+            guard !wallIsSpent else {
                 phase = .finished
                 result = HandResult(winner: nil, loser: nil, selfDrawn: false, winningTile: nil,
                                     headline: "The wall ran out — no winner", lines: [], points: 0,
@@ -473,16 +551,18 @@ public struct Game: Codable, Sendable {
             }
             let t = fromBack ? wall.removeFirst() : wall.removeLast()
             if fromBack { replacementsDrawn = (replacementsDrawn ?? 0) + 1 }
-            if rules == .chinese && t.face.isFlower {
+            if rules.isClassic && t.face.isFlower {
                 players[seat].flowers.append(t)
                 ev.append(.flower(seat))
                 fromBack = true
+                afterFlower = true
                 continue
             }
             players[seat].hand.append(t)
             lastDrawnID = t.id
             break
         }
+        drewAfterFlower = afterFlower
         drewReplacement = replacement
         canDeclare = true
         phase = .turn
@@ -498,12 +578,9 @@ public struct Game: Codable, Sendable {
         let others = (0..<4).filter { $0 != seat }
         switch rules {
         case .chinese:
-            let score = chineseScore(for: seat, claimed: claimed, robbing: rob)!
+            let score = handScore(for: seat, claimed: claimed, robbing: rob)!
             points = score.total
-            lines = score.fans.map {
-                ScoreLine(name: $0.count > 1 ? "\($0.fan.name) ×\($0.count)" : $0.fan.name,
-                          detail: $0.fan.chineseName, points: $0.points)
-            }
+            lines = score.lines
             for o in others {
                 // Everyone pays the basic 8; that part is the same under relaxed scoring.
                 let pay = ChineseScorer.minimumPoints + (loser == nil || loser == o ? points : 0)
@@ -511,6 +588,36 @@ public struct Game: Codable, Sendable {
                 payments[seat] += pay
             }
             headline = "\(points) points"
+        case .hongKong:
+            let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            points = score.points
+            lines = score.lines
+            // The faan table gives what a self-drawn hand collects from each player. The
+            // player who throws the winning tile pays twice that, and pays alone, which keeps
+            // a self-drawn hand worth one and a half times a claimed one.
+            let base = HongKongScorer.basePoints(faan: points)
+            for o in others {
+                let pay = loser == nil ? base : (loser == o ? 2 * base : 0)
+                payments[o] -= pay
+                payments[seat] += pay
+            }
+            headline = "\(points) faan"
+        case .taiwanese:
+            let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            points = score.points
+            lines = score.lines
+            // Each payer owes the base and one for each tai. The dealer's tai are already in
+            // the hand when the dealer wins; when someone else wins, only the dealer pays them.
+            let dealerTai = TaiwaneseScorer.dealerTai(streak: dealerStreak ?? 0)
+            for o in others where loser == nil || loser == o {
+                let pay = TaiwaneseScorer.base + points + (o == dealer && seat != dealer ? dealerTai : 0)
+                payments[o] -= pay
+                payments[seat] += pay
+            }
+            if seat != dealer && (loser == nil || loser == dealer) {
+                lines.append(ScoreLine(name: "Paid by the dealer as well", detail: "莊家", points: dealerTai))
+            }
+            headline = "\(points) tai"
         case .american:
             let match = americanMatch(for: seat, claimed: claimed)!
             let jokerless = !players[seat].hand.contains { $0.face.isJoker }

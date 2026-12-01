@@ -88,8 +88,18 @@ best left for later.
 ## Provenance
 
 - **Source**: all 22 files were generated with ChatGPT (OpenAI) by the project owner and
-  delivered on 30 November 2026. To have one remade, the brief is that file's row in the
-  tables above together with the Format section.
-- **Licence**: not yet checked. Before the App Store submission, confirm against OpenAI's
-  terms of use in force at the time that the generated audio may be distributed commercially,
-  and whether any attribution is expected.
+  delivered on 30 November 2026 as a ZIP containing only the WAVs. To have one remade, the
+  brief is that file's row in the tables above together with the Format section.
+- **Licence**: ChatGPT's own statement when it delivered the files, as passed on by the
+  project owner:
+
+  > The ZIP contains only the 22 WAVs. I synthesized them from scratch, so there are no
+  > third-party sample licenses, royalties, or credits to include in your app.
+  >
+  > You can bundle the sounds in your commercial Mahjong app. To the extent permitted by law,
+  > OpenAI assigns any rights it has in the output to you or, if you used an organization
+  > account, to the customer organization. OpenAI Terms of Use · OpenAI Services Agreement
+
+  So the app carries no attribution or third-party licence for the sounds. The terms it
+  cites are OpenAI's Terms of Use and Services Agreement, which are worth a glance at
+  submission time in case they have changed.

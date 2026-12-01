@@ -42,6 +42,16 @@ public struct HandRecord: Codable, Sendable, Identifiable {
     public var id: Int { number }
 }
 
+/// Points a player paid the others for a false call (see `Match.penalise`).
+public struct Penalty: Codable, Sendable, Equatable {
+    /// The hand it happened in.
+    public var hand: Int
+    public var seat: Seat
+    /// What each of the other three players received.
+    public var perOpponent: Int
+    public var reason: String
+}
+
 /// A series of hands with a running score. Seat 0 is the local human player.
 public struct Match: Codable, Sendable {
     public let config: MatchConfig
@@ -49,6 +59,12 @@ public struct Match: Codable, Sendable {
     /// 1-based number of the hand in progress.
     public private(set) var handNumber = 1
     public private(set) var history: [HandRecord] = []
+    /// Penalties paid so far. Optional so that matches saved before penalties existed still load.
+    public private(set) var penalties: [Penalty]?
+    /// For rules in which the dealer can keep the deal: how many times it has passed on, and
+    /// how many hands in a row the present dealer has kept it. Optional so older saves load.
+    private var dealPasses: Int?
+    public private(set) var dealerStreak: Int?
     public var game: Game
     let seed: UInt64
     let firstDealer: Seat
@@ -78,11 +94,38 @@ public struct Match: Codable, Sendable {
     /// every four hands.
     public mutating func startNextHand() {
         guard currentHandRecorded, !isOver else { return }
+        // Usually the deal passes on every hand. Under rules where the dealer can keep it,
+        // it stays put after a dealer win or a drawn hand, and the round wind follows the deal.
+        var passes = handNumber
+        if config.rules.dealerRepeats {
+            let kept = game.result?.winner == nil || game.result?.winner == game.dealer
+            passes = (dealPasses ?? 0) + (kept ? 0 : 1)
+            dealerStreak = kept ? (dealerStreak ?? 0) + 1 : 0
+            dealPasses = passes
+        }
         handNumber += 1
         let n = handNumber - 1
-        game = Game(rules: config.rules, dealer: (firstDealer + n) % 4, prevalentWind: Wind(rawValue: (n / 4) % 4)!,
+        game = Game(rules: config.rules, dealer: (firstDealer + passes) % 4, prevalentWind: Wind(rawValue: (passes / 4) % 4)!,
                     seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston)
         game.minimumPoints = config.minimumPoints
+        game.dealerStreak = dealerStreak
+    }
+
+    /// Makes `seat` pay each of the other players `perOpponent` points at once, outside the
+    /// scoring of any hand.
+    public mutating func penalise(_ seat: Seat, perOpponent: Int, reason: String) {
+        guard perOpponent > 0 else { return }
+        for s in 0..<4 { scores[s] += s == seat ? -3 * perOpponent : perOpponent }
+        penalties = (penalties ?? []) + [Penalty(hand: handNumber, seat: seat, perOpponent: perOpponent, reason: reason)]
+    }
+
+    /// What each seat has gained or lost through penalties, over the whole match or in one hand.
+    public func penaltyTotals(hand: Int? = nil) -> [Int] {
+        var totals = [0, 0, 0, 0]
+        for p in penalties ?? [] where hand == nil || p.hand == hand {
+            for s in 0..<4 { totals[s] += s == p.seat ? -3 * p.perOpponent : p.perOpponent }
+        }
+        return totals
     }
 
     /// Seats ordered from first place to last.

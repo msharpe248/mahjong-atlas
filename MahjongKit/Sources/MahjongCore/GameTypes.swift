@@ -160,18 +160,6 @@ public enum GameEvent: Sendable, Equatable {
     case wallExhausted
 }
 
-/// A tile that would complete a waiting Chinese hand, and what the hand would then be worth.
-public struct ChineseWait: Sendable, Equatable, Identifiable {
-    public var face: TileFace
-    /// Points if the tile is claimed from a discard.
-    public var onDiscard: Int
-    /// Points if the player draws it.
-    public var selfDrawn: Int
-    /// Copies not yet visible on the table or in the player's own hand.
-    public var unseen: Int
-    public var id: Int { face.index }
-}
-
 public enum GameError: Error, Equatable {
     case illegal(String)
 }

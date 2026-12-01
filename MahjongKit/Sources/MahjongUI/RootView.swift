@@ -160,16 +160,14 @@ struct NewGameView: View {
                 Picker("Rules", selection: $config.rules) {
                     ForEach(RuleSet.allCases) { Text($0.title).tag($0) }
                 }
-                .pickerStyle(.segmented)
-                .labelsHidden()
                 Text(config.rules.subtitle).font(.subheadline).foregroundStyle(.secondary)
                 if config.rules == .american {
                     Toggle("Play the Charleston", isOn: $config.charleston)
-                } else {
+                } else if config.rules.standardMinimum > 0 {
                     Toggle("Relaxed scoring", isOn: $config.relaxedScoring)
                     Text(config.relaxedScoring
                          ? "Any complete hand may go out, whatever it is worth. Hands are still scored in full."
-                         : "A hand needs 8 points to go out, as in the official rules.")
+                         : "A hand needs \(config.rules.amount(config.rules.standardMinimum)) to go out, as in the standard rules.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
             }

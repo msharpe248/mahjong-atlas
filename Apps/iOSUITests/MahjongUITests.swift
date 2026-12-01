@@ -160,6 +160,54 @@ final class MahjongUITests: XCTestCase {
         XCTAssertEqual(app.keyboards.count, 0)
     }
 
+    @MainActor
+    func testSettingsEndWithTheCopyrightNotice() {
+        let app = launch("--sheet", "settings")
+        XCTAssertTrue(app.staticTexts["Sound effects"].waitForExistence(timeout: 10) || app.switches.firstMatch.waitForExistence(timeout: 5))
+        // The About section is the last thing in Settings: scroll until it has been built.
+        let notice = app.staticTexts["copyright"]
+        for _ in 0..<15 where !notice.exists { app.swipeUp() }
+        XCTAssertTrue(notice.exists, "The About section at the end of Settings should carry the copyright")
+        XCTAssertEqual(notice.label, "Copyright © 2026 Michael Sharpe")
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'Version 1'")).firstMatch.exists, "and the version")
+        attach(app, "settings-about")
+    }
+
+    @MainActor
+    func testAHongKongHandPlaysThroughToAResultInFaan() {
+        // The coach plays the human's seat, quickly, so the hand runs to its end on its own.
+        let app = launch("--demo", "hongKong", "--seed", "14", "--autoplay", "--fast")
+        let next = app.buttons["Next Hand"]
+        XCTAssertTrue(next.waitForExistence(timeout: 90), "The hand should finish and show its result")
+        let wall = app.staticTexts["Wall game"].exists
+        let faan = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' faan '")).firstMatch.exists
+        XCTAssertTrue(wall || faan, "A won hand is described in faan")
+        attach(app, "hong-kong-result")
+        // The scoring table for these rules is the one the reference opens on.
+        app.buttons["Scores"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This match — Hong Kong'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
+    @MainActor
+    func testATaiwaneseHandShowsSeventeenTilesAndPlaysThrough() {
+        var app = launch("--demo", "taiwanese", "--seed", "7")
+        let tiles = handTiles(app)
+        // Sixteen tiles, and a seventeenth on your own turn.
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
+        for _ in 0..<40 where tiles.count != 17 { usleep(500_000) }
+        XCTAssertEqual(tiles.count, 17, "A Taiwanese hand is sixteen tiles plus the one drawn")
+        assertHandIsOnScreen(app)
+        attach(app, "taiwanese-table")
+        app.terminate()
+        // Then a whole hand, played by the coach.
+        app = launch("--demo", "taiwanese", "--seed", "7", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 120), "The hand should finish and show its result")
+        let wall = app.staticTexts["Wall game"].exists
+        let tai = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' tai '")).firstMatch.exists
+        XCTAssertTrue(wall || tai, "A won hand is described in tai")
+        attach(app, "taiwanese-result")
+    }
+
     // MARK: - Advanced play
 
     @MainActor

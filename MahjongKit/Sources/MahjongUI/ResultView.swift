@@ -21,6 +21,7 @@ struct ResultView: View {
                     .frame(maxWidth: .infinity)
                     VStack(spacing: 12) {
                         payments(result)
+                        penaltyNote
                         matchOutcome
                         footer
                     }
@@ -32,6 +33,7 @@ struct ResultView: View {
                     header(result)
                     details(result)
                     payments(result)
+                    penaltyNote
                     matchOutcome
                     footer
                 }
@@ -166,6 +168,17 @@ struct ResultView: View {
         .padding(10)
         .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
         .accessibilityElement(children: .contain)
+    }
+
+    /// The totals under the payments include any false calls made during the hand.
+    @ViewBuilder private var penaltyNote: some View {
+        let paid = -session.match.penaltyTotals(hand: session.match.handNumber)[session.seat]
+        if paid > 0 {
+            Text("The totals include the \(paid) points you paid for false calls this hand.")
+                .font(.footnote)
+                .foregroundStyle(.secondary)
+                .multilineTextAlignment(.center)
+        }
     }
 
     @ViewBuilder private var matchOutcome: some View {

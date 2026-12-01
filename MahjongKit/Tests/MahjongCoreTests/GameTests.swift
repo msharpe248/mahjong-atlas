@@ -9,7 +9,7 @@ private func totalTiles(_ g: Game) -> Int {
 /// Plays random legal moves until the hand ends, checking invariants after every action.
 private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 1) throws {
     var rng = SeededRNG(seed: seed)
-    let expected = game.rules == .chinese ? 144 : 152
+    let expected = game.rules == .american ? 152 : 144
     var steps = 0
     while game.phase != .finished {
         steps += 1
@@ -60,8 +60,8 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
         if case .discard(let id) = action { #expect(after.last == id) }
         if game.phase == .turn {
             let p = game.players[game.current]
-            let melded = game.rules == .chinese ? 3 * p.melds.count : p.melds.reduce(0) { $0 + $1.tiles.count }
-            #expect(p.hand.count + melded == 14, "current player should hold a full hand")
+            let melded = game.rules.isClassic ? 3 * p.melds.count : p.melds.reduce(0) { $0 + $1.tiles.count }
+            #expect(p.hand.count + melded == (game.rules.isClassic ? game.rules.handSize + 1 : 14), "current player should hold a full hand")
         }
     }
     let r = game.result!
@@ -91,6 +91,24 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
     @Test(arguments: 1...60) func randomChineseHands(seed: Int) throws {
         var g = Game(rules: .chinese, dealer: seed % 4, seed: UInt64(seed))
         try playRandomly(&g, seed: UInt64(seed) &* 31)
+    }
+
+    @Test(arguments: 1...40) func randomHongKongHands(seed: Int) throws {
+        var g = Game(rules: .hongKong, dealer: seed % 4, seed: UInt64(seed))
+        try playRandomly(&g, seed: UInt64(seed) &* 31)
+        #expect(g.phase == .finished)
+        if let r = g.result, r.winner != nil {
+            #expect(r.payments.reduce(0, +) == 0)
+            #expect(r.points >= 3, "three faan to go out")
+        }
+    }
+
+    @Test(arguments: 1...40) func randomTaiwaneseHands(seed: Int) throws {
+        var g = Game(rules: .taiwanese, dealer: seed % 4, seed: UInt64(seed))
+        #expect(g.players[(g.dealer + 1) % 4].hand.count == 16)
+        try playRandomly(&g, seed: UInt64(seed) &* 31)
+        #expect(g.phase == .finished)
+        #expect(g.wall.count >= 16 || g.result?.winner != nil, "the last sixteen tiles are never drawn")
     }
 
     @Test(arguments: 1...60) func randomAmericanHands(seed: Int) throws {

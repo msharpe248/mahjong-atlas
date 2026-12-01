@@ -85,20 +85,103 @@ struct ReferenceView: View {
     var body: some View {
         VStack(spacing: 0) {
             Picker("Rules", selection: $rules) {
-                Text("Chinese patterns").tag(RuleSet.chinese)
-                Text("American card").tag(RuleSet.american)
+                ForEach(RuleSet.allCases) { Text($0.title).tag($0) }
             }
-            .pickerStyle(.segmented)
-            .labelsHidden()
+            .pickerStyle(.menu)
             .padding(.horizontal)
-            .padding(.vertical, 8)
-            if rules == .chinese { FanList(search: search) } else { CardList(search: search) }
+            .padding(.vertical, 4)
+            switch rules {
+            case .chinese: FanList(search: search)
+            case .hongKong: ScoringTable(rows: HongKongFaan.allCases.map(ScoringRow.init), search: search, intro: "Add up the faan for everything that applies. A hand needs \(HongKongScorer.minimumFaan) faan to go out, unless the match uses relaxed scoring, and none counts for more than \(HongKongScorer.limit). A limit hand scores its own faan and those for how it was won, but nothing for winds, dragons or flowers.") {
+                Section("What a hand pays") {
+                    ForEach(0...HongKongScorer.limit, id: \.self) { faan in
+                        LabeledContent("\(faan) faan", value: "\(HongKongScorer.basePoints(faan: faan))")
+                    }
+                    Text("Drawn yourself, every player pays you this. Claimed from a discard, the player who threw the tile pays twice this and nobody else pays.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+            }
+            case .taiwanese: ScoringTable(rows: TaiwaneseTai.allCases.map(ScoringRow.init), search: search, intro: "A hand is five sets and a pair, from sixteen tiles. Add up the tai for everything that applies. There is no minimum to go out and no limit.") {
+                Section("What a hand pays") {
+                    Text("Each player who pays owes \(TaiwaneseScorer.base) plus the hand's tai. Drawn yourself, all three pay. Claimed from a discard, only the player who threw the tile pays.")
+                    Text("The dealer's tai count when the dealer wins. When someone else wins, the dealer alone pays them on top.")
+                }
+                .font(.subheadline)
+            }
+            case .american: CardList(search: search)
+            }
         }
-        .searchable(text: $search, prompt: rules == .chinese ? "Search patterns" : "Search the card")
+        .searchable(text: $search, prompt: rules == .american ? "Search the card" : "Search patterns")
         .navigationTitle("Winning Hands")
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+}
+
+/// One line of a rule set's scoring table.
+struct ScoringRow: Identifiable {
+    var id: String
+    var name: String
+    var localName: String
+    var value: Int
+    var group: String
+    var summary: String
+
+    init(_ f: HongKongFaan) {
+        (id, name, localName, value, group, summary) = (f.rawValue, f.name, f.chineseName, f.faan, f.group.rawValue, f.summary)
+    }
+
+    init(_ t: TaiwaneseTai) {
+        (id, name, localName, value, group, summary) = (t.rawValue, t.name, t.chineseName, t.tai, t.group.rawValue, t.summary)
+    }
+}
+
+/// A scoring table in groups, with an introduction above and whatever the rule set wants to
+/// add (how hands are paid) below.
+private struct ScoringTable<Footer: View>: View {
+    var rows: [ScoringRow]
+    var search: String
+    var intro: String
+    @ViewBuilder var footer: Footer
+
+    var body: some View {
+        let shown = rows.filter {
+            search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.summary.localizedCaseInsensitiveContains(search)
+                || $0.localName.contains(search)
+        }
+        var groups: [String] = []
+        for row in rows where !groups.contains(row.group) { groups.append(row.group) }
+        return List {
+            Section {
+                Text(intro).font(.subheadline).foregroundStyle(.secondary)
+            }
+            ForEach(groups, id: \.self) { group in
+                let members = shown.filter { $0.group == group }
+                if !members.isEmpty {
+                    Section(group) {
+                        ForEach(members) { row in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(row.name).font(.headline)
+                                    Text(row.localName).font(.subheadline).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text("\(row.value)")
+                                        .font(.subheadline.bold().monospacedDigit())
+                                        .padding(.horizontal, 8).padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.18), in: Capsule())
+                                }
+                                Text(row.summary).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                            .padding(.vertical, 3)
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
+            footer
+        }
     }
 }
 
@@ -212,14 +295,15 @@ struct ScoresView: View {
                     MatchTable(session: session)
                 }
             }
-            ForEach(RuleSet.allCases) { rules in
+            // Only the rule sets that have been played, and always the one on the table.
+            ForEach(RuleSet.allCases.filter { app.settings.stats(for: $0).handsPlayed > 0 || $0 == app.session?.config.rules }) { rules in
                 let s = app.settings.stats(for: rules)
                 Section("\(rules.title) — all time") {
                     stat("Hands played", "\(s.handsPlayed)")
                     stat("Hands won", s.handsPlayed == 0 ? "0" : "\(s.handsWon) (\(s.handsWon * 100 / s.handsPlayed)%)")
                     stat("Wall games", "\(s.wallGames)")
                     stat("Matches won", "\(s.matchesWon) of \(s.matchesPlayed)")
-                    stat("Best hand", s.bestPoints == 0 ? "—" : "\(s.bestPoints) points\(s.bestHand.isEmpty ? "" : " · \(s.bestHand)")")
+                    stat("Best hand", s.bestPoints == 0 ? "—" : "\(rules.amount(s.bestPoints))\(s.bestHand.isEmpty ? "" : " · \(s.bestHand)")")
                 }
             }
         }
@@ -265,6 +349,17 @@ private struct MatchTable: View {
                 }
                 .monospacedDigit()
             }
+            if !(match.penalties ?? []).isEmpty {
+                GridRow {
+                    Text("False calls").foregroundStyle(.secondary)
+                    ForEach(0..<4, id: \.self) { s in
+                        let net = match.penaltyTotals()[s]
+                        Text(net > 0 ? "+\(net)" : "\(net)")
+                            .foregroundStyle(net > 0 ? Color.green : net < 0 ? Color.red : Color.secondary)
+                    }
+                }
+                .monospacedDigit()
+            }
             Divider()
             GridRow {
                 Text("Total")
@@ -277,6 +372,20 @@ private struct MatchTable: View {
 }
 
 // MARK: - Settings
+
+/// What the app says about itself.
+public enum AppInfo {
+    /// Also shown in the Mac's About window, from the same wording in the project settings.
+    public static let copyright = "Copyright © 2026 Michael Sharpe"
+
+    /// "Version 1.0 (1)", from the app's own bundle.
+    public static var version: String {
+        let info = Bundle.main.infoDictionary
+        let short = info?["CFBundleShortVersionString"] as? String ?? "1.0"
+        let build = info?["CFBundleVersion"] as? String
+        return "Version \(short)" + (build.map { " (\($0))" } ?? "")
+    }
+}
 
 public struct SettingsView: View {
     @Environment(AppModel.self) private var app
@@ -352,10 +461,12 @@ public struct SettingsView: View {
             }
             Section {
                 Toggle("Call tiles yourself", isOn: $settings.advancedCalls)
+                Toggle("False calls cost points", isOn: $settings.falseCallPenalty)
+                    .disabled(!settings.advancedCalls)
             } header: {
                 Text("Advanced play")
             } footer: {
-                Text("The game stops pointing out when you can chow, pung, kong or go out. The call buttons are always there, you get a few seconds after every discard, and a call you cannot make is refused. For the full effect, also switch off the closest hands above your tiles.")
+                Text("The game stops pointing out when you can chow, pung, kong or go out. The call buttons are always there, you get a few seconds after every discard, and a call you cannot make is refused. For the full effect, also switch off the closest hands above your tiles. With false calls costing points, a wrong Mahjong pays \(GameSession.falseMahjongPenalty) points to each of the other players and any other wrong call pays \(GameSession.falseCallPenalty) to each.")
             }
             Section("Sound") {
                 Toggle("Sound effects", isOn: $settings.sound)
@@ -387,6 +498,11 @@ public struct SettingsView: View {
             }
             Section("Statistics") {
                 Button("Reset all-time statistics", role: .destructive) { app.settings.resetStats() }
+            }
+            Section("About") {
+                LabeledContent("Mahjong", value: AppInfo.version)
+                Text(AppInfo.copyright).font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("copyright")
             }
         }
         .formStyle(.grouped)

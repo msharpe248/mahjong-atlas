@@ -49,14 +49,14 @@ public final class GameSession {
     /// The player calls tiles unprompted: every call button is always offered, every discard
     /// gets the same short window, and a call that is not possible is refused.
     public var advanced: Bool { advancedOverride ?? settings.advancedCalls }
-    /// What the player's hand is worth as it stands (Chinese rules), for the helper strip.
+    /// What the player's hand is worth as it stands, for the helper strip.
     public enum HandValue: Equatable {
         /// A complete hand, and its points. `exact` is false just after claiming a tile, when
         /// the points depend on which tile is counted as the winning one.
         case complete(points: Int, exact: Bool)
         /// One tile from complete: the tiles that finish it and what each scores. `afterDiscard`
         /// means "once the raised tile has been thrown".
-        case waiting([ChineseWait], afterDiscard: Bool)
+        case waiting([HandWait], afterDiscard: Bool)
     }
 
     /// The value of the hand, when it has one: it is complete, or one tile from complete. Part
@@ -66,15 +66,15 @@ public final class GameSession {
         let hand = game.players[seat].hand
         if hand.count % 3 == 2 {
             // Holding a tile to discard: complete, or waiting once something is thrown.
-            if let score = game.chineseScore(for: seat) { return .complete(points: score.points, exact: true) }
-            if game.lastDrawnID == nil, let score = game.chineseValueAsHeld(for: seat) {
+            if let score = game.handScore(for: seat) { return .complete(points: score.points, exact: true) }
+            if game.lastDrawnID == nil, let score = game.valueAsHeld(for: seat) {
                 return .complete(points: score.points, exact: false)
             }
             guard mode == .discard, selection.count == 1 else { return nil }
-            let waits = game.chineseWaits(for: seat, discarding: selection[0])
+            let waits = game.waits(for: seat, discarding: selection[0])
             return waits.isEmpty ? nil : .waiting(waits, afterDiscard: true)
         }
-        let waits = game.chineseWaits(for: seat)
+        let waits = game.waits(for: seat)
         return waits.isEmpty ? nil : .waiting(waits, afterDiscard: false)
     }
 
@@ -86,6 +86,12 @@ public final class GameSession {
     public var shortfall: String? { advanced ? nil : shortfallText }
     /// The hand is complete in shape but cannot go out.
     public var completeButShort: Bool { shortfallText != nil && mode == .discard }
+    /// Points each opponent receives for a false call, when that option is on: a false Mahjong
+    /// is the serious one.
+    static let falseMahjongPenalty = 10
+    static let falseCallPenalty = 2
+    /// False calls already paid for, so that pressing the same button twice costs once.
+    private var penalised: Set<String> = []
     /// Why the last call was refused. Clears itself after a few seconds.
     public private(set) var notice: String?
     /// The ways to make the call just announced, when there is more than one (which chow, or
@@ -134,6 +140,7 @@ public final class GameSession {
     public var game: Game { match.game }
     public var config: MatchConfig { match.config }
     public var isAmerican: Bool { match.config.rules == .american }
+    public var rules: RuleSet { match.config.rules }
 
     public func name(_ seat: Seat) -> String { match.config.names[seat] }
 
@@ -294,12 +301,12 @@ public final class GameSession {
         let options = claimOptions
         let tile = w.tile.face.name(american: isAmerican)
         if call != .mahjong && game.phase == .robKong {
-            refuse("A tile added to a kong can only be taken to go out.")
+            refuse("A tile added to a kong can only be taken to go out.", falseCall: call)
             return
         }
         func choose(_ matching: [Claim], otherwise reason: String) {
             if matching.isEmpty {
-                refuse(reason)
+                refuse(reason, falseCall: call)
             } else if matching.count == 1 {
                 claim(matching[0])
             } else {
@@ -311,7 +318,7 @@ public final class GameSession {
         }
         switch call {
         case .mahjong:
-            if options.contains(.win) { claim(.win) } else { refuse(whyNotMahjong(on: w.tile)) }
+            if options.contains(.win) { claim(.win) } else { refuse(whyNotMahjong(on: w.tile), falseCall: call) }
         case .pung:
             choose(options.filter { $0 == .pung }, otherwise: "To pung the \(tile) you need two of them in your hand.")
         case .kong:
@@ -337,11 +344,11 @@ public final class GameSession {
         let raised = selection.count == 1 ? hand.first { $0.id == selection[0] } : nil
         switch call {
         case .mahjong:
-            if o.canWin { declareWin() } else { refuse(whyNotMahjong(on: nil)) }
+            if o.canWin { declareWin() } else { refuse(whyNotMahjong(on: nil), falseCall: call) }
         case .kong:
             let kongs = o.concealedKongs.map { (face: $0, concealed: true) } + o.addKongs.map { (face: $0, concealed: false) }
             if kongs.isEmpty {
-                refuse("You have no kong to declare.")
+                refuse("You have no kong to declare.", falseCall: call)
             } else if let raised {
                 if let k = kongs.first(where: { $0.face == raised.face }) {
                     kong(k.face, concealed: k.concealed)
@@ -356,7 +363,7 @@ public final class GameSession {
         case .joker:
             let swaps = o.jokerExchanges
             if swaps.isEmpty {
-                refuse("None of your tiles can replace a joker in an exposure.")
+                refuse("None of your tiles can replace a joker in an exposure.", falseCall: call)
             } else if let raised {
                 let ids = Set(hand.filter { $0.face == raised.face }.map(\.id))
                 if let x = swaps.first(where: { ids.contains($0.handTileID) }) {
@@ -379,14 +386,30 @@ public final class GameSession {
         if isAmerican {
             return claimed == nil ? "Your tiles do not match a hand on the card." : "\(with) a hand on the card."
         }
-        if let score = game.chineseScore(for: seat, claimed: claimed, robbing: game.phase == .robKong), !game.canGoOut(score) {
-            return "That hand is worth only \(score.points) point\(score.points == 1 ? "" : "s"). You need \(game.pointsToGoOut) to go out."
+        if let score = game.handScore(for: seat, claimed: claimed, robbing: game.phase == .robKong), !game.canGoOut(score) {
+            return "That hand is worth only \(rules.amount(score.points)). You need \(game.pointsToGoOut) to go out."
         }
         return claimed == nil ? "\(with) a complete hand." : "\(with) your hand."
     }
 
-    private func refuse(_ reason: String) {
-        notice = reason
+    /// Refuses a call and says why. `falseCall` marks a call that could not be made at all (as
+    /// opposed to one that only needs a tile raised first), which costs points when the player
+    /// has switched that on.
+    private func refuse(_ reason: String, falseCall: Call? = nil) {
+        var text = reason
+        if let falseCall, settings.falseCallPenalty {
+            let each = falseCall == .mahjong ? Self.falseMahjongPenalty : Self.falseCallPenalty
+            // One penalty for each tile or turn the call was wrongly made on.
+            let key = "\(match.handNumber)-\(game.claimWindow?.tile.id ?? -1)-\(game.lastDrawnID ?? -1)-\(falseCall)"
+            if penalised.insert(key).inserted {
+                match.penalise(seat, perOpponent: each, reason: reason)
+                if persists { MatchStore.save(match) }
+                text += " False call: you pay \(each) points to each player."
+            } else {
+                text += " (Already paid for.)"
+            }
+        }
+        notice = text
         if settings.haptics { feedbackTick += 1 }
         noticeTask?.cancel()
         noticeTask = Task { [weak self] in
@@ -534,18 +557,18 @@ public final class GameSession {
         wasReady = ready
     }
 
-    /// Chinese hands need 8 points to go out. When the tiles make a complete hand that falls
+    /// A hand needs a minimum value to go out. When the tiles make a complete hand that falls
     /// short, or the tile on offer would, say so rather than leave the player wondering why
     /// there is no Mahjong button.
     private func explainShortfall() -> String? {
         guard !isAmerican, game.phase != .finished else { return nil }
-        func points(_ n: Int) -> String { "\(n) point\(n == 1 ? "" : "s")" }
+        func points(_ n: Int) -> String { rules.amount(n) }
         let needed = game.pointsToGoOut
         switch mode {
         case .claim:
             guard let w = game.claimWindow else { return nil }
             if !claimOptions.contains(.win),
-               let score = game.chineseScore(for: seat, claimed: w.tile, robbing: game.phase == .robKong),
+               let score = game.handScore(for: seat, claimed: w.tile, robbing: game.phase == .robKong),
                !game.canGoOut(score) {
                 return "The \(w.tile.face.name()) would complete your hand, but for only \(points(score.points)). You need \(needed) to go out."
             }
@@ -562,11 +585,11 @@ public final class GameSession {
             return nil
         case .discard:
             guard !turnOptions.canWin else { return nil }
-            if let score = game.chineseScore(for: seat) {
+            if let score = game.handScore(for: seat) {
                 return game.canGoOut(score) ? nil : "Your hand is complete, but worth only \(points(score.points)). You need \(needed) to go out."
             }
             // Just claimed a tile for a set: there is no winning tile to go out on.
-            guard game.lastDrawnID == nil, let score = game.chineseValueAsHeld(for: seat) else { return nil }
+            guard game.lastDrawnID == nil, let score = game.valueAsHeld(for: seat) else { return nil }
             return game.canGoOut(score)
                 ? "You can only go out on the tile that completes your hand. Discard, and wait for it again."
                 : "Your hand is complete, but worth at most \(points(score.points)). You need \(needed) to go out."

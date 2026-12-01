@@ -136,13 +136,24 @@ public struct Tile: Hashable, Codable, Sendable, Identifiable {
 }
 
 public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
-    case chinese, american
+    case chinese, hongKong, taiwanese, american
 
     public var id: String { rawValue }
-    public var title: String { self == .chinese ? "Chinese Official" : "American" }
+    public var title: String {
+        switch self {
+        case .chinese: "Chinese Official"
+        case .hongKong: "Hong Kong"
+        case .taiwanese: "Taiwanese"
+        case .american: "American"
+        }
+    }
     public var subtitle: String {
-        self == .chinese ? "144 tiles · chows, pungs and kongs · 81 scoring patterns"
-                         : "152 tiles · jokers · Charleston · hands from the card"
+        switch self {
+        case .chinese: "144 tiles · chows, pungs and kongs · 81 scoring patterns"
+        case .hongKong: "144 tiles · chows, pungs and kongs · simple scoring in faan"
+        case .taiwanese: "144 tiles · sixteen-tile hands of five sets · the dealer keeps the deal by winning"
+        case .american: "152 tiles · jokers · Charleston · hands from the card"
+        }
     }
 
     /// A full unshuffled set of tiles for this rule set.

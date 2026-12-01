@@ -377,4 +377,127 @@ import MahjongCore
         #expect(s.claimOptions.contains { if case .chow = $0 { true } else { false } })
         #expect(s.shortfall == nil)
     }
+
+    // MARK: False calls
+
+    /// Advanced play with the 5 Bamboo on offer and a hand that can do nothing with it.
+    @MainActor private func nothingToCall(penalty: Bool) throws -> GameSession {
+        let s = try askedAboutFiveBamboo(holding: "19m 19p 19s ESWN CFP")
+        // The settings object is the session's own; switch the option on through a fresh
+        // session that shares the match.
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.advancedCalls = true
+        settings.falseCallPenalty = penalty
+        return GameSession(match: s.match, settings: settings, persists: false)
+    }
+
+    @Test @MainActor func aFalseCallCostsNothingByDefault() throws {
+        let s = try nothingToCall(penalty: false)
+        s.call(.pung)
+        s.call(.mahjong)
+        #expect(s.notice != nil)
+        #expect(s.match.scores == [0, 0, 0, 0])
+        #expect(s.match.penalties == nil)
+        s.stop()
+    }
+
+    @Test @MainActor func aFalsePungPaysTwoPointsToEachPlayerOnce() throws {
+        let s = try nothingToCall(penalty: true)
+        s.call(.pung)
+        #expect(s.match.scores == [-6, 2, 2, 2])
+        #expect(s.notice?.hasSuffix("False call: you pay 2 points to each player.") == true)
+        // Pressing the same button again on the same tile does not cost twice.
+        s.call(.pung)
+        #expect(s.match.scores == [-6, 2, 2, 2])
+        #expect(s.notice?.hasSuffix("(Already paid for.)") == true)
+        // A different false call on the same tile is a new mistake.
+        s.call(.chow)
+        #expect(s.match.scores == [-12, 4, 4, 4])
+        #expect(s.mode == .claim, "the window stays open")
+        s.stop()
+    }
+
+    @Test @MainActor func aFalseMahjongPaysTenPointsToEachPlayer() throws {
+        let s = try nothingToCall(penalty: true)
+        s.call(.mahjong)
+        #expect(s.match.scores == [-30, 10, 10, 10])
+        #expect(s.match.penaltyTotals() == [-30, 10, 10, 10])
+        #expect(s.match.penaltyTotals(hand: 1) == [-30, 10, 10, 10])
+        #expect(s.match.penaltyTotals(hand: 2) == [0, 0, 0, 0])
+        #expect(s.match.penalties?.count == 1)
+        s.stop()
+    }
+
+    @Test @MainActor func beingToldToRaiseATileFirstIsNotAFalseCall() throws {
+        // Two kongs to choose between: the game asks which, and that costs nothing.
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.advancedCalls = true
+        settings.falseCallPenalty = true
+        let filler = TileFace.parse("147m 258p 369s ESWN")
+        let game = Game(rules: .chinese, hands: [TileFace.parse("1111m 2222m 19p 19s E"), filler, filler, filler],
+                        wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1p N"), dealer: 0)
+        var match = Match(config: MatchConfig(rules: .chinese, hands: 1), seed: 7)
+        match.game = game
+        let s = GameSession(match: match, settings: settings, persists: false)
+        #expect(s.turnOptions.concealedKongs.count == 2)
+        s.call(.kong)
+        #expect(s.notice == "Raise one of the tiles you want to kong, then press Kong.")
+        #expect(s.match.scores == [0, 0, 0, 0])
+        s.stop()
+    }
+
+    @Test func aMatchSavedBeforePenaltiesStillLoadsAndPenaltiesSurviveSaving() throws {
+        var match = Match(config: MatchConfig(rules: .chinese, hands: 2), seed: 5)
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(match)) as? [String: Any])
+        #expect(object["penalties"] == nil, "nothing is written until there is a penalty")
+        object.removeValue(forKey: "penalties")
+        let old = try JSONDecoder().decode(Match.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(old.penalties == nil)
+        match.penalise(0, perOpponent: 10, reason: "test")
+        let copy = try JSONDecoder().decode(Match.self, from: JSONEncoder().encode(match))
+        #expect(copy.scores == [-30, 10, 10, 10])
+        #expect(copy.penalties == match.penalties)
+    }
+
+    // MARK: Hong Kong
+
+    @Test @MainActor func hongKongMessagesAndHandValueAreInFaan() throws {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        // Seat 2 deals and throws the East; seat 3 then throws the 4 of Bamboo, which would
+        // complete the human's hand for two faan.
+        let filler = TileFace.parse("147m 258p 369s SWN C")
+        var game = Game(rules: .hongKong, hands: [TileFace.parse("222m 456m 999p 44s 77s"), filler, filler, TileFace.parse("4s 147m 258p 369p SW F")],
+                        wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1m E"), dealer: 2)
+        try game.apply(.discard(try #require(game.players[2].hand.first { $0.face == TileFace.parse("E")[0] }).id), by: 2)
+        try game.apply(.discard(try #require(game.players[3].hand.first { $0.face == TileFace.parse("4s")[0] }).id), by: 3)
+        var match = Match(config: MatchConfig(rules: .hongKong, hands: 1), seed: 7)
+        match.game = game
+        let s = GameSession(match: match, settings: settings, persists: false)
+        #expect(s.rules == .hongKong && !s.isAmerican)
+        #expect(s.claimOptions == [.pung])
+        #expect(s.shortfall == "The 4 Bamboo would complete your hand, but for only 2 faan. You need 3 to go out.")
+        guard case .waiting(let waits, _) = s.handValue else {
+            Issue.record("expected a waiting hand")
+            return
+        }
+        #expect(Set(waits.map(\.face)) == Set(TileFace.parse("4s 7s")))
+        #expect(waits.allSatisfy { $0.onDiscard == 2 && $0.selfDrawn == 3 }, "drawing it adds Self-Pick: \(waits)")
+        #expect(!s.plans.isEmpty, "the closest-hands strip works for Hong Kong")
+        let hongKongNames: Set = ["Any complete hand", "All in Triplets", "Mixed One Suit", "All One Suit", "Small Dragons",
+                                  "Great Dragons", "Mixed Orphans", "All Honor Tiles", "Thirteen Orphans"]
+        #expect(Set(s.plans.map(\.name)).isSubset(of: hongKongNames), "and names Hong Kong hands: \(s.plans.map(\.name))")
+        s.stop()
+    }
 }

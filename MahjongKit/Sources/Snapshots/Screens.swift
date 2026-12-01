@@ -103,6 +103,21 @@ import MahjongUI
             render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/value-waiting-phone-wide.png")
             render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/value-waiting-phone-tall.png")
         }
+        if which == "all" || which == "hongkong" {
+            let match = midGame(.hongKong, seed: 14, minDiscards: 30)
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/hongkong-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/hongkong-phone-tall.png")
+            var done = midGame(.hongKong, seed: 14, minDiscards: 10_000)
+            done.recordResult()
+            render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/hongkong-result-mac.png", scale: 1)
+        }
+        if which == "all" || which == "taiwanese" {
+            let match = midGame(.taiwanese, seed: 14, minDiscards: 30)
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/taiwanese-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 900, height: 620)), to: out + "/taiwanese-mac-min.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/taiwanese-phone-tall.png")
+            render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/taiwanese-phone-wide.png")
+        }
         if which == "all" || which == "result" {
             var done = midGame(.chinese, seed: 21, minDiscards: 10_000)
             done.recordResult()
