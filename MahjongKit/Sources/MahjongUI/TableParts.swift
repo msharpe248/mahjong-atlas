@@ -129,6 +129,14 @@ struct PlayerBadge: View {
                             .foregroundStyle(look.theme.secondaryText.color)
                             .accessibilityLabel("gave up \(GameSession.suitName(gone))")
                     }
+                    if game.calling?[seat] == true && game.phase != .finished {
+                        // British: one tile from going out, which has to be said.
+                        Text("Calling")
+                            .font(.system(size: (compact ? 9 : 10) * k, weight: .heavy))
+                            .foregroundStyle(look.theme.onAccent.color)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(look.theme.accent.color, in: Capsule())
+                    }
                     if game.hasDeclaredRiichi(seat) {
                         // The stake on the table, as a mark by the name.
                         Text(session.readyTitle)
@@ -149,7 +157,7 @@ struct PlayerBadge: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(look.theme.accent.color, lineWidth: active ? 2 : 0))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.runningScore(seat)) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(active ? ", to play" : "")")
+        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.runningScore(seat)) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(game.calling?[seat] == true ? ", calling" : "")\(active ? ", to play" : "")")
     }
 }
 
@@ -367,7 +375,7 @@ struct Compass: View {
                 // Tight on space: one line.
                 HStack(spacing: 6) {
                     Text(round).font(.system(size: max(9, size * 0.3), weight: .semibold))
-                    Text("\(game.wall.count)")
+                    Text("\(game.tilesToDraw)")
                         .font(.system(size: max(11, size * 0.44), weight: .heavy, design: .rounded).monospacedDigit())
                         .contentTransition(.numericText())
                     Text("left").font(.system(size: max(9, size * 0.28))).foregroundStyle(look.theme.secondaryText.color)
@@ -377,7 +385,7 @@ struct Compass: View {
             } else {
                 VStack(spacing: 1) {
                     Text(round).font(.system(size: size * 0.17, weight: .semibold))
-                    Text("\(game.wall.count)")
+                    Text("\(game.tilesToDraw)")
                         .font(.system(size: size * 0.36, weight: .heavy, design: .rounded).monospacedDigit())
                         .contentTransition(.numericText())
                     Text(session.isAmerican ? "tiles left" : "hand \(session.match.handNumber) of \(session.config.hands) · wall")
@@ -391,7 +399,7 @@ struct Compass: View {
         .foregroundStyle(look.theme.text.color)
         .panel(radius: min(22, size * 0.3))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(round), \(game.wall.count) tiles left in the wall")
+        .accessibilityLabel("\(round), \(game.tilesToDraw) tiles left in the wall")
     }
 }
 

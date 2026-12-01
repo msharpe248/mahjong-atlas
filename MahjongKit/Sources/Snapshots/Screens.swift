@@ -160,6 +160,14 @@ import MahjongUI
             done.recordResult()
             render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/singapore-result-mac.png", scale: 1)
         }
+        if which == "all" || which == "british" {
+            let match = midGame(.british, seed: 4, minDiscards: 44)
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/british-mac.png", scale: 1)
+            var done = midGame(.british, seed: 4, minDiscards: 10_000)
+            done.recordResult()
+            render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/british-result-mac.png", scale: 1)
+            render(table(app, done, size: CGSize(width: 393, height: 780), result: true), to: out + "/british-result-phone.png")
+        }
         if which == "all" || which == "result" {
             var done = midGame(.chinese, seed: 21, minDiscards: 10_000)
             done.recordResult()

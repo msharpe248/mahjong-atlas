@@ -783,6 +783,11 @@ public final class GameSession {
         case .kongPaid(let s, let amount):
             effect = nil
             say("\(collects(s)) \(amount) for the kong")
+        case .calling(let s, let fishing):
+            // The hand-ready sound already marks your own hand becoming ready.
+            effect = nil
+            say(s == seat ? "You are \(fishing ? "fishing" : "calling"): one tile from Mah-Jong"
+                : "\(name(s)) is \(fishing ? "fishing" : "calling")")
         case .bonusPaid(let s, let amount, let reason):
             effect = nil
             say("\(collects(s)) \(amount): \(reason.prefix(1).lowercased() + reason.dropFirst())")

@@ -3,8 +3,11 @@ import Foundation
 /// "Tiles away" calculations for Chinese hands: 0 means complete, 1 means ready (waiting).
 enum Shanten {
     /// Fewest tiles still needed to make `need` sets and a pair from `counts` (34 entries).
-    static func standard(_ counts: [Int], need: Int, pungsOnly: Bool = false) -> Int {
+    ///
+    /// `maxRuns` limits how many of the sets may be chows (British rules allow one).
+    static func standard(_ counts: [Int], need: Int, pungsOnly: Bool = false, maxRuns: Int = .max) -> Int {
         var c = counts
+        var runs = 0
         var best = 0
         let target = 2 * need + 1
         var remaining = c.reduce(0, +)
@@ -18,7 +21,7 @@ enum Shanten {
             var i = start
             while i < 34 && c[i] == 0 { i += 1 }
             if i == 34 { return }
-            let suited = !pungsOnly && i < 27
+            let suited = !pungsOnly && i < 27 && runs < maxRuns
             let pos = i % 9
             if sets < need {
                 if c[i] >= 3 {
@@ -27,9 +30,9 @@ enum Shanten {
                     c[i] += 3; remaining += 3
                 }
                 if suited && pos <= 6 && c[i + 1] > 0 && c[i + 2] > 0 {
-                    c[i] -= 1; c[i + 1] -= 1; c[i + 2] -= 1; remaining -= 3
+                    c[i] -= 1; c[i + 1] -= 1; c[i + 2] -= 1; remaining -= 3; runs += 1
                     go(i, sets + 1, partials, pair)
-                    c[i] += 1; c[i + 1] += 1; c[i + 2] += 1; remaining += 3
+                    c[i] += 1; c[i + 1] += 1; c[i + 2] += 1; remaining += 3; runs -= 1
                 }
             }
             if c[i] >= 2 {
@@ -39,14 +42,14 @@ enum Shanten {
             }
             if suited && sets + partials < need {
                 if pos <= 7 && c[i + 1] > 0 {
-                    c[i] -= 1; c[i + 1] -= 1; remaining -= 2
+                    c[i] -= 1; c[i + 1] -= 1; remaining -= 2; runs += 1
                     go(i, sets, partials + 1, pair)
-                    c[i] += 1; c[i + 1] += 1; remaining += 2
+                    c[i] += 1; c[i + 1] += 1; remaining += 2; runs -= 1
                 }
                 if pos <= 6 && c[i + 2] > 0 {
-                    c[i] -= 1; c[i + 2] -= 1; remaining -= 2
+                    c[i] -= 1; c[i + 2] -= 1; remaining -= 2; runs += 1
                     go(i, sets, partials + 1, pair)
-                    c[i] += 1; c[i + 2] += 1; remaining += 2
+                    c[i] += 1; c[i + 2] += 1; remaining += 2; runs -= 1
                 }
             }
             let saved = c[i]

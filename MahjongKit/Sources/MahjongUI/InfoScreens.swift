@@ -148,6 +148,15 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
+            case .british: ScoringTable(rows: ScoringRow.british, search: search, intro: "Add up the points for your sets, pairs and flowers, then double the total once for each double. No hand scores more than \(BritishScorer.limit). There is no minimum to go out, but a hand may hold only one chow. A special hand scores its fixed amount, plus flowers.") {
+                Section("Settling up") {
+                    Text("Everyone's hand is scored, not only the winner's. Each loser pays the winner the winner's score. Then the losers settle with each other: the lower score pays the higher the difference.")
+                    Text("East pays double and is paid double, whoever went out.")
+                    Text("A loser who was one tile from a special hand scores two fifths of it: 400 for a limit hand, 200 for a half-limit hand.")
+                    Text("Letting off a cannon: throw the winning tile to a player showing three sets of one suit, of winds, of ones and nines, or of green tiles, when the tile is one of those, and you pay the winner for all three players.")
+                }
+                .font(.subheadline)
+            }
             case .american: CardList(search: search)
             }
         }
@@ -167,6 +176,41 @@ struct ScoringRow: Identifiable {
     var value: Int
     var group: String
     var summary: String
+    /// Shown in place of `value` where the worth is not a plain number.
+    var valueText: String?
+
+    init(_ name: String, _ worth: String, group: String, _ summary: String) {
+        (id, self.name, localName, value, self.group, self.summary, valueText) = (group + name, name, "", 0, group, summary, worth)
+    }
+
+    /// The British scoring table: points, doubles and the special hands.
+    static let british: [ScoringRow] = {
+        let points = "Points", all = "Doubles for every player", out = "Doubles for going out", special = "Special hands"
+        var rows = [
+            ScoringRow("Going Mah-Jong", "20", group: points, "For the player who goes out with an ordinary hand."),
+            ScoringRow("Winning tile from the wall", "2", group: points, "Drawing the tile that completes the hand yourself."),
+            ScoringRow("Pung", "2 or 4", group: points, "2 exposed, 4 concealed. Twice that for ones, nines, winds and dragons: 4 and 8."),
+            ScoringRow("Kong", "8 or 16", group: points, "8 exposed, 16 concealed. Twice that for ones, nines, winds and dragons: 16 and 32."),
+            ScoringRow("Chow", "0", group: points, "A chow scores nothing, and a hand may hold only one."),
+            ScoringRow("Scoring pair", "2", group: points, "A pair of dragons, of your own wind, or of the wind of the round."),
+            ScoringRow("Flower or season", "4", group: points, "Each one you have set aside."),
+            ScoringRow("A set of dragons", "1 double", group: all, "Each pung or kong of dragons."),
+            ScoringRow("Own wind", "1 double", group: all, "A pung or kong of your own wind."),
+            ScoringRow("Wind of the round", "1 double", group: all, "A pung or kong of the round's wind. If it is also your own, that is two doubles."),
+            ScoringRow("Own flower, own season", "1 double", group: all, "The flower, or the season, with your seat's number: 1 East, 2 South, 3 West, 4 North. One double each."),
+            ScoringRow("All four flowers, all four seasons", "2 doubles", group: all, "A whole set of four. This takes the place of the double for your own."),
+            ScoringRow("Clean hand", "1 double", group: out, "One suit only, with or without winds and dragons."),
+            ScoringRow("No chows", "1 double", group: out, "Four pungs or kongs and a pair."),
+            ScoringRow("All concealed", "1 double", group: out, "No set claimed from a discard. The winning tile may be one."),
+            ScoringRow("All majors", "1 double", group: out, "Nothing but ones, nines, winds and dragons."),
+            ScoringRow("Last tile of the wall", "1 double", group: out, "Going out with the last tile drawn, or with the discard that follows it."),
+            ScoringRow("Tile from the kong box", "1 double", group: out, "Going out with the tile drawn to replace a flower or a kong."),
+            ScoringRow("Robbing a kong", "1 double", group: out, "Going out with the tile another player adds to a pung."),
+            ScoringRow("Original call", "1 double", group: out, "The hand was ready after your first discard, and you have not changed it since."),
+        ]
+        rows += BritishHand.allCases.map { ScoringRow($0.name, $0.worthText, group: special, $0.summary) }
+        return rows
+    }()
 
     init(_ f: SingaporeTai) {
         (id, name, localName, value, group, summary) = (f.rawValue, f.name, f.chineseName, f.tai, f.group.rawValue, f.summary)
@@ -219,7 +263,7 @@ private struct ScoringTable<Footer: View>: View {
                                     Text(row.name).font(.headline)
                                     Text(row.localName).font(.subheadline).foregroundStyle(.secondary)
                                     Spacer()
-                                    Text("\(row.value)")
+                                    Text(row.valueText ?? "\(row.value)")
                                         .font(.subheadline.bold().monospacedDigit())
                                         .padding(.horizontal, 8).padding(.vertical, 2)
                                         .background(Color.accentColor.opacity(0.18), in: Capsule())

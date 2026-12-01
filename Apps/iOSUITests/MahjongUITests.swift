@@ -257,6 +257,17 @@ final class MahjongUITests: XCTestCase {
         attach(app, "singapore-result")
     }
 
+    @MainActor
+    func testABritishHandPlaysThroughAndEveryHandIsScored() {
+        let app = launch("--demo", "british", "--seed", "4", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        attach(app, "british-result")
+        if !app.staticTexts["The wall ran out — no winner"].exists {
+            let scores = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'What each hand scored'")).firstMatch
+            XCTAssertTrue(scores.waitForExistence(timeout: 5), "A won hand should list what every player's hand scored")
+        }
+    }
+
     // MARK: - Advanced play
 
     @MainActor

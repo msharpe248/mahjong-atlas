@@ -125,7 +125,10 @@ public struct Match: Codable, Sendable {
             // The hand itself says so where the rule is subtler than "won or drew" (riichi).
             let kept = game.result?.dealerKeeps ?? (game.result?.winner == nil || game.result?.winner == game.dealer)
             passes = (dealPasses ?? 0) + (kept ? 0 : 1)
-            dealerStreak = kept ? (dealerStreak ?? 0) + 1 : 0
+            // British: only East's own wins count toward the three times East may keep the deal.
+            if !(config.rules == .british && game.result?.winner == nil) {
+                dealerStreak = kept ? (dealerStreak ?? 0) + 1 : 0
+            }
             dealPasses = passes
         }
         handNumber += 1

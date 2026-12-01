@@ -100,7 +100,7 @@ extension RuleSet {
         case .hongKong: HongKongScorer.minimumFaan
         case .riichi: 1
         case .singaporean: SingaporeScorer.minimumTai
-        case .taiwanese, .sichuan, .american: 0
+        case .taiwanese, .sichuan, .british, .american: 0
         }
     }
 
@@ -150,5 +150,5 @@ extension RuleSet {
     /// The dealer can keep the deal: after winning, and after a drawn hand (in riichi, only
     /// a drawn hand the dealer was ready in).
     /// Singaporean: the hand itself says whether the deal moves (see `HandResult.dealerKeeps`).
-    public var dealerRepeats: Bool { self == .taiwanese || self == .riichi || self == .singaporean }
+    public var dealerRepeats: Bool { self == .taiwanese || self == .riichi || self == .singaporean || self == .british }
 }

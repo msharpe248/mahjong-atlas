@@ -135,6 +135,8 @@ public struct ScoreLine: Codable, Sendable, Hashable, Identifiable {
     public var name: String
     public var detail: String
     public var points: Int
+    /// British: this line doubles the hand this many times instead of adding points.
+    public var doubles: Int? = nil
     public var id: String { name + detail }
 }
 
@@ -160,6 +162,8 @@ public struct HandResult: Codable, Sendable {
     /// Why a hand ended without anyone winning or the wall running out. Players are written
     /// as `@0` to `@3`, for whoever shows it to put names to.
     public var note: String?
+    /// British: what each player's own hand scored. The losers settle between themselves too.
+    public var handScores: [Int]?
     /// Singaporean: what was paid on the spot during the hand, for kongs and bonus tiles.
     public var sidePayments: [SidePayment]?
     /// A heading to use for a hand nobody won, in place of the usual one.
@@ -218,6 +222,9 @@ public enum GameEvent: Sendable, Equatable {
     case suitsVoided
     /// Sichuan: points changed hands at once for a kong.
     case kongPaid(Seat, Int)
+    /// British: a player is one tile from going out, and says so. True when the hand they
+    /// are waiting to complete is a special one ("fishing").
+    case calling(Seat, Bool)
     /// Singaporean: a player was paid at once, for the reason given.
     case bonusPaid(Seat, Int, String)
 }

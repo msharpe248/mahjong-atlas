@@ -435,7 +435,7 @@ private struct WallStrip: View {
         HStack(spacing: 8) {
             Text(session.isAmerican ? "Hand \(session.match.handNumber)" : "\(game.prevalentWind.name) round · hand \(session.match.handNumber)/\(session.config.hands)")
             Text("·")
-            Text("\(game.wall.count) tiles left").monospacedDigit()
+            Text("\(game.tilesToDraw) tiles left").monospacedDigit()
         }
         .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(look.theme.text.color)

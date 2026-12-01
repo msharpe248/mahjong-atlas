@@ -184,6 +184,25 @@ extension ChineseGoal {
     }()
 }
 
+extension ChineseGoal {
+    /// What a British hand can aim for. Any complete hand goes out, but it may hold only one
+    /// chow, so the usual target is pungs; a one-suit hand doubles, and the special hands
+    /// that come up most are worth knowing.
+    static let british: [ChineseGoal] = {
+        var g: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 3, kind: .plain, basic: true)]
+        func mask(_ allowed: (Int) -> Bool) -> [Bool] { (0..<34).map(allowed) }
+        for s in 0..<3 {
+            g.append(ChineseGoal(name: "Clean hand", value: 8, kind: .filter(mask: mask { $0 / 9 == s || $0 >= 27 }, pungsOnly: false), basic: true))
+            g.append(ChineseGoal(name: "Purity", value: 24, kind: .filter(mask: mask { $0 / 9 == s }, pungsOnly: true)))
+        }
+        g.append(ChineseGoal(name: "All majors", value: 12,
+                             kind: .filter(mask: mask { $0 >= 27 || $0 % 9 == 0 || $0 % 9 == 8 }, pungsOnly: true)))
+        g.append(ChineseGoal(name: "All Winds and Dragons", value: 64, kind: .filter(mask: mask { $0 >= 27 }, pungsOnly: true)))
+        g.append(ChineseGoal(name: "The Thirteen Unique Wonders", value: 64, kind: .thirteenOrphans))
+        return g
+    }()
+}
+
 /// What a Chinese hand is working toward, for hints and the helper panel.
 public struct ChinesePlan: Sendable, Identifiable {
     public var name: String
@@ -225,6 +244,7 @@ struct ChineseBrain {
         case .riichi: all = ChineseGoal.riichi(seat: game.seatWind(seat), round: game.prevalentWind)
         case .sichuan: all = ChineseGoal.sichuan
         case .singaporean: all = ChineseGoal.singaporean
+        case .british: all = ChineseGoal.british
         default: all = ChineseGoal.all
         }
         if game.plays(.sevenPairs) || game.plays(.singaporeSevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }
@@ -248,7 +268,7 @@ struct ChineseBrain {
         if goal.closedOnly && s.melds.contains(where: { !$0.concealed }) { return nil }
         switch goal.kind {
         case .plain:
-            return Shanten.standard(s.counts, need: game.rules.setsInHand - s.melds.count)
+            return Shanten.standard(s.counts, need: game.rules.setsInHand - s.melds.count, maxRuns: runsLeft(s))
         case .template(let sets, let free):
             var required = sets
             var freeLeft = free
@@ -273,7 +293,7 @@ struct ChineseBrain {
             }
             if missing > 5 { return nil }
             if careful && short.contains(where: { unseen[$0.tile] < $0.n }) { return nil }
-            return missing + Shanten.standard(c, need: freeLeft)
+            return missing + Shanten.standard(c, need: freeLeft, maxRuns: runsLeft(s))
         case .filter(let mask, let pungsOnly):
             for m in s.melds {
                 if pungsOnly && m.kind == .chow { return nil }
@@ -282,7 +302,7 @@ struct ChineseBrain {
             }
             var c = s.counts
             for i in 0..<34 where !mask[i] { c[i] = 0 }
-            return Shanten.standard(c, need: game.rules.setsInHand - s.melds.count, pungsOnly: pungsOnly)
+            return Shanten.standard(c, need: game.rules.setsInHand - s.melds.count, pungsOnly: pungsOnly, maxRuns: runsLeft(s))
         case .sevenPairs:
             return s.melds.isEmpty ? Shanten.sevenPairs(s.counts) : nil
         case .thirteenOrphans:
@@ -293,6 +313,12 @@ struct ChineseBrain {
             guard s.melds.isEmpty else { return nil }
             return 14 - (0..<34).reduce(0) { $0 + (mask[$1] && s.counts[$1] > 0 ? 1 : 0) }
         }
+    }
+
+    /// How many more chows the hand may hold. British rules allow one in all.
+    func runsLeft(_ s: State) -> Int {
+        guard game.rules == .british else { return .max }
+        return s.melds.contains { $0.kind == .chow } ? 0 : 1
     }
 
     /// Relaxed scoring: any complete hand can go out, so a plain hand is worth chasing.
@@ -312,7 +338,7 @@ struct ChineseBrain {
     /// Tiles that would complete the hand for at least 8 points, weighted by how many are left.
     func validOuts(_ s: State) -> Int {
         var outs = 0
-        for w in game.winningFaces(s.counts, melds: s.melds.count) where unseen[w] > 0 {
+        for w in game.winningFaces(s.counts, melds: s.melds.count, chows: s.melds.filter { $0.kind == .chow }.count) where unseen[w] > 0 {
             if let score = game.score(completing: s.counts, melds: s.melds, with: TileFace(index: w), for: seat),
                game.canGoOut(score) {
                 outs += unseen[w]

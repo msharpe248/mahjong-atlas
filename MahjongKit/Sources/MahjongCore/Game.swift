@@ -38,7 +38,14 @@ public struct Game: Codable, Sendable {
     /// that matters. Set by the match.
     public var dealerStreak: Int?
     /// No more tiles may be drawn: the wall is down to what the rules hold back.
-    public var wallIsSpent: Bool { wall.count <= rules.reserve }
+    public var wallIsSpent: Bool { wall.count <= reserve }
+    /// Tiles that can still be drawn in turn before the hand is a draw.
+    public var tilesToDraw: Int { max(0, wall.count - reserve) }
+    /// Tiles at the back of the wall that are not drawn in turn. British: the kong box, which
+    /// shrinks as flowers and kongs are replaced from it and is never topped up.
+    public var reserve: Int {
+        rules == .british ? max(0, BritishScorer.kongBox - (replacementsDrawn ?? 0)) : rules.reserve
+    }
     // Riichi. All optional, so that other rule sets' saved games are unaffected.
 
     /// The dead wall's indicator tiles, set aside at the deal, in pairs: a dora indicator and
@@ -78,6 +85,14 @@ public struct Game: Codable, Sendable {
     private var winRecords: [OtherWinner]?
     /// The last discard was thrown straight after a kong.
     private var thrownAfterKong: Bool?
+
+    // British. All optional again.
+
+    /// The seats that are one tile from going out, which they have to say.
+    public private(set) var calling: [Bool]?
+    /// Ready since the first discard and unchanged since: the original call.
+    private var steady: [Bool]?
+    private var thrownCount: [Int]?
 
     // Singaporean. All optional again.
 
@@ -162,7 +177,12 @@ public struct Game: Codable, Sendable {
 
     private mutating func start(charleston: Bool, dealerHasExtraTile: Bool = false) {
         switch rules {
-        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean:
+        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british:
+            if rules == .british {
+                calling = [false, false, false, false]
+                steady = [false, false, false, false]
+                thrownCount = [0, 0, 0, 0]
+            }
             if rules == .singaporean {
                 ledger = [0, 0, 0, 0]
                 letGo = [[], [], [], []]
@@ -302,8 +322,11 @@ public struct Game: Codable, Sendable {
     public func waitingFaces(for seat: Seat) -> [TileFace] {
         let p = players[seat]
         guard p.hand.count % 3 == 1 else { return [] }
-        return winningFaces(p.hand.map(\.face).counts34, melds: p.melds.count).map(TileFace.init(index:))
+        return winningFaces(p.hand.map(\.face).counts34, melds: p.melds.count, chows: chows(of: seat)).map(TileFace.init(index:))
     }
+
+    /// How many of `seat`'s sets on the table are chows. British rules allow one in a hand.
+    func chows(of seat: Seat) -> Int { players[seat].melds.filter { $0.kind == .chow }.count }
 
     /// Riichi: `seat` cannot win on a discard, because one of the tiles it is waiting for is
     /// among its own discards, or because it let a winning tile go by.
@@ -349,6 +372,7 @@ public struct Game: Codable, Sendable {
         w.isDealer = seat == dealer
         w.dealerStreak = dealerStreak ?? 0
         w.allowsSevenPairs = plays(.sevenPairs) || plays(.singaporeSevenPairs)
+        w.isOriginalCall = steady?[seat] == true
         w.voidSuit = voided?[seat] ?? nil
         if rules == .riichi {
             let all = concealed + p.melds.flatMap { $0.tiles.map(\.face) }
@@ -373,14 +397,16 @@ public struct Game: Codable, Sendable {
         case .riichi: RiichiScorer.score(win)
         case .sichuan: SichuanScorer.score(win)
         case .singaporean: SingaporeScorer.score(win)
+        case .british: BritishScorer.score(win)
         case .american: nil
         }
     }
 
     /// Whether concealed tiles with these counts, beside `melds` sets already made, are a
     /// complete hand in shape, whatever it would score.
-    func isCompleteShape(_ counts: [Int], melds: Int) -> Bool {
+    func isCompleteShape(_ counts: [Int], melds: Int, chows: Int = 0) -> Bool {
         switch rules {
+        case .british: BritishScorer.isWinningShape(counts, melds: melds, chows: chows)
         case .chinese: ChineseScorer.isWinningShape(counts, melds: melds)
         case .hongKong: HongKongScorer.isWinningShape(counts, melds: melds, sevenPairs: plays(.sevenPairs))
         case .taiwanese: TaiwaneseScorer.isWinningShape(counts, melds: melds)
@@ -392,12 +418,12 @@ public struct Game: Codable, Sendable {
     }
 
     /// The face indices that would complete a hand of `3n + 1` concealed tiles.
-    func winningFaces(_ counts: [Int], melds: Int) -> [Int] {
+    func winningFaces(_ counts: [Int], melds: Int, chows: Int = 0) -> [Int] {
         var c = counts
         var out: [Int] = []
         for t in 0..<TileFace.playableCount where c[t] < 4 {
             c[t] += 1
-            if isCompleteShape(c, melds: melds) { out.append(t) }
+            if isCompleteShape(c, melds: melds, chows: chows) { out.append(t) }
             c[t] -= 1
         }
         return out
@@ -424,7 +450,7 @@ public struct Game: Codable, Sendable {
         let faces = p.hand.filter { $0.id != id }.map(\.face)
         guard faces.count % 3 == 1, !faces.contains(where: { $0.isBonus }) else { return [] }
         let counts = faces.counts34
-        return winningFaces(counts, melds: p.melds.count).compactMap { index in
+        return winningFaces(counts, melds: p.melds.count, chows: chows(of: seat)).compactMap { index in
             let face = TileFace(index: index)
             let seen = visibleCount(of: face)
             func points(selfDrawn: Bool) -> Int? {
@@ -494,7 +520,7 @@ public struct Game: Codable, Sendable {
         var o = TurnOptions()
         let hand = players[seat].hand
         switch rules {
-        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean:
+        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british:
             if hasDeclaredRiichi(seat) {
                 // The hand is locked: win, or throw the tile just drawn.
                 o.mustDiscard = lastDrawnID
@@ -534,7 +560,7 @@ public struct Game: Codable, Sendable {
                     if !winningFaces(counts, melds: 0).isEmpty { o.riichiDiscards.append(t.id) }
                 }
             }
-            if rules == .riichi, players[seat].melds.allSatisfy(\.concealed), wall.count - rules.reserve >= 4,
+            if rules == .riichi, players[seat].melds.allSatisfy(\.concealed), wall.count - reserve >= 4,
                (bank?[seat] ?? 1000) >= 1000 {
                 // Riichi may be declared on any discard that leaves the hand ready.
                 var seen = Set<TileFace>()
@@ -578,7 +604,7 @@ public struct Game: Codable, Sendable {
         var out: [Claim] = []
         let hand = players[seat].hand
         switch rules {
-        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean:
+        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british:
             if hasWon(seat) { return out }
             // Singaporean: a tile that has gone by since the player last drew or called (their
             // own discard included) cannot be won or punged until they have moved again.
@@ -592,7 +618,9 @@ public struct Game: Codable, Sendable {
             if same >= 3 && !(rules == .riichi && kongsMade >= 4) { out.append(.kong) }
             // Nor may a player chow the tile they themselves threw last.
             let ownLast = (lastThrown?[seat] ?? nil) == tile.face.index
-            if rules != .sichuan, !ownLast, seat == (from + 1) % 4, let rank = tile.face.rank, let suit = tile.face.suit {
+            // British: a hand may hold one chow and no more.
+            let chowUsed = rules == .british && chows(of: seat) > 0
+            if rules != .sichuan, !ownLast, !chowUsed, seat == (from + 1) % 4, let rank = tile.face.rank, let suit = tile.face.suit {
                 for (a, b) in [(rank - 2, rank - 1), (rank - 1, rank + 1), (rank + 1, rank + 2)] where a >= 1 && b <= 9 {
                     if let ta = hand.first(where: { $0.face == .suited(suit, a) }),
                        let tb = hand.first(where: { $0.face == .suited(suit, b) }) {
@@ -686,6 +714,7 @@ public struct Game: Codable, Sendable {
                 return
             }
             lastThrown?[seat] = players[seat].hand[i].face.index
+            let threwDrawn = lastDrawnID == id
             if case .riichi = action {
                 let face = players[seat].hand[i].face
                 guard let ready = options?.riichiDiscards, ready.contains(where: { rid in players[seat].hand.contains { $0.id == rid && $0.face == face } }) else {
@@ -713,6 +742,7 @@ public struct Game: Codable, Sendable {
             kongChain = 0
             drewAfterFlower = false
             ev.append(.discarded(seat, tile.face))
+            if rules == .british { noteCalling(seat, threwDrawn: threwDrawn, &ev) }
             if plays(.abortiveDraws), discardsMade == 4, tile.face.isWind, players.allSatisfy(\.melds.isEmpty),
                let all = thrown, all.allSatisfy({ $0 == [tile.face] }) {
                 abortHand("All four players discarded the \(tile.face.name()) first", &ev)
@@ -734,6 +764,7 @@ public struct Game: Codable, Sendable {
             players[seat].hand.removeAll { $0.face == face }
             players[seat].melds.append(Meld(kind: .kong, tiles: tiles, face: face, concealed: true))
             ev.append(.kong(seat))
+            steady?[seat] = false
             payForKong(to: seat, from: (0..<4).filter { $0 != seat && !hasWon($0) }, each: 2, face: face, &ev)
             if settleSetWin(seat, from: nil, &ev) { return }
             endIppatsu()
@@ -826,6 +857,7 @@ public struct Game: Codable, Sendable {
         players[seat].melds.append(Meld(kind: kind, tiles: tiles, face: face, concealed: false,
                                         from: w.from, claimedTileID: w.tile.id))
         ev.append(.claimed(seat, kind))
+        steady?[seat] = false
         letGo?[seat] = []
         if kind != .chow { noteFeeder(seat, of: w.tile.face, from: w.from) }
         endIppatsu()
@@ -860,6 +892,7 @@ public struct Game: Codable, Sendable {
         players[seat].hand.removeAll { $0.id == tile.id }
         players[seat].melds[mi].tiles.append(tile)
         players[seat].melds[mi].kind = .kong
+        steady?[seat] = false
         ev.append(.kong(seat))
         payForKong(to: seat, from: (0..<4).filter { $0 != seat && !hasWon($0) }, each: 1, face: tile.face, &ev)
         endIppatsu()
@@ -903,6 +936,8 @@ public struct Game: Codable, Sendable {
                                     headline: "The wall ran out — no winner", lines: [], points: 0,
                                     payments: [0, 0, 0, 0], cardHandID: nil)
                 if rules == .riichi { settleExhaustiveDraw() }
+                // British: nothing is scored, and East deals again.
+                if rules == .british { result?.dealerKeeps = true }
                 ev.append(.wallExhausted)
                 return
             }
@@ -942,6 +977,7 @@ public struct Game: Codable, Sendable {
         var headline = ""
         var cardHandID: Int?
         var riichiOutcome: (dealerKeeps: Bool, sticksLeft: Int)?
+        var handScores: [Int]?
         let others = (0..<4).filter { $0 != seat }
         switch rules {
         case .chinese:
@@ -969,6 +1005,41 @@ public struct Game: Codable, Sendable {
                 payments[seat] += pay
             }
             headline = "\(points) faan"
+        case .british:
+            let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            points = score.points
+            lines = score.lines
+            // Every hand is scored. The losers each pay the winner the winner's score, and
+            // then settle the difference between their own scores. East pays and is paid double.
+            var scores = [0, 0, 0, 0]
+            scores[seat] = points
+            for o in others {
+                let p = players[o]
+                scores[o] = BritishScorer.loserScore(concealed: p.hand.filter { $0.id != claimed?.id }.map(\.face), melds: sets(of: o),
+                                                     flowers: p.flowers.map(\.face), seat: seatWind(o), round: prevalentWind).points
+            }
+            func stake(_ a: Seat, _ b: Seat) -> Int { a == dealer || b == dealer ? 2 : 1 }
+            let cannon = britishCannon(seat, claimed: claimed, loser: loser, rob: rob)
+            for o in others {
+                let pay = points * stake(seat, o)
+                payments[cannon?.seat ?? o] -= pay
+                payments[seat] += pay
+            }
+            if let cannon {
+                // Whoever threw so dangerous a tile pays the winner for all three, and the
+                // losers do not settle with each other.
+                lines.append(ScoreLine(name: "Paid for by @\(cannon.seat)", detail: cannon.why, points: 0))
+            } else {
+                for (i, a) in others.enumerated() {
+                    for b in others[(i + 1)...] {
+                        let difference = (scores[a] - scores[b]) * stake(a, b)
+                        payments[a] += difference
+                        payments[b] -= difference
+                    }
+                }
+            }
+            handScores = scores
+            headline = "\(points) points"
         case .singaporean:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
             points = score.points
@@ -1080,6 +1151,11 @@ public struct Game: Codable, Sendable {
                             headline: headline, lines: lines, points: points, payments: payments,
                             cardHandID: cardHandID)
         result?.dealerKeeps = riichiOutcome?.dealerKeeps
+        result?.handScores = handScores
+        if rules == .british {
+            // East keeps the deal by going out, up to three times running.
+            result?.dealerKeeps = seat == dealer && (dealerStreak ?? 0) < 3
+        }
         if rules == .singaporean {
             // The deal moves on after any win.
             result?.dealerKeeps = false
@@ -1127,6 +1203,49 @@ public struct Game: Codable, Sendable {
         phase = .finished
         ev.append(.won(winner))
         return true
+    }
+
+    // MARK: British
+
+    /// British: a player one tile from going out has to say so. The game says it for them,
+    /// each time their discard leaves the hand ready when it was not before.
+    private mutating func noteCalling(_ seat: Seat, threwDrawn: Bool, _ ev: inout [GameEvent]) {
+        thrownCount?[seat] += 1
+        let ready = !waitingFaces(for: seat).isEmpty
+        if thrownCount?[seat] == 1 {
+            steady?[seat] = ready && players[seat].melds.isEmpty
+        } else if !threwDrawn {
+            steady?[seat] = false
+        }
+        if ready && calling?[seat] != true {
+            let p = players[seat]
+            let special = BritishScorer.fishing(concealed: p.hand.map(\.face), melds: sets(of: seat), seat: seatWind(seat), round: prevalentWind)
+            ev.append(.calling(seat, special.map { $0.worth != .threeDoubles } ?? false))
+        }
+        calling?[seat] = ready
+    }
+
+    /// British: "letting off a cannon". The player who throws the winning tile into a hand
+    /// that was plainly dangerous pays for everyone.
+    private func britishCannon(_ seat: Seat, claimed: Tile?, loser: Seat?, rob: Bool) -> (seat: Seat, why: String)? {
+        guard let tile = claimed, let from = loser, !rob else { return nil }
+        let shown = players[seat].melds.filter { !$0.concealed }
+        guard shown.count >= 3 else { return nil }
+        let face = tile.face
+        func major(_ f: TileFace) -> Bool { f.rank == 1 || f.rank == 9 }
+        if let suit = face.suit, shown.allSatisfy({ $0.face.suit == suit }) {
+            return (from, "Threw the suit to nine tiles of it on show")
+        }
+        if face.wind != nil, shown.filter({ $0.kind != .chow && $0.face.wind != nil }).count >= 3 {
+            return (from, "Threw the fourth wind to three sets of winds on show")
+        }
+        if major(face), shown.allSatisfy({ $0.kind != .chow && major($0.face) }) {
+            return (from, "Threw a one or nine to three sets of them on show")
+        }
+        if BritishScorer.green.contains(face.index), shown.allSatisfy({ m in m.tiles.allSatisfy { BritishScorer.green.contains($0.face.index) } }) {
+            return (from, "Threw a green tile to three green sets on show")
+        }
+        return nil
     }
 
     // MARK: Singaporean
@@ -1216,7 +1335,7 @@ public struct Game: Codable, Sendable {
             return (from, "Threw the suit to three sets of it on show")
         }
         let fresh = !players.contains { $0.discards.contains { $0.face == face && $0.id != tile.id } }
-        if fresh, wall.count - rules.reserve < 4 { return (from, "Threw a tile nobody had discarded, with the wall almost gone") }
+        if fresh, wall.count - reserve < 4 { return (from, "Threw a tile nobody had discarded, with the wall almost gone") }
         return nil
     }
 

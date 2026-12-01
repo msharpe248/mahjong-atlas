@@ -53,6 +53,10 @@ public struct ChineseWin: Sendable {
     public var isKongDiscard = false
     /// Hong Kong: seven pairs are being played as a winning hand.
     public var allowsSevenPairs = false
+    /// British: the hand has been ready, and unchanged, since the player's very first discard.
+    public var isOriginalCall = false
+    /// British: a goulash, in which an ordinary hand may hold no chow at all.
+    public var noChows = false
     /// Riichi: the winner had declared riichi; on the first turn; and won within a turn of it.
     public var isRiichi = false
     public var isDoubleRiichi = false

@@ -18,6 +18,7 @@ struct ResultView: View {
                         header(result)
                         details(result)
                         sidePayments(result)
+                        handScores(result)
                     }
                     .frame(maxWidth: .infinity)
                     VStack(spacing: 12) {
@@ -34,6 +35,7 @@ struct ResultView: View {
                     header(result)
                     details(result)
                     sidePayments(result)
+                    handScores(result)
                     payments(result)
                     penaltyNote
                     matchOutcome
@@ -179,7 +181,7 @@ struct ResultView: View {
                     Text(session.naming(line.name)).font(.system(size: 15, weight: .semibold))
                     Text(line.detail).font(.system(size: 13)).foregroundStyle(.secondary)
                     Spacer()
-                    Text("\(line.points)").font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    Text(line.doubles.map { "×\(1 << $0)" } ?? "\(line.points)").font(.system(size: 15, weight: .semibold).monospacedDigit())
                 }
                 .padding(.vertical, 4)
                 Divider()
@@ -199,6 +201,22 @@ struct ResultView: View {
             VStack(alignment: .leading, spacing: 2) {
                 Text("Paid during the hand").font(.system(size: 13, weight: .bold))
                 Text(paid.map { "\($0.seat == session.seat ? "You" : session.name($0.seat)): \($0.reason.prefix(1).lowercased() + $0.reason.dropFirst()), \($0.each) from each player" }.joined(separator: " · "))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// British: what each hand scored, which is what the players settle on.
+    @ViewBuilder private func handScores(_ result: HandResult?) -> some View {
+        if let scores = result?.handScores {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("What each hand scored").font(.system(size: 13, weight: .bold))
+                Text((0..<4).map { "\($0 == session.seat ? "You" : session.name($0)) \(scores[$0])" }.joined(separator: " · ")
+                     + ". \(session.game.dealer == session.seat ? "You are" : session.name(session.game.dealer) + " is") East, and pays and is paid double.")
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)

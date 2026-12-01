@@ -22,7 +22,7 @@ struct HelpTopic: Identifiable, Hashable {
     var american = false
     var sections: [Section]
 
-    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, americanPlay, americanScoring, controls]
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, british, americanPlay, americanScoring, controls]
 
     static let tiles = HelpTopic(
         id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
@@ -359,6 +359,53 @@ struct HelpTopic: Identifiable, Hashable {
             ], bullets: [
                 "Seven pairs win: seven pairs count as a complete hand. They score nothing themselves.",
                 "Dragon and wind sets win at once: setting down pungs of all three dragons, or all four winds, ends the hand in your favour at the limit, whatever your other tiles are.",
+            ]),
+        ])
+
+    static let british = HelpTopic(
+        id: "british", title: "British", icon: "crown.fill",
+        summary: "Points and doubles, one chow a hand, special hands, and everyone settles with everyone.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "British mahjong keeps the old Chinese way of scoring. Sets score points, patterns double them, and every player's hand is scored, not only the winner's. These are the rules of the British Mah-Jong Association as clubs teach them.",
+            ], bullets: [
+                "Any complete hand can go out: there is no minimum. But a hand may hold only one chow, so most hands are built from pungs.",
+                "Chow only from the player before you; pung and kong from anyone. You cannot take a discard to add to a pung you have already shown.",
+                "Fourteen tiles are set aside as the kong box. Flowers and kongs are replaced from it. When the rest of the wall is gone, the hand is a draw and nothing is scored.",
+                "A player one tile from going out has to say so: “calling”, or “fishing” when it is a special hand. The game says it for you, and marks the player's name.",
+            ]),
+            Section(heading: "Points", bullets: [
+                "Going out: 20, and 2 more if you drew the winning tile yourself.",
+                "A pung: 2 exposed, 4 concealed. A kong: 8 exposed, 16 concealed.",
+                "Twice that for ones, nines, winds and dragons.",
+                "A pair of dragons, of your own wind or of the wind of the round: 2.",
+                "Each flower or season: 4. A chow scores nothing.",
+            ]),
+            Section(heading: "Doubles", body: [
+                "The points are doubled once for each of these. No hand scores more than 1,000.",
+            ], bullets: [
+                "For every player: each set of dragons; a set of your own wind; a set of the round's wind; your own flower; your own season. All four flowers, or all four seasons, are two doubles.",
+                "For the player who goes out: one suit only, with or without winds and dragons; no chows; all concealed; nothing but ones, nines, winds and dragons.",
+                "For the way of going out: the last tile of the wall or the discard after it; a tile from the kong box; robbing a kong; and the original call, a hand ready after its first discard and not changed since.",
+            ], tiles: [
+                Example(caption: "A clean hand with no chows: two doubles before anything else", notation: "222m 555m 999m EEE CC"),
+            ]),
+            Section(heading: "Settling up", bullets: [
+                "Each loser pays the winner what the winner's hand scored.",
+                "Then the losers settle between themselves: the lower score pays the higher the difference.",
+                "East pays double and is paid double.",
+                "Letting off a cannon: if you throw the winning tile to a player showing three sets of one suit, of winds, of ones and nines or of green tiles, and the tile is one of those, you pay the winner for all three players and the losers do not settle.",
+            ]),
+            Section(heading: "Special hands", body: [
+                "Nineteen special hands score a fixed amount: the limit of 1,000, or half of it. Flowers are added on top. Most must be kept concealed. A loser who was one tile from one scores two fifths of it. They are all listed under Winning Hands.",
+            ], tiles: [
+                Example(caption: "The Wriggling Snake", notation: "1123456789m ESWN"),
+                Example(caption: "Knitting: the same numbers in two suits", notation: "1234567m 1234567p"),
+                Example(caption: "The Gates of Heaven", notation: "1112345678999s 5s"),
+            ]),
+            Section(heading: "The deal", bullets: [
+                "East keeps the deal by going out, up to three times running. When anyone else goes out, the deal passes to the right.",
+                "After a drawn hand East deals again.",
             ]),
         ])
 
