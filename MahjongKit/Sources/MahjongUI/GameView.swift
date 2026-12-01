@@ -91,7 +91,9 @@ private struct WideTable: View {
         // Tall enough for the players at the top and bottom to have their sets in a row of
         // their own, on the table side of their tiles. Everything but a short Mac window.
         let stacked = roomy && size.height >= 700
-        let side = roomy ? min(max(size.width * 0.19, 150), 250 * scale) : min(max(size.width * 0.11, 84), 150)
+        // The side players' concealed tiles stand on end and take very little width, so most of
+        // the strip is for their sets, and the rest of the width goes to the middle.
+        let side = roomy ? min(max(size.width * 0.17, 130), 230 * scale) : min(max(size.width * 0.11, 84), 150)
         // Room for a full hand in one row: fourteen tiles, or seventeen in the sixteen-tile game.
         let handWidth = min(66 * (1 + (scale - 1) * 0.7), (size.width - 28) / (CGFloat(session.rules.handSize) + 2.2))
         let middle = size.width - 16 - 2 * (side + 6)
@@ -251,25 +253,29 @@ private struct TopOpponent: View {
             // that they stay put as the hand shrinks; the name stands to the left of that space,
             // and the same room is left on the right so the centre does not shift.
             let full = CGFloat(session.rules.handSize + 1)
-            let each: CGFloat = reveal ? 28 : 22
+            let each: CGFloat = 28
             let name: CGFloat = 132
-            let k = max(0.5, min(scale, (width - 2 * (name + 12)) / (full * each)))
-            let m = max(0.5, min(scale, (width - 8) / max(sets, 1)))
+            let between = width - 2 * (name + 12)
+            let k = max(0.5, min(scale, between / (full * each)))
+            // The sets keep clear of the name, which stands beside both rows.
+            let m = max(0.5, min(scale, between / max(sets, 1)))
             VStack(spacing: 5) {
                 HStack(spacing: 2) {
-                    ForEach(p.hand) { Piece(tile: $0, faceUp: reveal, width: (each - 2) * k) }
-                }
-                .frame(width: full * ((each - 2) * k + 2))
-                .overlay(alignment: .leading) {
-                    // The same size as the player's own name at the bottom: the tiles are what
-                    // grow here, not the name.
-                    PlayerBadge(session: session, seat: seat, scale: 1.2)
-                        .fixedSize()
-                        .alignmentGuide(.leading) { $0[.trailing] + 12 }
+                    ForEach(p.hand) { tile in
+                        if reveal { Piece(tile: tile, width: (each - 2) * k) } else { StandingPiece(tile: tile, length: (each - 2) * k) }
+                    }
                 }
                 // The row keeps its height when empty, so the table does not jump at the first call.
                 MeldRow(player: p, width: 26 * m)
                     .frame(height: TileView.height(for: 26 * scale))
+            }
+            .frame(width: full * ((each - 2) * k + 2))
+            .overlay(alignment: .leading) {
+                // Beside the two rows, which together are about as tall as it is. The same size
+                // as the player's own name at the bottom: the tiles are what grow here.
+                PlayerBadge(session: session, seat: seat, scale: 1.2)
+                    .fixedSize()
+                    .alignmentGuide(.leading) { $0[.trailing] + 12 }
             }
             .frame(maxWidth: .infinity)
         } else {
@@ -277,7 +283,9 @@ private struct TopOpponent: View {
             HStack(spacing: 10) {
                 PlayerBadge(session: session, seat: seat, scale: scale)
                 HStack(spacing: 2) {
-                    ForEach(p.hand) { Piece(tile: $0, faceUp: reveal, width: (reveal ? 26 : 20) * k) }
+                    ForEach(p.hand) { tile in
+                        if reveal { Piece(tile: tile, width: 26 * k) } else { StandingPiece(tile: tile, length: 20 * k) }
+                    }
                 }
                 MeldRow(player: p, width: 26 * k)
             }
@@ -287,8 +295,8 @@ private struct TopOpponent: View {
     }
 }
 
-/// An opponent at the side of the table. Their concealed tiles are a column of tile backs lying
-/// sideways, as the player opposite's are a row.
+/// An opponent at the side of the table. Their concealed tiles stand in a column, seen from
+/// above, as the player opposite's stand in a row.
 private struct SideOpponent: View {
     @Environment(\.look) private var look
     var session: GameSession
@@ -321,8 +329,8 @@ private struct SideOpponent: View {
         let badge = 46 * min(max(scale, 1), 1.5)
         let gap: CGFloat = lift > 1 ? 40 : 24
         let count = session.rules.handSize + 1
-        let rackTile = Self.fit(count: count, into: height - badge - gap, limit: 22 * scale * lift)
-        let rackDepth = TileView.height(for: rackTile)
+        let rackTile = Self.fit(count: count, into: height - badge - gap, limit: 24 * scale * lift)
+        let rackDepth = TileEdge.depth(for: rackTile)
         let full = CGFloat(count) * (rackTile + 1.5)
         let room = reveal ? width : width - rackDepth - 8
         // Four tiles across a wide strip. In a narrower one, three across at a size that can be
@@ -368,7 +376,7 @@ private struct SideOpponent: View {
                     if fitted >= 12 {
                         concealed(p, tile: fitted)
                     } else {
-                        // Too little height for a column: rows of upright backs.
+                        // Too little height for a column: rows of standing tiles.
                         WrappedTiles(tiles: p.hand, columns: 7, width: ((width - 8) / 7 - 1).rounded(.down), faceUp: false)
                     }
                 }
@@ -379,7 +387,7 @@ private struct SideOpponent: View {
         .frame(width: width, height: height, alignment: .top)
     }
 
-    /// The width of a tile such that `count` of them, lying sideways in a column, fit a height.
+    /// The width of a tile such that `count` of them, in a column, fit a height.
     static func fit(count: Int, into height: CGFloat, limit: CGFloat) -> CGFloat {
         let each = (height - 6) / CGFloat(max(count, 1)) - 1.5
         return (min(limit, max(7, each)) * 2).rounded(.down) / 2
@@ -398,19 +406,12 @@ private struct SideOpponent: View {
         return CGFloat(p.melds.count) * (TileView.height(for: tile) + gap) + flowerRows * (TileView.height(for: flowerTile) + 1)
     }
 
-    /// The concealed tiles: face-down, lying sideways, their lower edge towards the middle of
-    /// the table.
+    /// The concealed tiles: standing in a column, their backs towards the middle of the table.
     private func concealed(_ p: PlayerState, tile w: CGFloat) -> some View {
-        let h = TileView.height(for: w)
-        return VStack(spacing: 1.5) {
-            ForEach(p.hand) { tile in
-                TileView(face: nil, width: w, style: look.tiles)
-                    .rotationEffect(.degrees(seat == 3 ? -90 : 90))
-                    .frame(width: h, height: w)
-                    .matchedGeometryEffect(id: tile.id, in: look.namespace!)
-            }
+        VStack(spacing: 1.5) {
+            ForEach(p.hand) { StandingPiece(tile: $0, length: w, back: seat == 3 ? .trailing : .leading) }
         }
-        .frame(width: h)
+        .frame(width: TileEdge.depth(for: w))
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("\(p.hand.count) concealed tiles")
     }
@@ -444,7 +445,9 @@ struct WrappedTiles: View {
         VStack(alignment: .leading, spacing: 1) {
             ForEach(0..<max(1, (tiles.count + columns - 1) / columns), id: \.self) { row in
                 HStack(spacing: 1) {
-                    ForEach(tiles.dropFirst(row * columns).prefix(columns)) { Piece(tile: $0, faceUp: faceUp, width: width) }
+                    ForEach(tiles.dropFirst(row * columns).prefix(columns)) { tile in
+                        if faceUp { Piece(tile: tile, width: width) } else { StandingPiece(tile: tile, length: width) }
+                    }
                 }
             }
         }
@@ -550,12 +553,8 @@ private struct CompactOpponent: View {
                 WrappedTiles(tiles: p.hand, columns: 7, width: 15)
             } else {
                 HStack(spacing: 1) {
-                    ForEach(p.hand) { tile in
-                        RoundedRectangle(cornerRadius: 1.5)
-                            .fill(look.tiles.back.color)
-                            .frame(width: 6, height: 11)
-                            .matchedGeometryEffect(id: tile.id, in: look.namespace!)
-                    }
+                    // Three players share the width of a phone, so these are very small.
+                    ForEach(p.hand) { StandingPiece(tile: $0, length: p.hand.count > 14 ? 6 : 7, thickness: 7) }
                 }
             }
             ForEach(p.melds) { meld in

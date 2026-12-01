@@ -63,6 +63,26 @@ struct Piece: View {
     }
 }
 
+/// One of another player's concealed tiles, standing on its end with its back to the table.
+struct StandingPiece: View {
+    @Environment(\.look) private var look
+    var tile: Tile
+    /// The tile's width, along its row or column.
+    var length: CGFloat
+    /// The side the back is on: the one towards the middle of the table.
+    var back: Edge = .bottom
+    var thickness: CGFloat?
+
+    var body: some View {
+        let view = TileEdge(length: length, back: back, style: look.tiles, thickness: thickness)
+        if let ns = look.namespace {
+            view.matchedGeometryEffect(id: tile.id, in: ns)
+        } else {
+            view
+        }
+    }
+}
+
 struct FeltBackground: View {
     var theme: TableTheme
 

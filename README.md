@@ -58,6 +58,10 @@ remain and thin once they are drawn; `WallRing` draws the stacks of tiles themse
 be hidden (`WallStyle`). `WallLayout` maps the engine's wall array onto the ring either way, so
 the wall wears away from the right place. Discards have three styles (`DiscardStyle`): tidy (`TidyDiscards.swift`:
 the last ten loose, earlier ones in a chart with counts), one loose pile, or by player.
+The other players' concealed tiles are drawn standing on end and seen from above (`TileEdge`):
+a thin strip, the pale body of the tile with its coloured back towards the middle of the table.
+That takes much less room than a tile lying face-down, and the room goes to the sets and the
+discards.
 Each player's exposed sets sit on the table side of their concealed tiles: beside the column for
 the players at the sides, in a row underneath for the player opposite, and in a row above the
 buttons for the human. Names and concealed tiles have fixed places, sized for a full hand, so

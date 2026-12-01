@@ -2,7 +2,8 @@ import SwiftUI
 import MahjongCore
 
 /// A single tile, drawn entirely in code so it stays sharp at any size and can be re-coloured by
-/// a tile style. Pass `face: nil` for a face-down tile.
+/// a tile style. Pass `face: nil` for a face-down tile. (Another player's
+/// concealed tiles are not face-down but standing: see `TileEdge`.)
 public struct TileView: View {
     public var face: TileFace?
     public var width: CGFloat
@@ -45,6 +46,56 @@ public struct TileView: View {
         .frame(width: width, height: TileView.height(for: width))
         .accessibilityElement()
         .accessibilityLabel(face.map { (red ? "Red " : "") + $0.name(american: american) } ?? "Face-down tile")
+    }
+}
+
+/// A tile standing on its end, seen from above. This is how another player's concealed tiles
+/// look from your seat: only the top edge shows, the pale body of the tile and, behind it, the
+/// thinner coloured back. It takes far less room than a tile lying face-down.
+public struct TileEdge: View {
+    /// The tile's width: how far it runs along its row or column.
+    public var length: CGFloat
+    /// The side the coloured back is on. The face looks the other way, at the tile's owner.
+    public var back: Edge
+    public var style: TileStyle
+    /// Front to back. Left out, it is in proportion to the length; a very small tile is drawn
+    /// thicker than life so that it still reads as a tile and not as a dash.
+    public var thickness: CGFloat?
+
+    public init(length: CGFloat, back: Edge, style: TileStyle, thickness: CGFloat? = nil) {
+        self.length = length
+        self.back = back
+        self.style = style
+        self.thickness = thickness
+    }
+
+    /// How thick the tile is, front to back.
+    public static func depth(for length: CGFloat) -> CGFloat { max(4, (length * 0.6).rounded()) }
+
+    public var body: some View {
+        let depth = thickness ?? Self.depth(for: length)
+        let across = back == .top || back == .bottom
+        Canvas { ctx, size in
+            let w = size.width, h = size.height
+            let body = Path(roundedRect: CGRect(x: 0, y: 0, width: w, height: h), cornerRadius: min(w, h) * 0.24)
+            // The back is the thinner layer: a little over a third of the tile's thickness.
+            let band = (depth * 0.36).rounded(.up)
+            let rect: CGRect, from: CGPoint, to: CGPoint
+            switch back {
+            case .top: rect = CGRect(x: 0, y: 0, width: w, height: band); from = CGPoint(x: 0, y: h); to = .zero
+            case .bottom: rect = CGRect(x: 0, y: h - band, width: w, height: band); from = .zero; to = CGPoint(x: 0, y: h)
+            case .leading: rect = CGRect(x: 0, y: 0, width: band, height: h); from = CGPoint(x: w, y: 0); to = .zero
+            case .trailing: rect = CGRect(x: w - band, y: 0, width: band, height: h); from = .zero; to = CGPoint(x: w, y: 0)
+            }
+            ctx.fill(body, with: .linearGradient(Gradient(colors: [style.face.color, style.faceShade.color]), startPoint: from, endPoint: to))
+            var clipped = ctx
+            clipped.clip(to: body)
+            clipped.fill(Path(rect), with: .linearGradient(Gradient(colors: [style.backAccent.color, style.back.color]), startPoint: from, endPoint: to))
+            ctx.stroke(body, with: .color(.black.opacity(0.32)), lineWidth: max(0.5, length * 0.016))
+        }
+        .frame(width: across ? length : depth, height: across ? depth : length)
+        .accessibilityElement()
+        .accessibilityLabel("Concealed tile")
     }
 }
 

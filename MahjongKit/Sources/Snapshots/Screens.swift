@@ -79,6 +79,10 @@ import MahjongUI
             render(table(app, match, size: size), to: out + "/style-tidy-no-wall.png", scale: 1)
             app.settings.wallStyle = .tiles
             render(table(app, match, size: size), to: out + "/style-tidy-wall-tiles.png", scale: 1)
+            // The wall of tiles on an iPad, both ways up, early in a hand when it is longest.
+            let early = midGame(.chinese, seed: 21, minDiscards: 7)
+            render(table(app, early, size: CGSize(width: 1180, height: 820)), to: out + "/style-wall-tiles-ipad-wide.png", scale: 1)
+            render(table(app, early, size: CGSize(width: 820, height: 1180)), to: out + "/style-wall-tiles-ipad-tall.png", scale: 1)
             (app.settings.discardStyle, app.settings.wallStyle) = (style, wall)
         }
         if which == "all" || which == "value" {
