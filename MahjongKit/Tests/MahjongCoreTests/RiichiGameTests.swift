@@ -178,6 +178,65 @@ import Testing
         #expect(g.turnOptions(for: 0)?.riichiDiscards.isEmpty ?? true, "and an open hand cannot declare riichi")
     }
 
+    // MARK: Rules around calling and riichi
+
+    @Test func aTileThatOnlySwapsWithTheOneJustCalledMayNotBeDiscarded() throws {
+        // Seat 0 holds 4-5-6-7 of Characters and chows the 4 thrown by seat 3 with its 5 and 6.
+        var g = Game(rules: .riichi,
+                     hands: [TileFace.parse("4567m 345p 67s 99s EE"), filler, filler, TileFace.parse("4m 8s 17m 258p 369p ES C")],
+                     wall: wall(live: "E E S S S W W W N N"), dealer: 3)
+        try g.apply(.discard(try tile(g, 3, "4m").id), by: 3)
+        let chow = try #require(g.claimOptions(for: 0).first {
+            if case .chow(let ids) = $0 { Set(ids.compactMap { id in g.players[0].hand.first { $0.id == id }?.face }) == Set(TileFace.parse("5m 6m")) } else { false }
+        })
+        try g.apply(.claim(chow), by: 0)
+        // The 4 itself and the 7 at the other end of the run are barred this turn.
+        #expect(Set(g.turnOptions(for: 0)?.barredDiscards ?? []) == Set(TileFace.parse("4m 7m")))
+        #expect(throws: GameError.self) { try g.apply(.discard(try tile(g, 0, "7m").id), by: 0) }
+        #expect(throws: GameError.self) { try g.apply(.discard(try tile(g, 0, "4m").id), by: 0) }
+        try g.apply(.discard(try tile(g, 0, "E").id), by: 0)
+        #expect(g.players[0].discards.count == 1)
+    }
+
+    @Test func riichiNeedsAThousandPointsToStake() throws {
+        var g = readyDealer()
+        g.bank = [900, 25_000, 25_000, 25_000]
+        #expect(g.turnOptions(for: 0)?.riichiDiscards.isEmpty == true)
+        g.bank = [1000, 25_000, 25_000, 25_000]
+        #expect(g.turnOptions(for: 0)?.riichiDiscards.isEmpty == false)
+    }
+
+    /// The dealer declares riichi with `hand`, the others throw what they draw, and the dealer
+    /// then draws a 2 of Characters.
+    private func riichiThenDrawTwoCharacters(_ hand: String) throws -> Game {
+        var g = Game(rules: .riichi, hands: [TileFace.parse(hand), filler, TileFace.parse("147m 258p 369p ESWN"), filler],
+                     wall: wall(live: "E E E S S 2m W W W N"), dealer: 0)
+        try g.apply(.riichi(try tile(g, 0, "N").id), by: 0)
+        for seat in 1...3 { try g.apply(.discard(try #require(g.lastDrawnID)), by: seat) }
+        #expect(g.current == 0 && g.phase == .turn)
+        return g
+    }
+
+    @Test func aConcealedKongIsAllowedAfterRiichiIfTheWaitsStayTheSame() throws {
+        var g = try riichiThenDrawTwoCharacters("222m 456m 345p 67s 55s")
+        let options = try #require(g.turnOptions(for: 0))
+        #expect(options.concealedKongs == TileFace.parse("2m"))
+        #expect(options.mustDiscard == g.lastDrawnID)
+        try g.apply(.concealedKong(TileFace.parse("2m")[0]), by: 0)
+        #expect(g.players[0].melds.count == 1 && g.hasDeclaredRiichi(0))
+        #expect(g.doraIndicators.count == 2, "a kong turns up another indicator")
+        let replacement = try #require(g.lastDrawnID)
+        #expect(g.turnOptions(for: 0)?.mustDiscard == replacement, "the replacement tile is the one to throw")
+        try g.apply(.discard(replacement), by: 0)
+        #expect(g.waitingFaces(for: 0) == TileFace.parse("5s 8s"), "still waiting for the same tiles")
+    }
+
+    @Test func aConcealedKongThatWouldChangeTheWaitsIsNotAllowedAfterRiichi() throws {
+        // 2-2-2-3 of Characters waits on 1, 3 and 4. Konging the 2s would leave only the 3.
+        let g = try riichiThenDrawTwoCharacters("2223m 456p 678s 555s")
+        #expect(g.turnOptions(for: 0)?.concealedKongs.isEmpty == true)
+    }
+
     // MARK: Drawn hands
 
     @Test func whenTheWallRunsOutReadyPlayersCollectAndAReadyDealerKeepsTheDeal() throws {

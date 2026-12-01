@@ -55,6 +55,10 @@ public struct Game: Codable, Sendable {
     /// left unclaimed from earlier hands. Set by the match.
     public var honba: Int?
     public var sticks: Int?
+    /// Each seat's score when the hand began, set by the match: riichi needs 1,000 to stake.
+    public var bank: [Int]?
+    /// The tiles the player who has just called may not discard this turn (see `TurnOptions`).
+    private var barred: [TileFace]?
 
     /// Discards made so far this hand, including ones since claimed. Optional, like the two
     /// below, so that games saved before they were tracked still load.
@@ -414,9 +418,24 @@ public struct Game: Codable, Sendable {
                 // The hand is locked: win, or throw the tile just drawn.
                 o.mustDiscard = lastDrawnID
                 if canDeclare { o.canWin = handScore(for: seat).map(canGoOut) ?? false }
+                // A concealed kong is still allowed with the tile just drawn, as long as it
+                // leaves the hand waiting for exactly the same tiles.
+                if canDeclare, !wallIsSpent, let id = lastDrawnID, let face = hand.first(where: { $0.id == id })?.face {
+                    var counts = hand.map(\.face).counts34
+                    if counts[face.index] == 4 {
+                        let melds = players[seat].melds.count
+                        counts[face.index] = 3
+                        let before = winningFaces(counts, melds: melds)
+                        counts[face.index] = 0
+                        let after = winningFaces(counts, melds: melds + 1)
+                        if !before.isEmpty && before == after { o.concealedKongs = [face] }
+                    }
+                }
                 return o
             }
-            if rules == .riichi, players[seat].melds.allSatisfy(\.concealed), wall.count - rules.reserve >= 4 {
+            o.barredDiscards = barred ?? []
+            if rules == .riichi, players[seat].melds.allSatisfy(\.concealed), wall.count - rules.reserve >= 4,
+               (bank?[seat] ?? 1000) >= 1000 {
                 // Riichi may be declared on any discard that leaves the hand ready.
                 var seen = Set<TileFace>()
                 for t in hand where seen.insert(t.face).inserted {
@@ -534,6 +553,10 @@ public struct Game: Codable, Sendable {
             guard let i = players[seat].hand.firstIndex(where: { $0.id == id }) else { throw illegal("tile not in hand") }
             let options = turnOptions(for: seat)
             if let must = options?.mustDiscard, must != id { throw illegal("after riichi only the tile just drawn may be discarded") }
+            if options?.barredDiscards.contains(players[seat].hand[i].face) == true, players[seat].hand.contains(where: { !(options?.barredDiscards.contains($0.face) ?? false) }) {
+                throw illegal("that tile would only swap with the one just called")
+            }
+            barred = nil
             if case .riichi = action {
                 let face = players[seat].hand[i].face
                 guard let ready = options?.riichiDiscards, ready.contains(where: { rid in players[seat].hand.contains { $0.id == rid && $0.face == face } }) else {
@@ -652,6 +675,16 @@ public struct Game: Codable, Sendable {
                                         from: w.from, claimedTileID: w.tile.id))
         ev.append(.claimed(seat, kind))
         endIppatsu()
+        if rules == .riichi {
+            // Having called a tile, the player may not throw the same tile straight back, nor,
+            // after a chow, the tile at the other end of the run.
+            var swap = [w.tile.face]
+            if kind == .chow, let rank = w.tile.face.rank, let suit = w.tile.face.suit, let low = tiles.first?.face.rank {
+                if rank == low, rank + 3 <= 9 { swap.append(.suited(suit, rank + 3)) }
+                if rank == low + 2, rank - 3 >= 1 { swap.append(.suited(suit, rank - 3)) }
+            }
+            barred = swap
+        }
         current = seat
         phase = .turn
         lastDrawnID = nil

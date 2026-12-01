@@ -82,6 +82,7 @@ public struct Match: Codable, Sendable {
                          charleston: config.charleston)
         self.game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         self.scores = [Int](repeating: config.rules.startingScore, count: 4)
+        self.game.bank = scores
     }
 
     public var currentHandRecorded: Bool { history.last?.number == handNumber }
@@ -124,6 +125,7 @@ public struct Match: Codable, Sendable {
             honba = (lastResult?.dealerKeeps == true || drawn) ? (honba ?? 0) + 1 : 0
             game.honba = honba
             game.sticks = sticks
+            game.bank = scores
         }
     }
 

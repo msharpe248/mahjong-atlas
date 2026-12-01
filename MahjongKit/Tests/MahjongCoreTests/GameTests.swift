@@ -44,7 +44,9 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
             } else if let x = o.jokerExchanges.first, Bool.random(using: &rng) {
                 action = .exchangeJoker(handTileID: x.handTileID, owner: x.owner, meldIndex: x.meldIndex)
             } else {
-                action = .discard(hand.randomElement(using: &rng)!.id)
+                // Riichi bars throwing back a tile that swaps with the one just called.
+                let free = hand.filter { !o.barredDiscards.contains($0.face) }
+                action = .discard((free.isEmpty ? hand : free).randomElement(using: &rng)!.id)
             }
         case .claims, .robKong:
             let options = game.claimOptions(for: seat)

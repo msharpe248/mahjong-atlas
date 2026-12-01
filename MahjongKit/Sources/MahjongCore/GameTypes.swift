@@ -198,6 +198,9 @@ public struct TurnOptions: Sendable {
     public var riichiDiscards: [Int] = []
     /// Riichi: after declaring, the only tile that may be discarded is the one just drawn.
     public var mustDiscard: Int?
+    /// Riichi: tiles that may not be discarded this turn, because they would only swap with
+    /// the tile just called.
+    public var barredDiscards: [TileFace] = []
 
     public init() {}
 }

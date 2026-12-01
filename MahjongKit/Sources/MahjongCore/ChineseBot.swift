@@ -332,7 +332,10 @@ struct ChineseBrain {
         }
         let far = (distance(goals[0], s) ?? 9) >= 3
         var out: [(face: Int, value: Double)] = []
-        for f in 0..<34 where s.counts[f] > 0 {
+        // Tiles that may not be thrown this turn (riichi, after a call), unless nothing else is left.
+        let barredFaces = Set((game.turnOptions(for: seat)?.barredDiscards ?? []).map(\.index))
+        let onlyBarred = (0..<34).allSatisfy { s.counts[$0] == 0 || barredFaces.contains($0) }
+        for f in 0..<34 where s.counts[f] > 0 && (onlyBarred || !barredFaces.contains(f)) {
             var next = s
             next.counts[f] -= 1
             var v = value(next, goals: candidates) - keepValue(f, s.counts)
@@ -356,8 +359,12 @@ struct ChineseBrain {
     func turn(_ rng: inout SeededRNG) -> Action {
         let options = game.turnOptions(for: seat) ?? TurnOptions()
         if options.canWin { return .declareWin }
-        // After riichi the hand is locked: the drawn tile goes straight back out.
-        if let must = options.mustDiscard { return .discard(must) }
+        // After riichi the hand is locked: kong if that is allowed (it turns up another dora),
+        // otherwise the drawn tile goes straight back out.
+        if let must = options.mustDiscard {
+            if let kong = options.concealedKongs.first { return .concealedKong(kong) }
+            return .discard(must)
+        }
         let s = state
         let ranked = rankDiscards(s, rng: &rng)
         let bestNow = ranked.first?.value ?? -1000

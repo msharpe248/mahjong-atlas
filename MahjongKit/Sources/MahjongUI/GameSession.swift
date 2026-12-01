@@ -464,6 +464,13 @@ public final class GameSession {
 
     public func discard(_ id: Int) {
         guard mode == .discard else { return }
+        // Riichi: a tile that only swaps with the one just called may not be thrown this turn.
+        let barred = turnOptions.barredDiscards
+        let hand = game.players[seat].hand
+        if let face = hand.first(where: { $0.id == id })?.face, barred.contains(face), hand.contains(where: { !barred.contains($0.face) }) {
+            refuse("Having just called a tile, you cannot discard the \(face.name()) this turn.")
+            return
+        }
         perform(.discard(id))
     }
 
@@ -740,7 +747,7 @@ public final class GameSession {
         }
         let bots = game.seatsToAct.filter { $0 != seat }
         // After riichi the hand is locked. Unless the drawn tile wins, it goes straight back out.
-        if !autoplay, mode == .discard, let drawn = turnOptions.mustDiscard, !turnOptions.canWin {
+        if !autoplay, mode == .discard, let drawn = turnOptions.mustDiscard, !turnOptions.canWin, turnOptions.concealedKongs.isEmpty {
             stepTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(self?.fastForDemo == true ? 0.05 : 0.7))
                 guard !Task.isCancelled, let self, self.mode == .discard, self.turnOptions.mustDiscard == drawn else { return }
