@@ -52,15 +52,18 @@ towards the statistics.
 
 `GameView` picks a tall layout (a phone held upright) or a wide one (everything else). A wide
 table with room to spare, meaning a Mac window or an iPad but never a phone, scales the
-opponents and the hand with the window and draws the wall (`WallView.swift`) as a ring around
-the discards. `WallLayout` maps the engine's wall array onto the ring, so a drawn tile leaves
-from the right place. Discards have three styles (`DiscardStyle`): tidy (`TidyDiscards.swift`:
+opponents and the hand with the window and shows the wall (`WallView.swift`) round the discards.
+By default that is `WallLine`, a border with a dash for every stack that is thick while tiles
+remain and thin once they are drawn; `WallRing` draws the stacks of tiles themselves, and it can
+be hidden (`WallStyle`). `WallLayout` maps the engine's wall array onto the ring either way, so
+the wall wears away from the right place. Discards have three styles (`DiscardStyle`): tidy (`TidyDiscards.swift`:
 the last ten loose, earlier ones in a chart with counts), one loose pile, or by player.
-Each opponent's exposed sets sit on the table side of their concealed tiles: beside the column
-for the players at the sides, whose columns stand at the edge of the screen. A wide table that is
-taller than it is wide (an iPad held upright) has height to spare, so the player opposite gets the
-full width with their sets in a row underneath, and the human's own sets get a larger row above
-the buttons. `swift run Snapshots <folder> layout` renders the table at iPad and Mac sizes, both
+Each player's exposed sets sit on the table side of their concealed tiles: beside the column for
+the players at the sides, in a row underneath for the player opposite, and in a row above the
+buttons for the human. Names and concealed tiles have fixed places, sized for a full hand, so
+nothing shifts as a hand shrinks. A table taller than it is wide (an iPad held upright) gives the
+player opposite the full width and larger tiles. Only a short Mac window keeps everything in one
+row. `swift run Snapshots <folder> layout` renders the table at iPad and Mac sizes, both
 ways up.
 
 ## How the game logic is organised

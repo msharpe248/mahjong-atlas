@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// Drives the real app on a simulator or device: touch controls, the main screens, and both
@@ -319,6 +320,17 @@ final class MahjongUITests: XCTestCase {
         XCTAssertTrue(heading.isHittable, "The topic should end by saying how the game reads the rules")
         app.swipeUp()
         attach(app, "help-readings")
+    }
+
+    @MainActor
+    func testTheWallIsALineRoundTheTableOnAnIPad() throws {
+        try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "A phone has no room for the wall")
+        let app = launch("--demo", "chinese", "--seed", "33")
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+        let line = app.descendants(matching: .any).matching(identifier: "wall-line").firstMatch
+        XCTAssertTrue(line.waitForExistence(timeout: 5), "The wall should be shown as a line round the discards")
+        XCTAssertTrue(line.label.hasPrefix("The wall, "), "and say how many tiles are left: \(line.label)")
+        attach(app, "wall-line")
     }
 
     // MARK: - Advanced play

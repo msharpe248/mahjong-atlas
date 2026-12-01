@@ -32,6 +32,25 @@ public enum DiscardStyle: String, Codable, CaseIterable, Identifiable, Sendable 
     }
 }
 
+/// How the tiles left in the wall are shown on a table with room for it (a Mac or an iPad).
+public enum WallStyle: String, Codable, CaseIterable, Identifiable, Sendable {
+    /// A line round the middle of the table: thick where tiles remain, thin where they have gone.
+    case line
+    /// The wall itself, as stacks of face-down tiles.
+    case tiles
+    /// Only the count of tiles left.
+    case hidden
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .line: "A line"
+        case .tiles: "Tiles"
+        case .hidden: "Hidden"
+        }
+    }
+}
+
 public struct RuleStats: Codable, Sendable, Equatable {
     public var handsPlayed = 0
     public var handsWon = 0
@@ -53,7 +72,9 @@ public final class AppSettings {
         /// Superseded by `discardStyle`; still read so an earlier choice carries over.
         var separateDiscards = false
         var discardStyle = DiscardStyle.tidy
+        /// Superseded by `wallStyle`; still read so that a wall switched off stays off.
         var showWall = true
+        var wallStyle = WallStyle.line
         var sound = true
         var haptics = true
         var speed = GameSpeed.normal
@@ -80,6 +101,7 @@ public final class AppSettings {
             separateDiscards = read(.separateDiscards, separateDiscards)
             discardStyle = read(.discardStyle, separateDiscards ? .byPlayer : .tidy)
             showWall = read(.showWall, showWall)
+            wallStyle = read(.wallStyle, showWall ? .line : .hidden)
             sound = read(.sound, sound)
             haptics = read(.haptics, haptics)
             speed = read(.speed, speed)
@@ -116,8 +138,8 @@ public final class AppSettings {
     public var showIndices: Bool { get { stored.showIndices } set { stored.showIndices = newValue; save() } }
     /// How the discards are laid out on the table.
     public var discardStyle: DiscardStyle { get { stored.discardStyle } set { stored.discardStyle = newValue; save() } }
-    /// Draw the wall around the discards on screens with room for it (Mac and iPad).
-    public var showWall: Bool { get { stored.showWall } set { stored.showWall = newValue; save() } }
+    /// How the wall is shown round the discards on screens with room for it (Mac and iPad).
+    public var wallStyle: WallStyle { get { stored.wallStyle } set { stored.wallStyle = newValue; save() } }
     public var sound: Bool { get { stored.sound } set { stored.sound = newValue; save() } }
     public var haptics: Bool { get { stored.haptics } set { stored.haptics = newValue; save() } }
     public var speed: GameSpeed { get { stored.speed } set { stored.speed = newValue; save() } }

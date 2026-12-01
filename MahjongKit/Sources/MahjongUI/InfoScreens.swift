@@ -549,13 +549,15 @@ public struct SettingsView: View {
                     ForEach(DiscardStyle.allCases) { Text($0.title).tag($0) }
                 }
                 if Self.hasRoomForWall {
-                    Toggle("Show the wall", isOn: $settings.showWall)
+                    Picker("Wall", selection: $settings.wallStyle) {
+                        ForEach(WallStyle.allCases) { Text($0.title).tag($0) }
+                    }
                 }
             } header: {
                 Text("Table")
             } footer: {
                 Text("Tidy keeps the last ten discards loose in the order thrown and sorts the earlier ones, one of each tile with a count. Loose pile keeps every discard in the order thrown. By player shows who threw what."
-                     + (Self.hasRoomForWall ? " The wall is drawn around the discards when the window is large enough." : ""))
+                     + (Self.hasRoomForWall ? " The wall can be a line round the table, thick where tiles remain and thin where they have been drawn, or the stacks of tiles themselves." : ""))
             }
             Section("Tiles") {
                 Picker("Tile set", selection: $settings.tileStyleID) {

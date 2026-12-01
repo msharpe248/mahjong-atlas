@@ -65,6 +65,70 @@ struct WallLayout: Equatable {
     }
 }
 
+/// The wall drawn as a line round the middle of the table.
+///
+/// There is a dash for every stack, in the place the stack stands. It is thick while both tiles
+/// are there, thinner with one left, and a faint hairline once they have been drawn, so the line
+/// wears away from the break as the hand goes on. Tiles that are never drawn (a dead wall, a
+/// kong box) are in the accent colour.
+struct WallLine: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+    var size: CGSize
+
+    /// How far inside the line's bounds the space for the discards starts.
+    static let inset: CGFloat = 16
+
+    var body: some View {
+        let game = session.game
+        let layout = WallLayout(total: game.tileCount, dealer: game.dealer, handNumber: session.match.handNumber)
+        let per = layout.perSide
+        // Riichi's indicator tiles are set aside from the wall array but still stand in the wall.
+        let aside = game.indicators?.count ?? 0
+        let slots = layout.slots(wallCount: game.wall.count + aside,
+                                 replacements: game.replacementsDrawn ?? WallRing.estimatedReplacements(game))
+        let held = game.reserve + aside
+        let stacks: [(tiles: Int, kept: Bool)] = {
+            var out = [(tiles: Int, kept: Bool)](repeating: (0, false), count: layout.ringCount)
+            // The wall array starts at the end replacements come from, where the kept tiles are.
+            for (a, slot) in slots.enumerated() {
+                out[slot.ring].tiles += 1
+                if a < held { out[slot.ring].kept = true }
+            }
+            return out
+        }()
+        let edge: CGFloat = 5, corner: CGFloat = 12
+        let across = (size.width - 2 * (edge + corner)) / CGFloat(per)
+        let down = (size.height - 2 * (edge + corner)) / CGFloat(per)
+        ZStack {
+            ForEach(0..<layout.ringCount, id: \.self) { ring in
+                let side = ring / per, i = CGFloat(ring % per) + 0.5
+                let stack = stacks[ring]
+                let thick: CGFloat = stack.tiles >= 2 ? 6 : stack.tiles == 1 ? 3.5 : 1.5
+                let flat = side % 2 == 0
+                // The same way round as the wall of tiles: from the bottom player's right-hand
+                // end, clockwise.
+                let centre: CGPoint = switch side {
+                case 0: CGPoint(x: size.width - edge - corner - i * across, y: size.height - edge - 3)
+                case 1: CGPoint(x: edge + 3, y: size.height - edge - corner - i * down)
+                case 2: CGPoint(x: edge + corner + i * across, y: edge + 3)
+                default: CGPoint(x: size.width - edge - 3, y: edge + corner + i * down)
+                }
+                Capsule()
+                    .fill(stack.tiles == 0 ? look.theme.text.color.opacity(0.28)
+                          : stack.kept ? look.theme.accent.color.opacity(0.8) : look.theme.text.color.opacity(0.85))
+                    .frame(width: flat ? max(2, across - 3) : thick, height: flat ? thick : max(2, down - 3))
+                    .position(centre)
+                    .animation(.easeOut(duration: 0.3), value: stack.tiles)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("The wall, \(game.tilesToDraw) tiles left to draw")
+        .accessibilityIdentifier("wall-line")
+    }
+}
+
 /// The wall drawn as a ring of face-down tiles around the middle of the table.
 struct WallRing: View {
     @Environment(\.look) private var look
