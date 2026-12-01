@@ -71,7 +71,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "Draw a tile from the wall, then discard one face-up. Before discarding you may declare a win, or declare a kong if you hold all four of a tile.",
             ]),
             Section(heading: "Claiming a discard", body: [
-                "Discards go face-up into the middle of the table, and the newest one glows. The last ten lie in the order thrown, newest last; earlier ones are sorted into a chart with one of each tile and a count, such as ×3, so you can see at a glance what has gone. Settings can keep every discard loose, or show each player's separately. On a Mac or iPad a line round the discards stands for the wall: it is thick where tiles remain and wears thin as they are drawn, and tiles that are never drawn are in gold. Settings can show the wall as stacks of tiles instead, or hide it. When someone discards, other players may claim that tile to finish a set. The claimed set is laid face-up and stays that way.",
+                "Discards go face-up into the middle of the table, and the newest one glows. The last ten lie in the order thrown, newest last; earlier ones are sorted into a chart with one of each tile and a count, such as ×3, so you can see at a glance what has gone. Settings can keep every discard loose, or show each player's separately. On a Mac or iPad the wall stands round the discards and is taken down as tiles are drawn, so you can see how much is left. When someone discards, other players may claim that tile to finish a set. The claimed set is laid face-up and stays that way.",
             ], bullets: [
                 "Chow: only from the player just before you.",
                 "Pung or Kong: from anyone.",

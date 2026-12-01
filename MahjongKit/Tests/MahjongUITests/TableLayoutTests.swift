@@ -156,25 +156,10 @@ import MahjongCore
         let defaults = UserDefaults(suiteName: name)!
         defer { defaults.removePersistentDomain(forName: name) }
         #expect(AppSettings(defaults: defaults).discardStyle == .tidy)
-        #expect(AppSettings(defaults: defaults).wallStyle == .line, "the wall is a line unless the player chooses otherwise")
         defaults.set(try JSONSerialization.data(withJSONObject: ["separateDiscards": true, "themeID": "jade"]), forKey: "mahjong.settings.v1")
         let old = AppSettings(defaults: defaults)
         #expect(old.discardStyle == .byPlayer)
         old.discardStyle = .pile
         #expect(AppSettings(defaults: defaults).discardStyle == .pile)
-    }
-
-    @MainActor @Test func aWallSwitchedOffBeforeStylesExistedStaysHidden() throws {
-        let name = "mahjong-tests-\(UUID().uuidString)"
-        let defaults = UserDefaults(suiteName: name)!
-        defer { defaults.removePersistentDomain(forName: name) }
-        defaults.set(try JSONSerialization.data(withJSONObject: ["showWall": false]), forKey: "mahjong.settings.v1")
-        #expect(AppSettings(defaults: defaults).wallStyle == .hidden)
-        defaults.set(try JSONSerialization.data(withJSONObject: ["showWall": true]), forKey: "mahjong.settings.v1")
-        #expect(AppSettings(defaults: defaults).wallStyle == .line)
-        let settings = AppSettings(defaults: defaults)
-        settings.wallStyle = .tiles
-        #expect(AppSettings(defaults: defaults).wallStyle == .tiles, "the choice is saved")
-        #expect(WallStyle.allCases.map(\.title) == ["A line", "Tiles", "Hidden"])
     }
 }

@@ -16,7 +16,7 @@ public struct GameView: View {
                              american: session.isAmerican,
                              // Riichi is played reading who threw what, so its discards are always by player.
                              discards: session.rules == .riichi ? .byPlayer : app.settings.discardStyle,
-                             wall: app.settings.wallStyle, namespace: tileSpace)
+                             namespace: tileSpace)
         GeometryReader { geo in
             let tall = geo.size.width < 640 && geo.size.height > geo.size.width
             ZStack {
@@ -129,15 +129,10 @@ private struct TableCenter: View {
     var body: some View {
         GeometryReader { geo in
             let perSide = WallLayout(total: session.game.tileCount, breakStack: 0).perSide
-            let wallTile = look.wall == .tiles && roomy ? WallRing.tileWidth(perSide: perSide, in: geo.size, maxTile: 30 * scale) : nil
+            // The wall stands round the discards wherever its tiles can be a sensible size.
+            let wallTile = roomy ? WallRing.tileWidth(perSide: perSide, in: geo.size, maxTile: 30 * scale) : nil
             ZStack {
-                if look.wall == .line && roomy {
-                    // The line borders the discards. On a tall table it stops short of the full
-                    // height rather than enclose a lot of empty felt.
-                    let box = CGSize(width: geo.size.width, height: min(geo.size.height, geo.size.width * 1.3))
-                    WallLine(session: session, size: box)
-                    discards(CGSize(width: box.width - 2 * WallLine.inset, height: box.height - 2 * WallLine.inset))
-                } else if let w = wallTile {
+                if let w = wallTile {
                     let ring = WallRing.bounds(perSide: perSide, tile: w, in: geo.size)
                     let inset = WallRing.inset(tile: w)
                     WallRing(session: session, size: ring, tile: w)

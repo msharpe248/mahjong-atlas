@@ -323,14 +323,14 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
-    func testTheWallIsALineRoundTheTableOnAnIPad() throws {
+    func testTheWallStandsRoundTheDiscardsOnAnIPad() throws {
         try XCTSkipUnless(UIDevice.current.userInterfaceIdiom == .pad, "A phone has no room for the wall")
         let app = launch("--demo", "chinese", "--seed", "33")
         XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
-        let line = app.descendants(matching: .any).matching(identifier: "wall-line").firstMatch
-        XCTAssertTrue(line.waitForExistence(timeout: 5), "The wall should be shown as a line round the discards")
-        XCTAssertTrue(line.label.hasPrefix("The wall, "), "and say how many tiles are left: \(line.label)")
-        attach(app, "wall-line")
+        let wall = app.descendants(matching: .any).matching(identifier: "wall").firstMatch
+        XCTAssertTrue(wall.waitForExistence(timeout: 5), "The wall should stand round the discards")
+        XCTAssertTrue(wall.label.hasPrefix("The wall, "), "and say how many tiles are left: \(wall.label)")
+        attach(app, "wall")
     }
 
     // MARK: - Advanced play

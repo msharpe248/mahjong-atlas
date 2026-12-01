@@ -66,24 +66,15 @@ import MahjongUI
             }
         }
         if which == "all" || which == "styles" {
-            // The other ways of laying out the discards, and the table without the wall.
+            // The other ways of laying out the discards.
             let match = midGame(.chinese, seed: 33, minDiscards: 70)
             let size = CGSize(width: 1240, height: 820)
-            let (style, wall) = (app.settings.discardStyle, app.settings.wallStyle)
+            let style = app.settings.discardStyle
             for other in DiscardStyle.allCases {
                 app.settings.discardStyle = other
                 render(table(app, match, size: size), to: out + "/style-\(other.rawValue).png", scale: 1)
             }
-            app.settings.wallStyle = .hidden
-            app.settings.discardStyle = .tidy
-            render(table(app, match, size: size), to: out + "/style-tidy-no-wall.png", scale: 1)
-            app.settings.wallStyle = .tiles
-            render(table(app, match, size: size), to: out + "/style-tidy-wall-tiles.png", scale: 1)
-            // The wall of tiles on an iPad, both ways up, early in a hand when it is longest.
-            let early = midGame(.chinese, seed: 21, minDiscards: 7)
-            render(table(app, early, size: CGSize(width: 1180, height: 820)), to: out + "/style-wall-tiles-ipad-wide.png", scale: 1)
-            render(table(app, early, size: CGSize(width: 820, height: 1180)), to: out + "/style-wall-tiles-ipad-tall.png", scale: 1)
-            (app.settings.discardStyle, app.settings.wallStyle) = (style, wall)
+            app.settings.discardStyle = style
         }
         if which == "all" || which == "value" {
             // The hand-value readout: asked about a tile that would complete the hand for too

@@ -53,10 +53,8 @@ towards the statistics.
 `GameView` picks a tall layout (a phone held upright) or a wide one (everything else). A wide
 table with room to spare, meaning a Mac window or an iPad but never a phone, scales the
 opponents and the hand with the window and shows the wall (`WallView.swift`) round the discards.
-By default that is `WallLine`, a border with a dash for every stack that is thick while tiles
-remain and thin once they are drawn; `WallRing` draws the stacks of tiles themselves, and it can
-be hidden (`WallStyle`). `WallLayout` maps the engine's wall array onto the ring either way, so
-the wall wears away from the right place. Discards have three styles (`DiscardStyle`): tidy (`TidyDiscards.swift`:
+`WallRing` draws the stacks of tiles wherever they can be a sensible size, and `WallLayout`
+maps the engine's wall array onto the ring, so the wall wears away from the right place. Discards have three styles (`DiscardStyle`): tidy (`TidyDiscards.swift`:
 the last ten loose, earlier ones in a chart with counts), one loose pile, or by player.
 The other players' concealed tiles are drawn standing on end and seen from above (`TileEdge`):
 a thin strip, the pale body of the tile with its coloured back towards the middle of the table.

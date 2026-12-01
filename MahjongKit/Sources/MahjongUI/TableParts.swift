@@ -9,8 +9,6 @@ struct TableLook {
     var american = false
     /// How the discards are laid out.
     var discards = DiscardStyle.tidy
-    /// How the wall is shown round the discards, where there is room.
-    var wall = WallStyle.hidden
     var namespace: Namespace.ID?
 }
 
