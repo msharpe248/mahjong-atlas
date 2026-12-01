@@ -369,8 +369,7 @@ struct Compass: View {
     var body: some View {
         let game = session.game
         // Rules without winds have no round to name.
-        let round = session.isAmerican || session.rules == .sichuan ? "Hand \(session.match.handNumber)"
-            : game.isGoulash ? "Goulash" : "\(game.prevalentWind.name) round"
+        let round = session.roundLabel
         Group {
             if size < 56 {
                 // Tight on space: one line.
@@ -380,10 +379,12 @@ struct Compass: View {
                         .font(.system(size: max(11, size * 0.44), weight: .heavy, design: .rounded).monospacedDigit())
                         .contentTransition(.numericText())
                     Text("left").font(.system(size: max(9, size * 0.28))).foregroundStyle(look.theme.secondaryText.color)
+                    JokerMark(session: session, tile: max(14, size * 0.5))
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 2)
             } else {
+                HStack(spacing: size * 0.12) {
                 VStack(spacing: 1) {
                     Text(round).font(.system(size: size * 0.17, weight: .semibold))
                     Text("\(game.tilesToDraw)")
@@ -393,6 +394,8 @@ struct Compass: View {
                         .font(.system(size: size * 0.14))
                         .foregroundStyle(look.theme.secondaryText.color)
                 }
+                    JokerMark(session: session, tile: size * 0.3)
+                }
                 .padding(.horizontal, size * 0.3)
                 .padding(.vertical, size * 0.08)
             }
@@ -400,7 +403,28 @@ struct Compass: View {
         .foregroundStyle(look.theme.text.color)
         .panel(radius: min(22, size * 0.3))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(round), \(game.tilesToDraw) tiles left in the wall")
+        .accessibilityLabel("\(round), \(game.tilesToDraw) tiles left in the wall\(game.wildFace.map { ". The joker is the \($0.name())" } ?? "")")
+    }
+}
+
+/// Filipino, with the joker: the tile turned up after the deal, which makes every copy wild.
+struct JokerMark: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+    var tile: CGFloat
+
+    var body: some View {
+        if let wild = session.game.wildFace {
+            HStack(spacing: 3) {
+                Image(systemName: "star.circle.fill")
+                    .font(.system(size: max(10, tile * 0.6)))
+                    .foregroundStyle(look.theme.onAccent.color, look.theme.accent.color)
+                TileView(face: wild, width: tile, style: look.tiles, showIndex: look.showIndex)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("The joker this hand is the \(wild.name())")
+            .accessibilityIdentifier("joker")
+        }
     }
 }
 

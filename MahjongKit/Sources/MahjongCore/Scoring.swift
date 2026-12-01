@@ -50,6 +50,8 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
     case jaiAlai
     /// Filipino: two dice are rolled for each hand, and a double doubles every payment in it.
     case doubleDice
+    /// Filipino: a tile turned up after the deal makes every tile like it a joker.
+    case filipinoJoker
 
     public var id: String { rawValue }
 
@@ -59,7 +61,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .redFives, .abortiveDraws: .riichi
         case .singaporeSevenPairs, .instantSets: .singaporean
         case .goulash: .british
-        case .jaiAlai, .doubleDice: .filipino
+        case .jaiAlai, .doubleDice, .filipinoJoker: .filipino
         }
     }
 
@@ -73,6 +75,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .goulash: "Goulash after a drawn hand"
         case .jaiAlai: "Jai alai pot"
         case .doubleDice: "Doubles double the hand"
+        case .filipinoJoker: "Joker"
         }
     }
 
@@ -83,6 +86,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .singaporeSevenPairs: "Seven pairs count as a complete hand. They score nothing themselves, so the tai must come from bonus tiles or a one-suit hand."
         case .instantSets: "Setting down pungs or kongs of all three dragons, or of all four winds, wins the hand on the spot, whatever the other tiles are. Otherwise the player who feeds the last of them pays for everyone."
         case .jaiAlai: "Every hand won earns a marker, or two if the winning tile was drawn. The first player to five markers collects a full stake from each of the others."
+        case .filipinoJoker: "After the deal a tile is turned up from the back of the wall. For that hand, every tile like it is a joker and can stand for any suit tile. Holding all four wins at once."
         case .doubleDice: "Two dice are rolled for each hand. If they show the same number, every payment in that hand is doubled."
         case .goulash: "When nobody goes out, the next hand is a goulash: four jokers that stand for any tile join the set, everyone exchanges three tiles across, right and left before play, and no chows are allowed."
         case .abortiveDraws: "A hand is called off, with no payment, on four identical first wind discards, four riichi, or four kongs between players; and a player dealt nine different terminals and honors may call it off."

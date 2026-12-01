@@ -88,6 +88,15 @@ public struct Game: Codable, Sendable {
 
     // Filipino. All optional again.
 
+    /// The tile turned up after the deal, where the joker is played: every tile like it is wild.
+    public private(set) var wildFace: TileFace?
+    /// Whether this tile can stand for another: a joker, or a copy of the tile turned up.
+    public func isWild(_ tile: Tile) -> Bool { tile.face.isJoker || (wildFace != nil && tile.face == wildFace) }
+    /// A player's tiles as the scorers see them, with wild tiles as jokers.
+    func handFaces(_ seat: Seat, without id: Int? = nil) -> [TileFace] {
+        players[seat].hand.filter { $0.id != id }.map { isWild($0) ? .joker : $0.face }
+    }
+
     /// The two dice rolled for the hand, where a double doubles every payment in it.
     public private(set) var dice: [Int]?
     /// What every payment in the hand is multiplied by: 2 after a roll of doubles.
@@ -260,8 +269,11 @@ public struct Game: Codable, Sendable {
                     sidePay((dealer + s) % 4, FilipinoBonus.noFlowers.value, FilipinoBonus.noFlowers.name, &events)
                 }
                 for s in 0..<4 { payThirteenFlowers((dealer + s) % 4, &events) }
+                // The joker: the first suit tile from the back of the wall is turned up.
+                if plays(.filipinoJoker) { wildFace = wall.first { $0.face.isSuited }?.face }
             }
             if settleFlowerWin(&events) { return }
+            if settlePopEye(&events) { return }
             draw(dealer, replacement: false, &events)
             // Before anything is played, everyone names the suit they will do without.
             if rules == .sichuan && phase == .turn { phase = .voiding }
@@ -361,17 +373,17 @@ public struct Game: Codable, Sendable {
     public func waitingFaces(for seat: Seat) -> [TileFace] {
         let p = players[seat]
         guard p.hand.count % 3 == 1 else { return [] }
-        return winningFaces(p.hand.map(\.face).counts34, melds: p.melds.count, chows: chows(of: seat), jokers: jokers(of: seat))
+        return winningFaces(handFaces(seat).counts34, melds: p.melds.count, chows: chows(of: seat), jokers: jokers(of: seat))
             .map(TileFace.init(index:))
     }
 
     /// The wild tiles in `seat`'s hand (a British goulash).
-    func jokers(of seat: Seat) -> Int { isGoulash ? players[seat].hand.filter { $0.face.isJoker }.count : 0 }
+    func jokers(of seat: Seat) -> Int { isGoulash || wildFace != nil ? players[seat].hand.filter(isWild).count : 0 }
 
     /// The tiles `seat` could put with a claimed `face`: that tile, then jokers in a goulash.
     private func matching(_ face: TileFace, in seat: Seat) -> [Tile] {
         let hand = players[seat].hand
-        return hand.filter { $0.face == face } + (isGoulash ? hand.filter { $0.face.isJoker } : [])
+        return hand.filter { $0.face == face && !isWild($0) } + hand.filter(isWild)
     }
 
     /// How many of `seat`'s sets on the table are chows. British rules allow one in a hand.
@@ -465,7 +477,7 @@ public struct Game: Codable, Sendable {
         case .riichi: RiichiScorer.isWinningShape(counts, melds: melds)
         case .sichuan: SichuanScorer.isWinningShape(counts, melds: melds)
         case .singaporean: SingaporeScorer.isWinningShape(counts, melds: melds, sevenPairs: plays(.singaporeSevenPairs))
-        case .filipino: FilipinoScorer.isWinningShape(counts, melds: melds)
+        case .filipino: FilipinoScorer.isWinningShape(counts, melds: melds, jokers: jokers)
         case .american: false
         }
     }
@@ -487,6 +499,7 @@ public struct Game: Codable, Sendable {
     func score(completing counts: [Int], melds: [ChineseMeld], with face: TileFace, for seat: Seat) -> HandScore? {
         var faces: [TileFace] = []
         for i in 0..<TileFace.playableCount { faces += Array(repeating: TileFace(index: i), count: counts[i]) }
+        faces += [TileFace](repeating: .joker, count: jokers(of: seat))
         var w = win(for: seat, concealed: faces + [face], winning: face, selfDrawn: false)
         w.melds = melds
         // A concealed ready hand can always declare riichi, which is a yaku in itself.
@@ -500,7 +513,7 @@ public struct Game: Codable, Sendable {
     public func waits(for seat: Seat, discarding id: Int? = nil) -> [HandWait] {
         guard rules.isClassic else { return [] }
         let p = players[seat]
-        let faces = p.hand.filter { $0.id != id }.map(\.face)
+        let faces = handFaces(seat, without: id)
         guard faces.count % 3 == 1, !faces.contains(where: isBonusTile) else { return [] }
         let counts = faces.counts34
         return winningFaces(counts, melds: p.melds.count, chows: chows(of: seat), jokers: faces.filter(\.isJoker).count).compactMap { index in
@@ -521,7 +534,7 @@ public struct Game: Codable, Sendable {
     /// explaining why a hand that looks complete cannot go out, not for scoring a win.
     public func valueAsHeld(for seat: Seat) -> HandScore? {
         guard rules.isClassic else { return nil }
-        let faces = players[seat].hand.map(\.face)
+        let faces = handFaces(seat)
         return Set(faces).compactMap { face in
             score(win(for: seat, concealed: faces, winning: face, selfDrawn: false))
         }.max { $0.points < $1.points }
@@ -532,14 +545,14 @@ public struct Game: Codable, Sendable {
     public func handScore(for seat: Seat, claimed: Tile? = nil, robbing: Bool = false, revealUra: Bool = false) -> HandScore? {
         guard rules.isClassic else { return nil }
         let p = players[seat]
-        var faces = p.hand.map(\.face)
+        var faces = handFaces(seat)
         let winning: TileFace
         if let t = claimed {
             faces.append(t.face)
             winning = t.face
         } else {
             guard let id = lastDrawnID, let t = p.hand.first(where: { $0.id == id }) else { return nil }
-            winning = t.face
+            winning = isWild(t) ? .joker : t.face
         }
         let selfDrawn = claimed == nil
         let visible = visibleCount(of: winning)
@@ -660,7 +673,7 @@ public struct Game: Codable, Sendable {
         case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british, .filipino:
             if hasWon(seat) { return out }
             // A discarded joker is dead: nobody may take it.
-            if tile.face.isJoker { return out }
+            if isWild(tile) { return out }
             // Singaporean: a tile that has gone by since the player last drew or called (their
             // own discard included) cannot be won or punged until they have moved again.
             let goneBy = !rob && (letGo?[seat].contains(tile.face.index) ?? false)
@@ -1018,6 +1031,7 @@ public struct Game: Codable, Sendable {
             }
             players[seat].hand.append(t)
             lastDrawnID = t.id
+            if settlePopEye(&ev) { return }
             break
         }
         drewAfterFlower = afterFlower
@@ -1285,6 +1299,29 @@ public struct Game: Codable, Sendable {
     }
 
     // MARK: Filipino
+
+    /// Filipino, with the joker: a player holding all four jokers wins on the spot ("pop eye"),
+    /// paid as a plain hand drawn from the wall.
+    private mutating func settlePopEye(_ ev: inout [GameEvent]) -> Bool {
+        guard rules == .filipino, wildFace != nil, phase != .finished,
+              let winner = (0..<4).first(where: { jokers(of: $0) == 4 }) else { return false }
+        let points = FilipinoScorer.stake
+        var payments = ledger ?? [0, 0, 0, 0]
+        for o in 0..<4 where o != winner {
+            let pay = 2 * points * (payoutMultiplier ?? 1)
+            payments[o] -= pay
+            payments[winner] += pay
+        }
+        result = HandResult(winner: winner, loser: nil, selfDrawn: true, winningTile: nil, headline: "Pop eye",
+                            lines: [ScoreLine(name: "Pop eye", detail: "all four jokers", points: points)],
+                            points: points, payments: payments, cardHandID: nil)
+        result?.sidePayments = sidePaid
+        claimWindow = nil
+        current = winner
+        phase = .finished
+        ev.append(.won(winner))
+        return true
+    }
 
     /// Filipino: a thirteenth flower is paid for by everyone at once, the one time.
     private mutating func payThirteenFlowers(_ seat: Seat, _ ev: inout [GameEvent]) {

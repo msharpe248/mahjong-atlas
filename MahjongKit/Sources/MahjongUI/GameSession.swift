@@ -225,6 +225,7 @@ public final class GameSession {
             freshDeal = false
             play(.deal)
             if game.isGoulash { say("Goulash: jokers are wild, and there are no chows") }
+            if let wild = game.wildFace { say("The joker this hand is the \(wild.name())") }
             if let dice = game.dice, game.payoutMultiplier == 2 { say("Double \(dice[0])s rolled: every payment is doubled this hand") }
             // Singaporean: a pair of bonus tiles in the deal has already been paid for.
             if let paid = game.sidePaid?.first {
@@ -801,6 +802,12 @@ public final class GameSession {
         if settings.haptics { feedbackTick += 1 }
     }
 
+    /// What to call the stretch of play in progress: the round's wind, or the hand number
+    /// under rules that have no winds.
+    public var roundLabel: String {
+        isAmerican || rules == .sichuan ? "Hand \(match.handNumber)" : game.isGoulash ? "Goulash" : "\(game.prevalentWind.name) round"
+    }
+
     private func collects(_ s: Seat) -> String { s == seat ? "You collect" : "\(name(s)) collects" }
 
     /// A player's score including anything already paid during the hand in progress
@@ -963,7 +970,9 @@ public final class AppModel {
         if args.contains("--mute") { SoundPlayer.silent = true }
         if let rules = value("--demo").flatMap(RuleSet.init(rawValue:)) {
             let seed = UInt64(value("--seed") ?? "") ?? 42
-            var match = Match(config: MatchConfig(rules: rules, hands: 2), seed: seed)
+            // `--rule <name>` switches on one of the rule set's options, and may be repeated.
+            let options = zip(args, args.dropFirst()).filter { $0.0 == "--rule" }.compactMap { HouseRule(rawValue: $0.1) }
+            var match = Match(config: MatchConfig(rules: rules, hands: 2, houseRules: options.isEmpty ? nil : options), seed: seed)
             // `--goulash` deals the British hand that follows a drawn one.
             if rules == .british && args.contains("--goulash") {
                 match.game = Game(rules: .british, dealer: match.game.dealer, seed: seed, goulash: true)

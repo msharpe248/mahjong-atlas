@@ -257,4 +257,111 @@ import Testing
         print("FILIPINO wins \(wins) drawn \(drawn) average \(wins > 0 ? Double(total) / Double(wins) : 0) side payments \(side)")
         #expect(wins >= 28)
     }
+
+    // MARK: The joker
+
+    @Test func jokersStandForAnySuitTile() {
+        func shape(_ tiles: String, melds: Int = 0, jokers: Int) -> Bool {
+            FilipinoScorer.isWinningShape(TileFace.parse(tiles).counts34, melds: melds, jokers: jokers)
+        }
+        // 4-6 with a joker between them, and a joker to pair the lone 9.
+        #expect(shape("123m 46m 789m 222p 678s 9s", jokers: 2))
+        #expect(!shape("123m 46m 789m 222p 678s 9s 1p", jokers: 1))
+        // Three jokers can be a whole set.
+        #expect(shape("123m 456m 789m 222p 55s", jokers: 3))
+        // A run filled from below: 8-9 with a joker as the 7.
+        #expect(shape("89m 123p 456p 789p 222s 55s", jokers: 1))
+        // Seven pairs and a set, with a joker pairing the odd tile.
+        #expect(shape("1133m 5577p 2244s 9s 666p", jokers: 1))
+        // Seven pairs, and an 8 and 9 that a joker makes into a run.
+        #expect(shape("1133m 5577p 2244s 9s 8s 66p", jokers: 1))
+        // A 5 and a 9 cannot be a set with only one joker.
+        #expect(!shape("1133m 5577p 2244s 9s 5s 66p", jokers: 1))
+    }
+
+    @Test func aHandWithJokersIsPaidForTheBestTilesTheyCouldBe() throws {
+        // 1-2-3 4-_-6 7-8-9 of Characters with a joker as the 5: a straight, and a full flush
+        // if the other joker pairs the 9 of Characters.
+        var w = ChineseWin(concealed: TileFace.parse("123m 46m 789m 222m 678m 9m JJ"), winningTile: TileFace.parse("9m")[0], selfDrawn: true, flowers: 1)
+        w.flowerTiles = TileFace.parse("E")
+        let score = try #require(FilipinoScorer.score(w))
+        let names = Set(score.lines.map(\.name))
+        #expect(names.isSuperset(of: ["Going out", "Full Flush", "Concealed Hand"]))
+        // Worth as much read as a straight as it is read as seven pairs and a set.
+        #expect(names.contains("Pure Straight") || names.contains("Seven Pairs"))
+        #expect(score.points >= 4 + 2 + 2 + 1)
+    }
+
+    @Test func theTileTurnedUpMakesEveryCopyAJoker() throws {
+        // The back of the wall starts with the replacements for the three winds, then a 9 of
+        // Dots: that is the tile turned up.
+        var g = game(["123m 46m 789m 222p 678s 9s 9p", flowered, flowered, flowered], replacements: "1s 1s 1s 9p", draws: "9s 3s 3s 3s 3s", rules: [.filipinoJoker])
+        #expect(g.wildFace == TileFace.parse("9p")[0])
+        let joker = try tile(g, 0, "9p")
+        let ordinary = try tile(g, 0, "9s")
+        #expect(g.isWild(joker) && !g.isWild(ordinary))
+        // Seventeen tiles: the joker is the 5 of Characters, and the two 9s of Bamboo pair up.
+        #expect(g.turnOptions(for: 0)?.canWin == true)
+        try g.apply(.declareWin, by: 0)
+        let r = try #require(g.result)
+        #expect(r.winner == 0 && r.lines.contains { $0.name == "Going out" })
+        #expect(r.payments.reduce(0, +) == 0 && r.payments[0] > 0)
+
+        // Without the rule the same tiles are not a hand, and nothing is wild.
+        let plain = game(["123m 46m 789m 222p 678s 9s 9p", flowered, flowered, flowered], replacements: "1s 1s 1s 9p", draws: "9s 3s 3s 3s 3s")
+        #expect(plain.wildFace == nil && plain.turnOptions(for: 0)?.canWin == false)
+    }
+
+    @Test func aJokerHelpsToPongAndADiscardedJokerIsDead() throws {
+        // Seat 1 holds one 5 of Characters and a joker (a 9 of Dots).
+        var g = game(["5m 9p 147m 258m 147p 258p 14s", "5m 9p 147m 28m 147p 258p 147s", flowered, flowered],
+                     replacements: "1s 1s 9p", draws: "3s 3s 3s 3s 3s 3s 3s 3s", rules: [.filipinoJoker])
+        #expect(g.wildFace == TileFace.parse("9p")[0])
+        try g.apply(.discard(try tile(g, 0, "9p").id), by: 0)
+        #expect(g.phase == .turn && g.current == 1, "nobody may take a discarded joker")
+        try throwDrawn(&g, 1)
+        for seat in 2...3 { try throwDrawn(&g, seat) }
+        try g.apply(.discard(try tile(g, 0, "5m").id), by: 0)
+        #expect(g.claimOptions(for: 1) == [.pung])
+        try g.apply(.claim(.pung), by: 1)
+        let meld = try #require(g.players[1].melds.first)
+        #expect(meld.face == TileFace.parse("5m")[0] && meld.tiles.contains { g.isWild($0) })
+    }
+
+    @Test func allFourJokersWinOnTheSpot() throws {
+        // The dealer holds three 9s of Dots, and the fourth is the tile turned up at the back
+        // of the wall. A secret kang draws it as the replacement.
+        var g = game(["999p 1111m 258m 147p 25p 1s", flowered, flowered, flowered], replacements: "1s 1s 1s 9p", draws: "3s 3s 3s", rules: [.filipinoJoker])
+        #expect(g.wildFace == TileFace.parse("9p")[0] && g.phase == .turn)
+        try g.apply(.concealedKong(TileFace.parse("1m")[0]), by: 0)
+        #expect(g.phase == .finished)
+        let r = try #require(g.result)
+        #expect(r.winner == 0 && r.headline == "Pop eye" && r.points == 4)
+        // 8 from each for the win, on top of 2 each for the secret and 1 each for no flowers at the deal.
+        #expect(r.payments == [33, -11, -11, -11])
+    }
+
+    @Test func computerPlayersPlayWithTheJoker() throws {
+        var wins = 0, wild = 0
+        for seed in 1...30 {
+            var game = Game(rules: .filipino, seed: UInt64(seed), houseRules: [.filipinoJoker])
+            #expect(game.wildFace?.isSuited == true)
+            var rng = SeededRNG(seed: UInt64(seed))
+            var steps = 0
+            while game.phase != .finished {
+                steps += 1
+                #expect(steps < 3000)
+                let seat = try #require(game.seatsToAct.first)
+                _ = try game.apply(Bot(level: .expert).decide(game, seat: seat, rng: &rng), by: seat)
+            }
+            let r = try #require(game.result)
+            #expect(r.payments.reduce(0, +) == 0)
+            if let winner = r.winner {
+                wins += 1
+                wild += game.players[winner].hand.filter { game.isWild($0) }.count
+            }
+        }
+        print("FILIPINO JOKER wins \(wins) jokers in winning hands \(wild)")
+        #expect(wins >= 24)
+    }
 }

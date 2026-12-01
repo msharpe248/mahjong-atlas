@@ -273,7 +273,7 @@ struct ChineseBrain {
         let p = game.players[seat]
         // Sichuan: tiles of the suit given up are not part of any plan; they are thrown first.
         let gone = game.voided?[seat] ?? nil
-        return State(counts: p.hand.map(\.face).filter { gone == nil || $0.suit != gone }.counts34, melds: p.melds.map {
+        return State(counts: game.handFaces(seat).filter { gone == nil || $0.suit != gone }.counts34, melds: p.melds.map {
             ChineseMeld($0.kind == .chow ? .chow : $0.kind == .pung ? .pung : .kong, $0.face, concealed: $0.concealed)
         }, jokers: game.jokers(of: seat))
     }
@@ -364,9 +364,9 @@ struct ChineseBrain {
     func validOuts(_ s: State) -> Int {
         var outs = 0
         for w in game.winningFaces(s.counts, melds: s.melds.count, chows: s.melds.filter { $0.kind == .chow }.count, jokers: s.jokers) where unseen[w] > 0 {
-            // British hands need no minimum, so a complete shape is enough (and scoring one
-            // with wild tiles in it is slow).
-            if game.rules == .british {
+            // Where there is no minimum a complete shape is enough (and scoring one with wild
+            // tiles in it is slow).
+            if game.pointsToGoOut <= 0 {
                 outs += unseen[w]
             } else if let score = game.score(completing: s.counts, melds: s.melds, with: TileFace(index: w), for: seat),
                       game.canGoOut(score) {

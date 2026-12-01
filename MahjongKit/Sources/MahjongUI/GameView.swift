@@ -433,9 +433,11 @@ private struct WallStrip: View {
     var body: some View {
         let game = session.game
         HStack(spacing: 8) {
-            Text(session.isAmerican ? "Hand \(session.match.handNumber)" : "\(game.prevalentWind.name) round · hand \(session.match.handNumber)/\(session.config.hands)")
+            Text(session.isAmerican || session.rules == .sichuan ? session.roundLabel
+                 : "\(session.roundLabel) · hand \(session.match.handNumber)/\(session.config.hands)")
             Text("·")
             Text("\(game.tilesToDraw) tiles left").monospacedDigit()
+            JokerMark(session: session, tile: 15)
         }
         .font(.system(size: 12, weight: .semibold))
         .foregroundStyle(look.theme.text.color)
@@ -558,6 +560,16 @@ private struct HandTile: View {
                 if hinted {
                     RoundedRectangle(cornerRadius: width * 0.16)
                         .strokeBorder(look.theme.accent.color, lineWidth: 3)
+                }
+            }
+            .overlay(alignment: .topTrailing) {
+                // Filipino: a copy of the tile turned up after the deal is a joker.
+                if session.game.wildFace == tile.face {
+                    Image(systemName: "star.circle.fill")
+                        .font(.system(size: max(11, width * 0.34)))
+                        .foregroundStyle(look.theme.onAccent.color, look.theme.accent.color)
+                        .padding(width * 0.04)
+                        .accessibilityLabel("joker")
                 }
             }
             .shadow(color: .black.opacity(selected ? 0.35 : 0.18), radius: selected ? 5 : 1.5, y: selected ? 4 : 1)

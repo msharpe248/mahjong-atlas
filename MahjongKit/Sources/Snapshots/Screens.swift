@@ -187,6 +187,14 @@ import MahjongUI
             render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/filipino-mac.png", scale: 1)
             render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/filipino-phone-tall.png")
             render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/filipino-phone-wide.png")
+            // With the joker: the tile turned up is shown, and its copies in the hand are starred.
+            var wild = Match(config: MatchConfig(rules: .filipino, hands: 4, houseRules: [.filipinoJoker]), seed: 8)
+            for seed in 1...200 {
+                let g = Game(rules: .filipino, dealer: 0, seed: UInt64(seed), houseRules: [.filipinoJoker])
+                if g.phase == .turn, g.players[0].hand.contains(where: g.isWild) { wild.game = g; break }
+            }
+            render(table(app, wild, size: CGSize(width: 1240, height: 820)), to: out + "/filipino-joker-mac.png", scale: 1)
+            render(table(app, wild, size: CGSize(width: 393, height: 780)), to: out + "/filipino-joker-phone.png")
             var done = midGame(.filipino, seed: 8, minDiscards: 10_000)
             done.recordResult()
             render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/filipino-result-mac.png", scale: 1)

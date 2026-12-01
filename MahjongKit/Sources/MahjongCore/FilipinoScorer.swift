@@ -77,8 +77,69 @@ public enum FilipinoScorer {
         return false
     }
 
-    public static func isWinningShape(_ counts: [Int], melds: Int) -> Bool {
-        ChineseScorer.canFormStandard(counts, need: 5 - melds) || isSevenPairsAndASet(counts, melds: melds)
+    public static func isWinningShape(_ counts: [Int], melds: Int, jokers: Int = 0) -> Bool {
+        if jokers > 0 {
+            return canFormWild(counts, need: 5 - melds, jokers: jokers) || isSevenPairsAndASetWild(counts, melds: melds, jokers: jokers)
+        }
+        return ChineseScorer.canFormStandard(counts, need: 5 - melds) || isSevenPairsAndASet(counts, melds: melds)
+    }
+
+    /// `need` sets and a pair, with `jokers` wild tiles standing for whatever is missing.
+    static func canFormWild(_ counts: [Int], need: Int, jokers: Int) -> Bool {
+        var c = counts
+        func go(_ start: Int, _ sets: Int, _ pair: Bool, _ wild: Int) -> Bool {
+            var i = start
+            while i < 27 && c[i] == 0 { i += 1 }
+            if i >= 27 {
+                // Only jokers are left: they make up the remaining sets and the pair.
+                return wild == 3 * (need - sets) + (pair ? 0 : 2)
+            }
+            // Every way the lowest tile left can be used. Tiles below it are gone, so a run it
+            // belongs to either starts with it or is filled out with jokers.
+            func take(_ tiles: [Int], jokers used: Int, set: Bool) -> Bool {
+                guard used <= wild, set ? sets < need : !pair else { return false }
+                for t in tiles { c[t] -= 1 }
+                defer { for t in tiles { c[t] += 1 } }
+                guard tiles.allSatisfy({ c[$0] >= 0 }) else { return false }
+                return go(i, sets + (set ? 1 : 0), pair || !set, wild - used)
+            }
+            let r = i % 9
+            if take([i, i, i], jokers: 0, set: true) { return true }
+            if r <= 6, take([i, i + 1, i + 2], jokers: 0, set: true) { return true }
+            if take([i, i], jokers: 1, set: true) { return true }
+            if r <= 7, take([i, i + 1], jokers: 1, set: true) { return true }
+            if r <= 6, take([i, i + 2], jokers: 1, set: true) { return true }
+            if take([i], jokers: 2, set: true) { return true }
+            if take([i, i], jokers: 0, set: false) { return true }
+            if take([i], jokers: 1, set: false) { return true }
+            return false
+        }
+        return go(0, 0, false, jokers)
+    }
+
+    /// Seven pairs and a set, with jokers.
+    static func isSevenPairsAndASetWild(_ counts: [Int], melds: Int, jokers: Int) -> Bool {
+        func pairs(_ c: [Int], _ wild: Int) -> Bool { c.prefix(27).filter { $0 % 2 == 1 }.count <= wild }
+        if melds == 1 { return counts.prefix(34).reduce(0, +) + jokers == 14 && pairs(counts, jokers) }
+        guard melds == 0, counts.prefix(34).reduce(0, +) + jokers == 17 else { return false }
+        if jokers >= 3 && pairs(counts, jokers - 3) { return true }
+        var c = counts
+        for i in 0..<27 {
+            // A pong of this tile, or a run starting at it, with jokers for what is missing.
+            var options: [[Int]] = [[i, i, i]]
+            if i % 9 <= 6 { options.append([i, i + 1, i + 2]) }
+            for set in options {
+                var used = 0
+                var taken: [Int] = []
+                for t in set {
+                    if c[t] > 0 { c[t] -= 1; taken.append(t) } else { used += 1 }
+                }
+                let ok = !taken.isEmpty && used <= jokers && pairs(c, jokers - used)
+                for t in taken { c[t] += 1 }
+                if ok { return true }
+            }
+        }
+        return false
     }
 
     /// The tiles that would have completed the hand before the winning one arrived.
@@ -97,6 +158,45 @@ public enum FilipinoScorer {
     /// Scores a completed hand, choosing the reading worth the most. Returns nil when the tiles
     /// are not a hand. `points` is what one player owes before any doubling.
     public static func score(_ win: ChineseWin) -> HandScore? {
+        let jokers = win.concealed.filter(\.isJoker).count
+        guard jokers > 0 else { return scoreNatural(win) }
+        // Each joker stands for the tile that makes the hand worth most. Only tiles close to
+        // ones already held can matter.
+        let naturals = win.concealed.filter { !$0.isJoker }
+        let held = naturals.counts34
+        guard isWinningShape(held, melds: win.melds.count, jokers: jokers) else { return nil }
+        var options = Set<Int>()
+        for f in 0..<27 where held[f] > 0 {
+            for d in -2...2 where (f + d) / 9 == f / 9 && f + d >= 0 && f + d < 27 { options.insert(f + d) }
+        }
+        if options.isEmpty { options = Set(0..<27) }
+        let choices = options.sorted()
+        var best: HandScore?
+        var chosen: [Int] = []
+        var counts = held
+        func assign(_ from: Int) {
+            if chosen.count == jokers {
+                guard isWinningShape(counts, melds: win.melds.count) else { return }
+                var w = win
+                w.concealed = naturals + chosen.map(TileFace.init(index:))
+                // A joker that completed the hand is read as the tile it stands for.
+                if win.winningTile.isJoker, let last = chosen.last { w.winningTile = TileFace(index: last) }
+                if let s = scoreNatural(w), best == nil || s.points > best!.points { best = s }
+                return
+            }
+            for i in from..<choices.count where counts[choices[i]] < 4 {
+                chosen.append(choices[i])
+                counts[choices[i]] += 1
+                assign(i)
+                counts[choices[i]] -= 1
+                chosen.removeLast()
+            }
+        }
+        assign(0)
+        return best
+    }
+
+    static func scoreNatural(_ win: ChineseWin) -> HandScore? {
         let counts = win.concealed.counts34
         let t = win.winningTile.index
         let waiting = waits(win)

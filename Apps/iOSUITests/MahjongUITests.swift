@@ -294,6 +294,15 @@ final class MahjongUITests: XCTestCase {
         attach(app, "filipino-result")
     }
 
+    @MainActor
+    func testTheFilipinoJokerIsShownOnTheTable() {
+        let app = launch("--demo", "filipino", "--rule", "filipinoJoker", "--seed", "8")
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+        let joker = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'The joker this hand is the' OR label CONTAINS 'The joker is the'")).firstMatch
+        XCTAssertTrue(joker.waitForExistence(timeout: 5), "The tile turned up as the joker should be shown by the wall count")
+        attach(app, "filipino-joker")
+    }
+
     // MARK: - Advanced play
 
     @MainActor

@@ -460,8 +460,9 @@ struct HelpTopic: Identifiable, Hashable {
                 "If the wall runs out the hand is dealt again by the same dealer.",
             ]),
             Section(heading: "Options", body: [
-                "Two customs can be switched on when you start a match.",
+                "Three customs can be switched on when you start a match.",
             ], bullets: [
+                "Joker: after the deal a tile is turned up from the back of the wall, and for that hand every tile like it is a joker. A joker can stand for any suit tile in your hand, and can help make a pong or kang you claim. Your jokers are marked with a star. A discarded joker is dead: nobody may take it. Hold all four and you win on the spot (pop eye), paid as a plain hand drawn from the wall.",
                 "Jai alai pot: every hand won earns a marker, or two for bunot. The first player to five markers collects a full stake of 4 from each of the others.",
                 "Doubles double the hand: two dice are rolled for each hand, and if they match, every payment in it is doubled.",
             ]),
