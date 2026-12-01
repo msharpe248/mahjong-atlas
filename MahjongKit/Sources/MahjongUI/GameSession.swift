@@ -196,7 +196,7 @@ public final class GameSession {
         func tileName(_ id: Int) -> String { hand.first { $0.id == id }?.face.name(american: isAmerican) ?? "tile" }
         switch hint {
         case .discard(let id): return "Discard the \(tileName(id))"
-        case .riichi(let id): return "Declare riichi, discarding the \(tileName(id))"
+        case .riichi(let id): return "Declare \(readyWord), discarding the \(tileName(id))"
         case .declareWin: return "Declare Mahjong!"
         case .concealedKong(let f), .addKong(let f): return "Declare a kong of \(f.name(american: isAmerican))"
         case .exchangeJoker(let id, let owner, _): return "Swap your \(tileName(id)) for \(name(owner))'s joker"
@@ -481,7 +481,13 @@ public final class GameSession {
 
     public func declareWin() { perform(.declareWin) }
 
-    /// Riichi: the discards that would leave the hand ready, so that riichi can be declared.
+    /// What declaring a ready hand is called in these rules.
+    public var readyWord: String { rules == .riichi ? "riichi" : "a ready hand" }
+    /// The name on the button and beside a player who has declared.
+    public var readyTitle: String { rules == .riichi ? "Riichi" : "Ready" }
+
+    /// The discards that would leave the hand ready, so that it can be declared (riichi, or a
+    /// ready hand on the first discard in Taiwanese play).
     public var riichiTiles: [Tile] {
         let ids = turnOptions.riichiDiscards
         return game.players[seat].hand.filter { ids.contains($0.id) }
@@ -499,7 +505,8 @@ public final class GameSession {
         let ready = riichiTiles
         guard mode == .discard else { return }
         guard !ready.isEmpty else {
-            refuse("Riichi needs a concealed hand that is one tile from complete.")
+            refuse(rules == .riichi ? "Riichi needs a concealed hand that is one tile from complete."
+                   : "A ready hand can only be declared with your first discard, before anyone has called, and only if it leaves you one tile from complete.")
             return
         }
         let hand = game.players[seat].hand
@@ -509,7 +516,7 @@ public final class GameSession {
             perform(.riichi(ready[0].id))
         } else {
             let names = ready.map { $0.face.name() }
-            refuse("For riichi, raise the tile to discard first: the \(names.dropLast().joined(separator: ", ")) or the \(names.last ?? "").")
+            refuse("To declare \(readyWord), raise the tile to discard first: the \(names.dropLast().joined(separator: ", ")) or the \(names.last ?? "").")
         }
     }
     public func kong(_ face: TileFace, concealed: Bool) { perform(concealed ? .concealedKong(face) : .addKong(face)) }
@@ -700,7 +707,8 @@ public final class GameSession {
             say("\(name(s)): \(kind.title)!")
         case .riichi(let s):
             effect = .meld
-            say(s == seat ? "Riichi!" : "\(name(s)): Riichi!")
+            let call = rules == .riichi ? "Riichi!" : "Ready!"
+            say(s == seat ? call : "\(name(s)): \(call)")
         case .kong(let s):
             effect = .kong
             say("\(name(s)): Kong!")

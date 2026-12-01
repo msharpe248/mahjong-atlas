@@ -67,7 +67,7 @@ struct ActionBar: View {
             if let w = game.claimWindow, !w.pending.isEmpty { return "Waiting for calls…" }
             return "\(session.name(game.current)) to play"
         case .discard:
-            if session.inRiichi { return session.turnOptions.canWin ? "Riichi: this tile wins" : "Riichi: waiting to win" }
+            if session.inRiichi { return session.turnOptions.canWin ? "\(session.readyTitle): this tile wins" : "\(session.readyTitle): waiting to win" }
             return game.lastDrawnID == nil ? "Discard a tile" : "Your turn"
         case .claim:
             guard let w = game.claimWindow else { return nil }
@@ -153,7 +153,7 @@ struct ActionBar: View {
             TableButton("Mahjong", systemImage: "crown.fill", prominent: true, key: "m") { session.declareWin() }
         }
         if !o.riichiDiscards.isEmpty {
-            TableButton("Riichi", key: "r") { session.declareRiichi() }
+            TableButton(session.readyTitle, key: "r") { session.declareRiichi() }
         }
         ForEach(o.concealedKongs, id: \.self) { face in
             TableButton("Kong \(face.name(american: american))", key: "k") { session.kong(face, concealed: true) }
@@ -215,6 +215,8 @@ struct ActionBar: View {
         if session.rules == .riichi && !session.inRiichi {
             // Always offered, like the other calls, so that it says nothing about the hand.
             TableButton("Riichi", key: "r") { session.declareRiichi() }
+        } else if !session.turnOptions.riichiDiscards.isEmpty {
+            TableButton(session.readyTitle, key: "r") { session.declareRiichi() }
         }
         sortButton(withSort)
         TableButton(compact ? "" : "Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }

@@ -130,6 +130,11 @@ public struct Game: Codable, Sendable {
                     indicators = []
                 }
             }
+            if rules == .taiwanese {
+                // A ready hand may be declared with the first discard, which then locks it.
+                riichi = [RiichiState](repeating: RiichiState(), count: 4)
+                thrown = [[], [], [], []]
+            }
             for s in 0..<4 {
                 let seat = (dealer + s) % 4
                 while let i = players[seat].hand.firstIndex(where: { $0.face.isFlower }), !wall.isEmpty {
@@ -139,6 +144,7 @@ public struct Game: Codable, Sendable {
                 }
             }
             var events: [GameEvent] = []
+            if settleFlowerWin(&events) { return }
             draw(dealer, replacement: false, &events)
         case .american:
             if !dealerHasExtraTile { players[dealer].hand.append(wall.removeLast()) }
@@ -279,11 +285,11 @@ public struct Game: Codable, Sendable {
         if rules == .riichi {
             let all = concealed + p.melds.flatMap { $0.tiles.map(\.face) }
             w.dora = doraCount(all, doraIndicators)
-            if let state = riichi?[seat], state.declared {
-                w.isRiichi = true
-                w.isDoubleRiichi = state.double
-                w.isIppatsu = state.ippatsu
-            }
+        }
+        if let state = riichi?[seat], state.declared {
+            w.isRiichi = true
+            w.isDoubleRiichi = state.double
+            w.isIppatsu = state.ippatsu
         }
         return w
     }
@@ -434,6 +440,15 @@ public struct Game: Codable, Sendable {
                 return o
             }
             o.barredDiscards = barred ?? []
+            if rules == .taiwanese, players.allSatisfy(\.melds.isEmpty), thrown?[seat].isEmpty == true {
+                // A ready hand may be declared with the first discard, before anyone has called.
+                var seen = Set<TileFace>()
+                for t in hand where seen.insert(t.face).inserted {
+                    var counts = hand.map(\.face).counts34
+                    counts[t.face.index] -= 1
+                    if !winningFaces(counts, melds: 0).isEmpty { o.riichiDiscards.append(t.id) }
+                }
+            }
             if rules == .riichi, players[seat].melds.allSatisfy(\.concealed), wall.count - rules.reserve >= 4,
                (bank?[seat] ?? 1000) >= 1000 {
                 // Riichi may be declared on any discard that leaves the hand ready.
@@ -729,6 +744,7 @@ public struct Game: Codable, Sendable {
             if rules.isClassic && t.face.isFlower {
                 players[seat].flowers.append(t)
                 ev.append(.flower(seat))
+                if settleFlowerWin(&ev) { return }
                 fromBack = true
                 afterFlower = true
                 continue
@@ -847,6 +863,40 @@ public struct Game: Codable, Sendable {
         current = seat
         phase = .finished
         ev.append(.won(seat))
+    }
+
+    /// Taiwanese: a player holding all eight flowers wins at once from everyone, and a player
+    /// holding seven wins at once from whoever holds the eighth. Returns true if the hand ended.
+    private mutating func settleFlowerWin(_ ev: inout [GameEvent]) -> Bool {
+        guard rules == .taiwanese, phase != .finished else { return false }
+        guard let winner = (0..<4).first(where: { players[$0].flowers.count >= 7 }) else { return false }
+        var loser: Seat?
+        if players[winner].flowers.count == 7 {
+            // The eighth has to be in someone's hands, not still in the wall.
+            guard let holder = (0..<4).first(where: { $0 != winner && !players[$0].flowers.isEmpty }) else { return false }
+            loser = holder
+        }
+        let element: TaiwaneseTai = loser == nil ? .eightFlowers : .sevenFlowers
+        var lines = [ScoreLine(name: element.name, detail: element.chineseName, points: element.tai)]
+        var points = element.tai
+        let dealerTai = TaiwaneseScorer.dealerTai(streak: dealerStreak ?? 0)
+        if winner == dealer {
+            points += dealerTai
+            lines.append(ScoreLine(name: TaiwaneseTai.dealer.name, detail: TaiwaneseTai.dealer.chineseName, points: dealerTai))
+        }
+        var payments = [0, 0, 0, 0]
+        for o in 0..<4 where o != winner && (loser == nil || loser == o) {
+            let pay = TaiwaneseScorer.base + points + (o == dealer && winner != dealer ? dealerTai : 0)
+            payments[o] -= pay
+            payments[winner] += pay
+        }
+        result = HandResult(winner: winner, loser: loser, selfDrawn: loser == nil, winningTile: nil,
+                            headline: "\(points) tai", lines: lines, points: points, payments: payments, cardHandID: nil)
+        claimWindow = nil
+        current = winner
+        phase = .finished
+        ev.append(.won(winner))
+        return true
     }
 
     /// Riichi: when the wall runs out, players with a ready hand collect from those without:

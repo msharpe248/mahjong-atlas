@@ -117,7 +117,7 @@ struct PlayerBadge: View {
                         .lineLimit(1)
                     if game.hasDeclaredRiichi(seat) {
                         // The stake on the table, as a mark by the name.
-                        Text("Riichi")
+                        Text(session.readyTitle)
                             .font(.system(size: (compact ? 9 : 10) * k, weight: .heavy))
                             .foregroundStyle(look.theme.onAccent.color)
                             .padding(.horizontal, 5).padding(.vertical, 1)
@@ -135,7 +135,7 @@ struct PlayerBadge: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(look.theme.accent.color, lineWidth: active ? 2 : 0))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.match.scores[seat]) points\(game.hasDeclaredRiichi(seat) ? ", in riichi" : "")\(active ? ", to play" : "")")
+        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.match.scores[seat]) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(active ? ", to play" : "")")
     }
 }
 

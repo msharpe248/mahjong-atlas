@@ -529,7 +529,7 @@ import MahjongCore
         #expect(Set(s.riichiTiles.map(\.face)) == Set(TileFace.parse("N 5s")))
         // Nothing raised and two possible discards: the game says which.
         s.declareRiichi()
-        #expect(s.notice?.hasPrefix("For riichi, raise the tile to discard first") == true)
+        #expect(s.notice?.hasPrefix("To declare riichi, raise the tile to discard first") == true)
         #expect(!s.inRiichi)
         // Raising a tile the hand needs is no good either.
         s.tap(try #require(s.handTiles.first { $0.face == TileFace.parse("2m")[0] }).id)

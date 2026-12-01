@@ -190,8 +190,15 @@ struct HelpTopic: Identifiable, Hashable {
                 "Win by self-draw: all three players pay.",
                 "Win on a discard: only the player who threw the tile pays.",
             ]),
-            Section(heading: "Left out", body: [
-                "Two things from the full game are not played here: winning by collecting seven or eight flowers, and declaring a ready hand in the first turns.",
+            Section(heading: "Declaring a ready hand", body: [
+                "If your very first discard leaves you one tile from complete, and nobody has called yet, you may declare a ready hand as you make it. Press Ready with the tile raised.",
+            ], bullets: [
+                "Your hand is then locked: each tile you draw either wins or is thrown for you.",
+                "If you go on to win, the dealer scores Heavenly Ready (16 tai) and anyone else Earthly Ready (8).",
+            ]),
+            Section(heading: "Winning on flowers", bullets: [
+                "Holding all eight flowers and seasons wins the hand at once, for 8 tai from every player.",
+                "Holding seven wins at once from whoever holds the eighth, for 8 tai from that player alone.",
             ]),
         ])
 

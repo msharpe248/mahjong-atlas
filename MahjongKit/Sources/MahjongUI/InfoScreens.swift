@@ -102,7 +102,7 @@ struct ReferenceView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            case .taiwanese: ScoringTable(rows: TaiwaneseTai.allCases.map(ScoringRow.init), search: search, intro: "A hand is five sets and a pair, from sixteen tiles. Add up the tai for everything that applies. There is no minimum to go out and no limit.") {
+            case .taiwanese: ScoringTable(rows: TaiwaneseTai.allCases.map(ScoringRow.init), search: search, intro: "A hand is five sets and a pair, from sixteen tiles. Add up the tai for everything that applies. There is no minimum to go out and no limit. Seven or eight flowers win on their own, without a finished hand.") {
                 Section("What a hand pays") {
                     Text("Each player who pays owes \(TaiwaneseScorer.base) plus the hand's tai. Drawn yourself, all three pay. Claimed from a discard, only the player who threw the tile pays.")
                     Text("The dealer's tai count when the dealer wins. When someone else wins, the dealer alone pays them on top.")

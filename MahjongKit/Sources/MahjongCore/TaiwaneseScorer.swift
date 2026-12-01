@@ -7,6 +7,7 @@ public enum TaiwaneseTai: String, CaseIterable, Sendable, Identifiable {
     // How the hand was won
     case concealed, selfDraw, concealedSelfDraw, allFromOthers, singleWait
     case winOnKong, robbingKong, lastTileDraw, lastDiscard, heavenlyHand, earthlyHand
+    case heavenlyReady, earthlyReady, sevenFlowers, eightFlowers
     // Winds, dragons and flowers
     case roundWind, seatWind, dragon, ownFlower, flowerSet
     // The hand
@@ -37,6 +38,10 @@ public enum TaiwaneseTai: String, CaseIterable, Sendable, Identifiable {
         case .lastDiscard: ("Last Discard", "河底撈魚", 1, .winning, "Going out on the discard that follows the last tile.")
         case .heavenlyHand: ("Heavenly Hand", "天胡", 32, .winning, "The dealer goes out with the tiles dealt.")
         case .earthlyHand: ("Earthly Hand", "地胡", 16, .winning, "Going out on the dealer's very first discard.")
+        case .heavenlyReady: ("Heavenly Ready", "天聽", 16, .winning, "The dealer declared a ready hand with the very first discard, and went on to win.")
+        case .earthlyReady: ("Earthly Ready", "地聽", 8, .winning, "Another player declared a ready hand with their first discard, before anyone had called, and went on to win.")
+        case .sevenFlowers: ("Seven Flowers Take One", "七搶一", 8, .winning, "Holding seven of the eight flowers wins at once from the player who holds the eighth.")
+        case .eightFlowers: ("Eight Flowers", "八仙過海", 8, .winning, "Holding all eight flowers wins at once, paid by everyone.")
         case .roundWind: ("Round Wind", "圈風", 1, .honors, "A pung of the round's wind.")
         case .seatWind: ("Seat Wind", "門風", 1, .honors, "A pung of your own wind. If it is also the round wind, both count.")
         case .dragon: ("Dragon", "三元牌", 1, .honors, "Each pung of dragons.")
@@ -67,9 +72,8 @@ public enum TaiwaneseTai: String, CaseIterable, Sendable, Identifiable {
 /// Scores a completed Taiwanese sixteen-tile hand in tai.
 ///
 /// A hand is five sets and a pair. The tai for every element that applies are added together;
-/// there is no minimum to go out and no limit. Two elements of the full game are left out
-/// because they are won by announcement rather than with a finished hand: collecting seven or
-/// eight flowers, and declaring a ready hand in the first turns.
+/// there is no minimum to go out and no limit. Winning on seven or eight flowers is settled by
+/// the game itself, since it needs no finished hand.
 public enum TaiwaneseScorer {
     /// What every payer adds to the tai: the base stake, with one tai worth 1.
     public static let base = 3
@@ -153,6 +157,8 @@ public enum TaiwaneseScorer {
         // How the hand was won.
         if win.isHeavenly { bag[.heavenlyHand] = 1 }
         if win.isEarthly { bag[.earthlyHand] = 1 }
+        // A ready hand declared with the first discard.
+        if win.isRiichi { bag[win.isDealer ? .heavenlyReady : .earthlyReady] = 1 }
         if concealedHand && win.selfDrawn {
             bag[.concealedSelfDraw] = 1
         } else {

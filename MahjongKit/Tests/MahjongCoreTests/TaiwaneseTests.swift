@@ -156,6 +156,101 @@ import Testing
         #expect(r.lines.contains { $0.name == "Paid by the dealer as well" && $0.points == 3 })
     }
 
+    // MARK: Flower wins
+
+    private var allFlowers: [TileFace] { (1...4).map(TileFace.flower) + (1...4).map(TileFace.season) }
+    private let sixteen = TileFace.parse("147m 258p 369s 147s SWN C")
+
+    /// A deal in which seat 0 is dealt `mine` flowers and seat 2 `theirs`, with seat 1 dealing.
+    private func dealtFlowers(mine: Int, theirs: Int) -> Game {
+        let flowers = allFlowers
+        let hand0 = Array(flowers.prefix(mine)) + Array(sixteen.dropFirst(mine))
+        let hand2 = Array(flowers.dropFirst(mine).prefix(theirs)) + Array(sixteen.dropFirst(theirs))
+        // The front of the wall supplies the replacements for the flowers set aside.
+        return Game(rules: .taiwanese, hands: [hand0, sixteen, hand2, sixteen],
+                    wall: TileFace.parse("2m 2m 2m 3m 3m 3m 5m 5m 5m 6m 6m 6m 8m 8m 8m 9m 9m 9m 1p 1p 1p 3p 3p 3p 4p E"), dealer: 1)
+    }
+
+    @Test func eightFlowersWinAtOnceFromEveryone() {
+        let g = dealtFlowers(mine: 8, theirs: 0)
+        #expect(g.phase == .finished)
+        let r = g.result
+        #expect(r?.winner == 0 && r?.selfDrawn == true)
+        #expect(r?.lines.first?.name == "Eight Flowers" && r?.points == 8)
+        // Base 3 plus 8 tai from each, and the dealer (seat 1) pays its own tai on top.
+        #expect(r?.payments == [34, -12, -11, -11])
+        #expect(g.players[0].hand.count == 16, "every flower was replaced")
+    }
+
+    @Test func sevenFlowersWinFromWhoeverHoldsTheEighth() {
+        let g = dealtFlowers(mine: 7, theirs: 1)
+        #expect(g.phase == .finished)
+        let r = g.result
+        #expect(r?.winner == 0 && r?.loser == 2)
+        #expect(r?.lines.first?.name == "Seven Flowers Take One")
+        #expect(r?.payments == [11, 0, -11, 0])
+    }
+
+    @Test func sevenFlowersWaitWhileTheEighthIsStillInTheWall() {
+        let g = dealtFlowers(mine: 7, theirs: 0)
+        #expect(g.phase == .turn, "nothing to take yet")
+        #expect(g.players[0].flowers.count == 7)
+        #expect(dealtFlowers(mine: 6, theirs: 2).phase == .turn, "six are not enough")
+    }
+
+    // MARK: Declaring a ready hand
+
+    /// Seat 0 deals with a ready hand (waiting on the 2 or 5 of Bamboo) and draws a North Wind.
+    private func readyOnTheFirstDiscard(dealer: Seat = 0) -> Game {
+        let ready = TileFace.parse("123m 456m 789p 678p 34s 99s")
+        let other = TileFace.parse("5s 147m 258p 369p 147p SW F C")
+        var hands = [ready, other, sixteen, sixteen]
+        if dealer != 0 { hands[dealer] = TileFace.parse("147m 258p 369s 147s SW C F") }
+        return Game(rules: .taiwanese, hands: hands,
+                    wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1p 2p 2p 2p 3m 3m 3m 6m 6m 6m 8m 8m E E S N"), dealer: dealer)
+    }
+
+    @Test func theDealerDeclaringReadyOnTheFirstDiscardScoresHeavenlyReady() throws {
+        var g = readyOnTheFirstDiscard()
+        let north = try #require(g.players[0].hand.first { $0.face == TileFace.parse("N")[0] })
+        #expect(g.turnOptions(for: 0)?.riichiDiscards.contains(north.id) == true)
+        try g.apply(.riichi(north.id), by: 0)
+        #expect(g.hasDeclaredRiichi(0))
+        // Seat 1 draws and throws the 5 of Bamboo.
+        try g.apply(.discard(try #require(g.players[1].hand.first { $0.face == TileFace.parse("5s")[0] }).id), by: 1)
+        #expect(g.claimOptions(for: 0) == [.win], "a declared hand can only win")
+        try g.apply(.claim(.win), by: 0)
+        // Anyone else who could have called the tile lets it go.
+        for seat in g.seatsToAct { try g.apply(.claim(.pass), by: seat) }
+        let r = try #require(g.result)
+        #expect(r.lines.contains { $0.name == "Heavenly Ready" && $0.points == 16 })
+        // Heavenly Ready 16, Plain Hand 2, Concealed 1, Dealer 1: twenty tai, and the base.
+        #expect(r.points == 20)
+        #expect(r.payments == [23, -23, 0, 0])
+    }
+
+    @Test func anyoneElseDeclaringOnTheirFirstDiscardScoresEarthlyReady() throws {
+        // Seat 3 deals and throws its drawn tile; seat 0 then draws and declares.
+        var g = readyOnTheFirstDiscard(dealer: 3)
+        try g.apply(.discard(try #require(g.lastDrawnID)), by: 3)
+        #expect(g.current == 0 && g.phase == .turn)
+        let drawn = try #require(g.lastDrawnID)
+        #expect(g.turnOptions(for: 0)?.riichiDiscards.contains(drawn) == true)
+        try g.apply(.riichi(drawn), by: 0)
+        try g.apply(.discard(try #require(g.players[1].hand.first { $0.face == TileFace.parse("5s")[0] }).id), by: 1)
+        try g.apply(.claim(.win), by: 0)
+        for seat in g.seatsToAct { try g.apply(.claim(.pass), by: seat) }
+        #expect(g.result?.lines.contains { $0.name == "Earthly Ready" && $0.points == 8 } == true)
+    }
+
+    @Test func aReadyHandCannotBeDeclaredAfterTheFirstDiscard() throws {
+        var g = readyOnTheFirstDiscard()
+        try g.apply(.discard(try #require(g.players[0].hand.first { $0.face == TileFace.parse("N")[0] }).id), by: 0)
+        for seat in 1...3 { try g.apply(.discard(try #require(g.lastDrawnID)), by: seat) }
+        #expect(g.current == 0 && g.phase == .turn)
+        #expect(g.turnOptions(for: 0)?.riichiDiscards.isEmpty == true)
+    }
+
     @Test func theLastSixteenTilesAreNeverDrawn() throws {
         // Seventeen tiles in the wall: one draw is left after the deal's extra tile.
         let filler = TileFace.parse("147m 258p 369s 147s SWN C")
