@@ -182,7 +182,7 @@ public final class GameSession {
     /// Tile ids the current hint points at.
     public var hintTileIDs: [Int] {
         switch hint {
-        case .discard(let id): [id]
+        case .discard(let id), .riichi(let id): [id]
         case .charlestonPass(let ids): ids
         case .exchangeJoker(let id, _, _): [id]
         case .claim(.chow(let ids)), .claim(.expose(let ids)): ids
@@ -196,6 +196,7 @@ public final class GameSession {
         func tileName(_ id: Int) -> String { hand.first { $0.id == id }?.face.name(american: isAmerican) ?? "tile" }
         switch hint {
         case .discard(let id): return "Discard the \(tileName(id))"
+        case .riichi(let id): return "Declare riichi, discarding the \(tileName(id))"
         case .declareWin: return "Declare Mahjong!"
         case .concealedKong(let f), .addKong(let f): return "Declare a kong of \(f.name(american: isAmerican))"
         case .exchangeJoker(let id, let owner, _): return "Swap your \(tileName(id)) for \(name(owner))'s joker"
@@ -471,6 +472,34 @@ public final class GameSession {
     }
 
     public func declareWin() { perform(.declareWin) }
+
+    /// Riichi: the discards that would leave the hand ready, so that riichi can be declared.
+    public var riichiTiles: [Tile] {
+        let ids = turnOptions.riichiDiscards
+        return game.players[seat].hand.filter { ids.contains($0.id) }
+    }
+
+    /// The player has declared riichi: the hand is locked.
+    public var inRiichi: Bool { game.hasDeclaredRiichi(seat) }
+
+    /// Riichi: the player cannot win on a discard, only by drawing.
+    public var furiten: Bool { game.isFuriten(seat) }
+
+    /// Declares riichi, discarding the raised tile. If the raised tile would not leave the
+    /// hand ready, says which ones would.
+    public func declareRiichi() {
+        let ready = riichiTiles
+        guard !ready.isEmpty, mode == .discard else { return }
+        let hand = game.players[seat].hand
+        if let id = selection.first, let face = hand.first(where: { $0.id == id })?.face, ready.contains(where: { $0.face == face }) {
+            perform(.riichi(id))
+        } else if ready.count == 1 {
+            perform(.riichi(ready[0].id))
+        } else {
+            let names = ready.map { $0.face.name() }
+            refuse("For riichi, raise the tile to discard first: the \(names.dropLast().joined(separator: ", ")) or the \(names.last ?? "").")
+        }
+    }
     public func kong(_ face: TileFace, concealed: Bool) { perform(concealed ? .concealedKong(face) : .addKong(face)) }
     public func exchange(_ x: TurnOptions.JokerExchange) {
         perform(.exchangeJoker(handTileID: x.handTileID, owner: x.owner, meldIndex: x.meldIndex))
@@ -484,6 +513,7 @@ public final class GameSession {
         hint = Coach.suggestion(game, seat: seat)
         if case .charlestonPass(let ids) = hint { selection = ids }
         if case .discard(let id) = hint { selection = [id] }
+        if case .riichi(let id) = hint { selection = [id] }
     }
 
     /// Moves a tile to a new position in the hand and switches off automatic sorting.
@@ -567,6 +597,14 @@ public final class GameSession {
         switch mode {
         case .claim:
             guard let w = game.claimWindow else { return nil }
+            if rules == .riichi {
+                // The tile would complete the hand, but it may not be won on.
+                guard !claimOptions.contains(.win), game.waitingFaces(for: seat).contains(w.tile.face) else { return nil }
+                if game.isFuriten(seat) {
+                    return "Furiten: you have discarded a tile you are waiting for, or let one pass, so you can only win by drawing."
+                }
+                return "The \(w.tile.face.name()) would complete your hand, but it has no yaku, so it cannot win."
+            }
             if !claimOptions.contains(.win),
                let score = game.handScore(for: seat, claimed: w.tile, robbing: game.phase == .robKong),
                !game.canGoOut(score) {
@@ -585,6 +623,12 @@ public final class GameSession {
             return nil
         case .discard:
             guard !turnOptions.canWin else { return nil }
+            if rules == .riichi {
+                guard let score = game.handScore(for: seat) ?? game.valueAsHeld(for: seat), !game.canGoOut(score) else { return nil }
+                return turnOptions.riichiDiscards.isEmpty
+                    ? "Your hand is complete, but it has no yaku, so it cannot win."
+                    : "Your hand is complete, but it has no yaku. Discard and declare riichi to give it one."
+            }
             if let score = game.handScore(for: seat) {
                 return game.canGoOut(score) ? nil : "Your hand is complete, but worth only \(points(score.points)). You need \(needed) to go out."
             }
@@ -642,6 +686,9 @@ public final class GameSession {
         case .claimed(let s, let kind):
             effect = kind == .kong ? .kong : .meld
             say("\(name(s)): \(kind.title)!")
+        case .riichi(let s):
+            effect = .meld
+            say(s == seat ? "Riichi!" : "\(name(s)): Riichi!")
         case .kong(let s):
             effect = .kong
             say("\(name(s)): Kong!")
@@ -687,6 +734,15 @@ public final class GameSession {
             return
         }
         let bots = game.seatsToAct.filter { $0 != seat }
+        // After riichi the hand is locked. Unless the drawn tile wins, it goes straight back out.
+        if !autoplay, mode == .discard, let drawn = turnOptions.mustDiscard, !turnOptions.canWin {
+            stepTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(self?.fastForDemo == true ? 0.05 : 0.7))
+                guard !Task.isCancelled, let self, self.mode == .discard, self.turnOptions.mustDiscard == drawn else { return }
+                self.perform(.discard(drawn))
+            }
+            return
+        }
         if autoplay && game.seatsToAct.contains(seat) {
             stepTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(self?.fastForDemo == true ? 0.05 : self?.settings.speed.botDelay ?? 0.5))

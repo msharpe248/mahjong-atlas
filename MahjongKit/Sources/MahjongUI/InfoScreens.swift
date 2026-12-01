@@ -109,6 +109,13 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
+            case .riichi: ScoringTable(rows: RiichiYaku.allCases.map(ScoringRow.init), search: search, intro: "A hand needs at least one yaku to win. Add the han of every yaku in the hand, then one for each dora. The figure in brackets is what a yaku is worth once the hand has been opened by calling; a dash means it needs a concealed hand.") {
+                Section("From han to points") {
+                    Text("Han and fu together set the points: thirty fu is 1,000 at one han, 2,000 at two, 3,900 at three and 7,700 at four, from the player who discarded. Five han is a mangan (8,000), six a haneman (12,000), eight a baiman (16,000), eleven a sanbaiman (24,000) and a yakuman is 32,000. The dealer wins and pays half as much again.")
+                    Text("Drawn yourself, the same total is split: the dealer pays half and the other two a quarter each.")
+                }
+                .font(.subheadline)
+            }
             case .american: CardList(search: search)
             }
         }
@@ -131,6 +138,11 @@ struct ScoringRow: Identifiable {
 
     init(_ f: HongKongFaan) {
         (id, name, localName, value, group, summary) = (f.rawValue, f.name, f.chineseName, f.faan, f.group.rawValue, f.summary)
+    }
+
+    init(_ y: RiichiYaku) {
+        let open = y.isYakuman ? "" : y.openHan == 0 ? " (–)" : y.openHan == y.closedHan ? "" : " (\(y.openHan))"
+        (id, name, localName, value, group, summary) = (y.rawValue, y.name, y.japaneseName + open, y.isYakuman ? 13 : y.closedHan, y.group.rawValue, y.summary)
     }
 
     init(_ t: TaiwaneseTai) {

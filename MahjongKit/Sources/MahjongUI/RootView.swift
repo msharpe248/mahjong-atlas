@@ -163,7 +163,7 @@ struct NewGameView: View {
                 Text(config.rules.subtitle).font(.subheadline).foregroundStyle(.secondary)
                 if config.rules == .american {
                     Toggle("Play the Charleston", isOn: $config.charleston)
-                } else if config.rules.standardMinimum > 0 {
+                } else if config.rules.allowsRelaxed {
                     Toggle("Relaxed scoring", isOn: $config.relaxedScoring)
                     Text(config.relaxedScoring
                          ? "Any complete hand may go out, whatever it is worth. Hands are still scored in full."

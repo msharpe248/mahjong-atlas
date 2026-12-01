@@ -1,0 +1,254 @@
+import Foundation
+import Testing
+@testable import MahjongCore
+
+@Suite struct RiichiGameTests {
+    private let filler = TileFace.parse("147m 258p 369s ESWN")
+
+    /// A wall for a built hand. From the back: four replacement tiles, the ten indicator tiles
+    /// (the first is the dora indicator, the second the ura dora under it), then the live
+    /// tiles, drawn from the end of `live`.
+    private func wall(dora: String = "1p", ura: String = "1s", live: String) -> [TileFace] {
+        TileFace.parse("9p 9p 9p 9p") + TileFace.parse(dora) + TileFace.parse(ura) + TileFace.parse("1m 1m 1m 9s 9s 9s 9m 9m")
+            + TileFace.parse(live)
+    }
+
+    private func tile(_ g: Game, _ seat: Seat, _ face: String) throws -> Tile {
+        try #require(g.players[seat].hand.first { $0.face == TileFace.parse(face)[0] })
+    }
+
+    // MARK: The deal
+
+    @Test func theDeadWallIsSetAsideAndOneDoraIndicatorShows() {
+        let g = Game(rules: .riichi, seed: 5)
+        #expect(g.tileCount == 136)
+        #expect(g.indicators?.count == 10)
+        #expect(g.doraIndicators.count == 1 && g.uraIndicators.count == 1)
+        // 136 tiles, less 53 dealt, less the ten indicators.
+        #expect(g.wall.count == 73)
+        #expect(!g.players.contains { !$0.flowers.isEmpty }, "there are no flowers")
+        #expect(RuleSet.riichi.makeTiles().count == 136)
+        #expect(RuleSet.riichi.standardMinimum == 1 && !RuleSet.riichi.allowsRelaxed && RuleSet.riichi.startingScore == 25_000)
+    }
+
+    // MARK: Riichi
+
+    /// The dealer (seat 0) holds a ready concealed hand waiting on 5 or 8 of Bamboo, and has
+    /// drawn a North Wind. Seat 1 holds an 8 of Bamboo.
+    private func readyDealer(dora: String = "1p", ura: String = "1s") -> Game {
+        Game(rules: .riichi,
+             hands: [TileFace.parse("234m 456m 345p 67s 55s"), TileFace.parse("8s 147m 258p 369s ES C"), filler, filler],
+             wall: wall(dora: dora, ura: ura, live: "E E E S S S W W W N"), dealer: 0)
+    }
+
+    @Test func riichiCanBeDeclaredOnADiscardThatLeavesTheHandReady() throws {
+        var g = readyDealer()
+        let north = try tile(g, 0, "N")
+        let options = try #require(g.turnOptions(for: 0))
+        // Throwing the North keeps the two-sided wait; throwing a 5 of Bamboo would leave the
+        // hand waiting on the North itself. Either leaves it ready.
+        #expect(options.riichiDiscards.contains(north.id))
+        #expect(Set(options.riichiDiscards.compactMap { id in g.players[0].hand.first { $0.id == id }?.face }) == Set(TileFace.parse("N 5s")))
+        // Throwing a tile the hand needs is not a riichi discard.
+        let two = try tile(g, 0, "2m")
+        #expect(throws: GameError.self) { try g.apply(.riichi(two.id), by: 0) }
+        let events = try g.apply(.riichi(north.id), by: 0)
+        #expect(events.contains(.riichi(0)))
+        #expect(g.hasDeclaredRiichi(0))
+        #expect(g.riichi?[0].tileID == north.id)
+        #expect(g.riichi?[0].double == true, "declared on the first turn before any call")
+    }
+
+    @Test func afterRiichiOnlyTheDrawnTileMayBeDiscarded() throws {
+        var g = readyDealer()
+        try g.apply(.riichi(try tile(g, 0, "N").id), by: 0)
+        // Round the table: everyone draws and throws what they drew.
+        for seat in 1...3 {
+            #expect(g.current == seat && g.phase == .turn)
+            try g.apply(.discard(try #require(g.lastDrawnID)), by: seat)
+        }
+        #expect(g.current == 0 && g.phase == .turn)
+        let options = try #require(g.turnOptions(for: 0))
+        let drawn = try #require(g.lastDrawnID)
+        #expect(options.mustDiscard == drawn)
+        #expect(options.riichiDiscards.isEmpty && options.concealedKongs.isEmpty)
+        let other = try #require(g.players[0].hand.first { $0.id != drawn })
+        #expect(throws: GameError.self) { try g.apply(.discard(other.id), by: 0) }
+        try g.apply(.discard(drawn), by: 0)
+        #expect(g.riichi?[0].ippatsu == false, "a turn has gone round")
+    }
+
+    @Test func winningWithinATurnOfRiichiScoresIppatsuAndTheStakeComesBack() throws {
+        var g = readyDealer()
+        try g.apply(.riichi(try tile(g, 0, "N").id), by: 0)
+        #expect(g.current == 1)
+        try g.apply(.discard(try tile(g, 1, "8s").id), by: 1)
+        #expect(g.claimOptions(for: 0) == [.win], "a riichi hand can only win, not call")
+        try g.apply(.claim(.win), by: 0)
+        let r = try #require(g.result)
+        let names = Set(r.lines.map(\.name))
+        #expect(names == ["Double Riichi", "Ippatsu", "Pinfu", "All Simples"])
+        // Five han is a mangan: 12,000 to a dealer. The 1,000 staked comes straight back.
+        #expect(r.points == 5 && r.headline == "Mangan")
+        #expect(r.payments == [12000, -12000, 0, 0])
+        #expect(r.dealerKeeps == true && r.sticksLeft == 0)
+    }
+
+    @Test func uraDoraCountOnlyForAHandThatDeclaredRiichi() throws {
+        // The ura indicator is the 4 of Dots, making the 5 of Dots a hidden dora.
+        var reached = readyDealer(ura: "4p")
+        try reached.apply(.riichi(try tile(reached, 0, "N").id), by: 0)
+        // Double riichi 2, ippatsu 1, pinfu 1, all simples 1: five han. A sixth would mean
+        // the hand value on show had peeked at the ura dora.
+        #expect(reached.waits(for: 0).map(\.onDiscard) == [5, 5], "\(reached.waits(for: 0))")
+        try reached.apply(.discard(try tile(reached, 1, "8s").id), by: 1)
+        try reached.apply(.claim(.win), by: 0)
+        #expect(reached.result?.lines.contains { $0.name == "Ura Dora" && $0.points == 1 } == true)
+        #expect(reached.result?.points == 6)
+
+        var quiet = readyDealer(ura: "4p")
+        try quiet.apply(.discard(try tile(quiet, 0, "N").id), by: 0)
+        try quiet.apply(.discard(try tile(quiet, 1, "8s").id), by: 1)
+        try quiet.apply(.claim(.win), by: 0)
+        #expect(quiet.result?.lines.contains { $0.name == "Ura Dora" } == false)
+    }
+
+    @Test func doraAddHanToAHandWithAYaku() throws {
+        // The indicator is the 4 of Dots, so the 5 of Dots in the hand is a dora.
+        var g = readyDealer(dora: "4p")
+        #expect(g.doraIndicators == TileFace.parse("4p"))
+        try g.apply(.discard(try tile(g, 0, "N").id), by: 0)
+        try g.apply(.discard(try tile(g, 1, "8s").id), by: 1)
+        try g.apply(.claim(.win), by: 0)
+        let r = try #require(g.result)
+        #expect(Set(r.lines.map(\.name)) == ["Pinfu", "All Simples", "Dora"])
+        // Three han, thirty fu, to the dealer: 5,800.
+        #expect(r.headline == "3 han 30 fu")
+        #expect(r.payments == [5800, -5800, 0, 0])
+    }
+
+    // MARK: Furiten and yaku
+
+    @Test func aHandWaitingOnItsOwnDiscardCannotWinFromAnotherPlayer() throws {
+        // The dealer draws the 8 of Bamboo, which would win, and throws it away instead.
+        var g = Game(rules: .riichi,
+                     hands: [TileFace.parse("234m 456m 345p 67s 55s"), TileFace.parse("5s 147m 258p 369s ES C"), filler, filler],
+                     wall: wall(live: "E E E S S S W W W 8s"), dealer: 0)
+        #expect(g.turnOptions(for: 0)?.canWin == true, "drawn, it wins")
+        try g.apply(.discard(try tile(g, 0, "8s").id), by: 0)
+        #expect(g.isFuriten(0))
+        try g.apply(.discard(try tile(g, 1, "5s").id), by: 1)
+        // The 5 would complete the hand, but only a pung of it is on offer.
+        #expect(g.waitingFaces(for: 0).contains(TileFace.parse("5s")[0]))
+        #expect(g.claimOptions(for: 0) == [.pung])
+    }
+
+    @Test func lettingAWinningTileGoByBlocksWinningUntilYourNextDraw() throws {
+        // Seat 2 deals. Seat 0 waits on 5 or 8 of Bamboo and passes the first one.
+        var g = Game(rules: .riichi,
+                     hands: [TileFace.parse("234m 456m 345p 67s 55s"), filler, TileFace.parse("147m 258p 369p ESWN"), TileFace.parse("5s 147m 258p 369p ES C")],
+                     wall: wall(live: "E E E S S S W W W 8s"), dealer: 2)
+        try g.apply(.discard(try tile(g, 2, "8s").id), by: 2)
+        #expect(g.claimOptions(for: 0) == [.win])
+        try g.apply(.claim(.pass), by: 0)
+        #expect(g.isFuriten(0), "passed a winning tile")
+        #expect(g.current == 3)
+        try g.apply(.discard(try tile(g, 3, "5s").id), by: 3)
+        #expect(!g.claimOptions(for: 0).contains(.win))
+        try g.apply(.claim(.pass), by: 0)
+        #expect(g.current == 0 && g.phase == .turn)
+        #expect(!g.isFuriten(0), "drawing ends it")
+    }
+
+    @Test func anOpenHandWithoutAYakuCannotWin() throws {
+        // Seat 0 has called a chow: with a terminal in the hand and no value pung it has no yaku.
+        var g = Game(rules: .riichi,
+                     hands: [TileFace.parse("23m 456m 345p 67s 99s E"), filler, filler, TileFace.parse("1m 8s 47m 258p 369p ES C")],
+                     wall: wall(live: "E E S S S W W W N N"), dealer: 3)
+        try g.apply(.discard(try tile(g, 3, "1m").id), by: 3)
+        let chow = try #require(g.claimOptions(for: 0).first { if case .chow = $0 { true } else { false } })
+        try g.apply(.claim(chow), by: 0)
+        try g.apply(.discard(try tile(g, 0, "E").id), by: 0)
+        #expect(g.waitingFaces(for: 0) == TileFace.parse("5s 8s"))
+        #expect(g.waits(for: 0).allSatisfy { $0.onDiscard == 0 }, "no yaku either way")
+        // Round to seat 3, who throws the 8 of Bamboo.
+        for seat in 1...2 { try g.apply(.discard(try #require(g.lastDrawnID)), by: seat) }
+        try g.apply(.discard(try tile(g, 3, "8s").id), by: 3)
+        #expect(!(g.phase == .claims && g.claimOptions(for: 0).contains(.win)))
+        #expect(g.turnOptions(for: 0)?.riichiDiscards.isEmpty ?? true, "and an open hand cannot declare riichi")
+    }
+
+    // MARK: Drawn hands
+
+    @Test func whenTheWallRunsOutReadyPlayersCollectAndAReadyDealerKeepsTheDeal() throws {
+        // Too few tiles for a dead wall: four replacements and two live tiles.
+        var g = Game(rules: .riichi, hands: [TileFace.parse("234m 456m 345p 67s 55s"), filler, filler, filler],
+                     wall: TileFace.parse("9p 9p 9p 9p W N"), dealer: 0)
+        #expect(g.turnOptions(for: 0)?.riichiDiscards.isEmpty == true, "too late in the hand for riichi")
+        try g.apply(.discard(try tile(g, 0, "N").id), by: 0)
+        try g.apply(.discard(try #require(g.lastDrawnID)), by: 1)
+        #expect(g.phase == .finished)
+        let r = try #require(g.result)
+        #expect(r.winner == nil && r.headline == "Exhaustive draw")
+        #expect(r.readySeats == [0])
+        #expect(r.payments == [3000, -1000, -1000, -1000])
+        #expect(r.dealerKeeps == true)
+        #expect(g.wall.count == 4, "the replacement tiles are left")
+    }
+
+    // MARK: Matches
+
+    @Test func aMatchStartsAtTwentyFiveThousandAndKeepsEveryPointAccountedFor() throws {
+        var match = Match(config: MatchConfig(rules: .riichi, hands: 10, minimumPoints: 0), seed: 11)
+        #expect(match.scores == [25_000, 25_000, 25_000, 25_000])
+        #expect(match.game.pointsToGoOut == 1, "relaxed scoring does not apply to riichi")
+        var rng = SeededRNG(seed: 11)
+        var kept = 0, passed = 0
+        for _ in 0..<9 {
+            while match.game.phase != .finished {
+                let seat = try #require(match.game.seatsToAct.first)
+                _ = try match.game.apply(Bot(level: .expert).decide(match.game, seat: seat, rng: &rng), by: seat)
+            }
+            match.recordResult()
+            let result = try #require(match.game.result)
+            // Points on the table (unclaimed riichi stakes) plus the scores always make 100,000.
+            #expect(match.scores.reduce(0, +) + 1000 * (result.sticksLeft ?? 0) == 100_000)
+            let dealer = match.game.dealer, honba = match.game.honba ?? 0
+            match.startNextHand()
+            if result.dealerKeeps == true { kept += 1 } else { passed += 1 }
+            #expect(match.game.dealer == (result.dealerKeeps == true ? dealer : (dealer + 1) % 4))
+            let counted = result.dealerKeeps == true || result.winner == nil
+            #expect(match.game.honba == (counted ? honba + 1 : 0))
+            #expect(match.game.sticks == (result.sticksLeft ?? 0))
+        }
+        #expect(kept + passed == 9)
+    }
+
+    @Test func computerPlayersDeclareRiichiAndWinRegularly() throws {
+        var wins = 0, han = 0, reached = 0, drawn = 0
+        for seed in 1...40 {
+            var game = Game(rules: .riichi, seed: UInt64(seed))
+            var rng = SeededRNG(seed: UInt64(seed))
+            var steps = 0
+            while game.phase != .finished {
+                steps += 1
+                #expect(steps < 2000)
+                let seat = try #require(game.seatsToAct.first)
+                _ = try game.apply(Bot(level: .expert).decide(game, seat: seat, rng: &rng), by: seat)
+            }
+            reached += (0..<4).filter { game.hasDeclaredRiichi($0) }.count
+            if let r = game.result, let w = r.winner {
+                wins += 1
+                han += r.points
+                #expect(r.points >= 1)
+                #expect(r.payments.reduce(0, +) == 0)
+                #expect(r.payments[w] > 0)
+            } else {
+                drawn += 1
+            }
+        }
+        #expect(wins >= 16, "expert players should win a fair share of hands, got \(wins) of 40")
+        #expect(reached >= 10, "and declare riichi often, got \(reached) declarations")
+        print("RIICHI wins \(wins)/40, drawn \(drawn), riichi declared \(reached), average han \(wins == 0 ? 0 : Double(han) / Double(wins))")
+    }
+}

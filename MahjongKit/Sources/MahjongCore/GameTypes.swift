@@ -54,6 +54,8 @@ public enum Claim: Codable, Sendable, Hashable {
 
 public enum Action: Codable, Sendable, Hashable {
     case discard(Int)
+    /// Riichi: declare a ready hand while discarding this tile.
+    case riichi(Int)
     /// Declare mahjong on a self-drawn tile.
     case declareWin
     case concealedKong(TileFace)
@@ -144,6 +146,22 @@ public struct HandResult: Codable, Sendable {
     public var payments: [Int]
     /// American: the card hand that was made.
     public var cardHandID: Int?
+    /// Riichi: whether the dealer keeps the deal, the riichi stakes left on the table for the
+    /// next hand, and who was ready when a hand was drawn.
+    public var dealerKeeps: Bool?
+    public var sticksLeft: Int?
+    public var readySeats: [Seat]?
+}
+
+/// A player's riichi declaration.
+public struct RiichiState: Codable, Sendable, Equatable {
+    public var declared = false
+    /// Declared on the first turn, before any call.
+    public var double = false
+    /// Still within one turn of declaring, with no call since.
+    public var ippatsu = false
+    /// The tile thrown when declaring, shown turned sideways.
+    public var tileID: Int?
 }
 
 public enum GameEvent: Sendable, Equatable {
@@ -153,6 +171,7 @@ public enum GameEvent: Sendable, Equatable {
     case discarded(Seat, TileFace)
     case claimed(Seat, Meld.Kind)
     case kong(Seat)
+    case riichi(Seat)
     case jokerExchanged(Seat)
     case charlestonPassed(Charleston.Step)
     case charlestonEnded
@@ -175,6 +194,10 @@ public struct TurnOptions: Sendable {
     public var concealedKongs: [TileFace] = []
     public var addKongs: [TileFace] = []
     public var jokerExchanges: [JokerExchange] = []
+    /// Riichi: tiles that may be discarded to declare riichi (each leaves a ready hand).
+    public var riichiDiscards: [Int] = []
+    /// Riichi: after declaring, the only tile that may be discarded is the one just drawn.
+    public var mustDiscard: Int?
 
     public init() {}
 }

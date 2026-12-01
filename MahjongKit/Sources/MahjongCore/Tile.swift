@@ -136,7 +136,7 @@ public struct Tile: Hashable, Codable, Sendable, Identifiable {
 }
 
 public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
-    case chinese, hongKong, taiwanese, american
+    case chinese, hongKong, taiwanese, riichi, american
 
     public var id: String { rawValue }
     public var title: String {
@@ -144,6 +144,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         case .chinese: "Chinese Official"
         case .hongKong: "Hong Kong"
         case .taiwanese: "Taiwanese"
+        case .riichi: "Japanese Riichi"
         case .american: "American"
         }
     }
@@ -152,6 +153,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         case .chinese: "144 tiles · chows, pungs and kongs · 81 scoring patterns"
         case .hongKong: "144 tiles · chows, pungs and kongs · simple scoring in faan"
         case .taiwanese: "144 tiles · sixteen-tile hands of five sets · the dealer keeps the deal by winning"
+        case .riichi: "136 tiles · riichi, dora and furiten · a hand needs a yaku"
         case .american: "152 tiles · jokers · Charleston · hands from the card"
         }
     }
@@ -160,7 +162,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
     public func makeTiles() -> [Tile] {
         var faces: [TileFace] = []
         for i in 0..<34 { faces += Array(repeating: TileFace(index: i), count: 4) }
-        for i in 34...41 { faces.append(TileFace(index: i)) }
+        if self != .riichi { for i in 34...41 { faces.append(TileFace(index: i)) } }
         if self == .american { faces += Array(repeating: .joker, count: 8) }
         return faces.enumerated().map { Tile(id: $0.offset, face: $0.element) }
     }

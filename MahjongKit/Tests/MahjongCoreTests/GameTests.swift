@@ -3,13 +3,15 @@ import Testing
 @testable import MahjongCore
 
 private func totalTiles(_ g: Game) -> Int {
-    g.wall.count + g.players.reduce(0) { $0 + $1.hand.count + $1.flowers.count + $1.discards.count + $1.melds.reduce(0) { $0 + $1.tiles.count } }
+    // Counted independently of the engine's own tally, including riichi's indicator tiles.
+    g.wall.count + (g.indicators?.count ?? 0)
+        + g.players.reduce(0) { $0 + $1.hand.count + $1.flowers.count + $1.discards.count + $1.melds.reduce(0) { $0 + $1.tiles.count } }
 }
 
 /// Plays random legal moves until the hand ends, checking invariants after every action.
 private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 1) throws {
     var rng = SeededRNG(seed: seed)
-    let expected = game.rules == .american ? 152 : 144
+    let expected = game.rules == .american ? 152 : game.rules == .riichi ? 136 : 144
     var steps = 0
     while game.phase != .finished {
         steps += 1
@@ -31,6 +33,10 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
             let o = game.turnOptions(for: seat)!
             if o.canWin && Double.random(in: 0..<1, using: &rng) < winChance {
                 action = .declareWin
+            } else if let id = o.mustDiscard {
+                action = .discard(id)
+            } else if let id = o.riichiDiscards.first, Bool.random(using: &rng) {
+                action = .riichi(id)
             } else if let k = o.concealedKongs.first, Bool.random(using: &rng) {
                 action = .concealedKong(k)
             } else if let k = o.addKongs.first, Bool.random(using: &rng) {
@@ -65,7 +71,13 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
         }
     }
     let r = game.result!
-    #expect(r.payments.reduce(0, +) == 0)
+    if game.rules == .riichi {
+        // Riichi stakes go onto the table, so a drawn hand can leave points unclaimed.
+        let staked = (0..<4).filter { game.hasDeclaredRiichi($0) }.count
+        #expect(r.payments.reduce(0, +) == (r.winner == nil ? -1000 * staked : 0) || r.winner != nil)
+    } else {
+        #expect(r.payments.reduce(0, +) == 0)
+    }
     if let w = r.winner { #expect(r.payments[w] > 0) }
 }
 
@@ -109,6 +121,19 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
         try playRandomly(&g, seed: UInt64(seed) &* 31)
         #expect(g.phase == .finished)
         #expect(g.wall.count >= 16 || g.result?.winner != nil, "the last sixteen tiles are never drawn")
+    }
+
+    @Test(arguments: 1...60) func randomRiichiHands(seed: Int) throws {
+        var g = Game(rules: .riichi, dealer: seed % 4, seed: UInt64(seed))
+        #expect(g.indicators?.count == 10)
+        #expect(g.doraIndicators.count == 1)
+        try playRandomly(&g, seed: UInt64(seed) &* 31)
+        #expect(g.phase == .finished)
+        #expect(g.wall.count >= 4 || g.result?.winner != nil, "the four replacement tiles are never drawn as ordinary tiles")
+        if let r = g.result, r.winner != nil {
+            #expect(r.points >= 1, "a hand needs a yaku")
+            #expect(r.payments.reduce(0, +) == 0)
+        }
     }
 
     @Test(arguments: 1...60) func randomAmericanHands(seed: Int) throws {

@@ -39,6 +39,23 @@ public struct Game: Codable, Sendable {
     public var dealerStreak: Int?
     /// No more tiles may be drawn: the wall is down to what the rules hold back.
     public var wallIsSpent: Bool { wall.count <= rules.reserve }
+    // Riichi. All optional, so that other rule sets' saved games are unaffected.
+
+    /// The dead wall's indicator tiles, set aside at the deal, in pairs: a dora indicator and
+    /// the ura-dora indicator beneath it.
+    public private(set) var indicators: [Tile]?
+    /// Each seat's riichi declaration.
+    public private(set) var riichi: [RiichiState]?
+    /// Every tile each seat has thrown, including ones since claimed by someone else.
+    private var thrown: [[TileFace]]?
+    /// Seats that let a tile they could have won on go by. They cannot win on a discard until
+    /// they next draw, or for the rest of the hand once they have declared riichi.
+    private var missed: [Bool]?
+    /// Counters on the table from earlier hands (each adds 300 to a win), and riichi stakes
+    /// left unclaimed from earlier hands. Set by the match.
+    public var honba: Int?
+    public var sticks: Int?
+
     /// Discards made so far this hand, including ones since claimed. Optional, like the two
     /// below, so that games saved before they were tracked still load.
     private var discardsMade: Int?
@@ -95,7 +112,20 @@ public struct Game: Codable, Sendable {
 
     private mutating func start(charleston: Bool, dealerHasExtraTile: Bool = false) {
         switch rules {
-        case .chinese, .hongKong, .taiwanese:
+        case .chinese, .hongKong, .taiwanese, .riichi:
+            if rules == .riichi {
+                // The dead wall: four replacement tiles stay at the back of the wall, and the
+                // ten indicator tiles behind them are set aside.
+                riichi = [RiichiState](repeating: RiichiState(), count: 4)
+                thrown = [[], [], [], []]
+                missed = [false, false, false, false]
+                if wall.count >= 14 + 4 {
+                    indicators = Array(wall[4..<14])
+                    wall.removeSubrange(4..<14)
+                } else {
+                    indicators = []
+                }
+            }
             for s in 0..<4 {
                 let seat = (dealer + s) % 4
                 while let i = players[seat].hand.firstIndex(where: { $0.face.isFlower }), !wall.isEmpty {
@@ -141,7 +171,8 @@ public struct Game: Codable, Sendable {
     /// Every discard still on the table as one pile, oldest first, whoever threw it.
     /// Every tile in play: the wall plus everything the players hold, have exposed or thrown.
     public var tileCount: Int {
-        wall.count + players.reduce(0) { $0 + $1.hand.count + $1.flowers.count + $1.discards.count + $1.melds.reduce(0) { $0 + $1.tiles.count } }
+        wall.count + (indicators?.count ?? 0)
+            + players.reduce(0) { $0 + $1.hand.count + $1.flowers.count + $1.discards.count + $1.melds.reduce(0) { $0 + $1.tiles.count } }
     }
 
     public var pile: [Tile] {
@@ -173,6 +204,58 @@ public struct Game: Codable, Sendable {
         return Game.card.winningHand(counts: counts, jokers: jokers, exposures: exposures(of: seat))
     }
 
+    // MARK: Riichi
+
+    private var kongsMade: Int { players.reduce(0) { $0 + $1.melds.filter { $0.kind == .kong }.count } }
+
+    /// The dora indicators showing: one, and one more for every kong.
+    public var doraIndicators: [TileFace] {
+        guard let all = indicators else { return [] }
+        return stride(from: 0, to: all.count, by: 2).prefix(1 + kongsMade).map { all[$0].face }
+    }
+
+    /// The indicators beneath them, which count only for a player who wins after riichi.
+    public var uraIndicators: [TileFace] {
+        guard let all = indicators else { return [] }
+        return stride(from: 1, to: all.count, by: 2).prefix(1 + kongsMade).map { all[$0].face }
+    }
+
+    public func hasDeclaredRiichi(_ seat: Seat) -> Bool { riichi?[seat].declared == true }
+
+    /// The tiles that would complete `seat`'s hand in shape, whatever it would score.
+    public func waitingFaces(for seat: Seat) -> [TileFace] {
+        let p = players[seat]
+        guard p.hand.count % 3 == 1 else { return [] }
+        return winningFaces(p.hand.map(\.face).counts34, melds: p.melds.count).map(TileFace.init(index:))
+    }
+
+    /// Riichi: `seat` cannot win on a discard, because one of the tiles it is waiting for is
+    /// among its own discards, or because it let a winning tile go by.
+    public func isFuriten(_ seat: Seat) -> Bool {
+        guard rules == .riichi else { return false }
+        if missed?[seat] == true { return true }
+        let own = Set(thrown?[seat] ?? [])
+        return waitingFaces(for: seat).contains(where: own.contains)
+    }
+
+    private func doraCount(_ faces: [TileFace], _ shown: [TileFace]) -> Int {
+        shown.map(RiichiScorer.dora(for:)).reduce(0) { n, dora in n + faces.filter { $0 == dora }.count }
+    }
+
+    /// Anyone waiting for this tile who does not win on it has let a winning tile go by.
+    private mutating func noteMissedWins(on tile: Tile, from: Seat, winner: Seat?) {
+        guard rules == .riichi else { return }
+        for s in 0..<4 where s != from && s != winner {
+            if waitingFaces(for: s).contains(tile.face) { missed?[s] = true }
+        }
+    }
+
+    /// A call of any kind ends everyone's chance of ippatsu.
+    private mutating func endIppatsu() {
+        guard riichi != nil else { return }
+        for s in 0..<4 { riichi?[s].ippatsu = false }
+    }
+
     // MARK: Scoring (every rule set except American)
 
     private func sets(of seat: Seat) -> [ChineseMeld] {
@@ -189,6 +272,15 @@ public struct Game: Codable, Sendable {
         w.flowerTiles = p.flowers.map(\.face)
         w.isDealer = seat == dealer
         w.dealerStreak = dealerStreak ?? 0
+        if rules == .riichi {
+            let all = concealed + p.melds.flatMap { $0.tiles.map(\.face) }
+            w.dora = doraCount(all, doraIndicators)
+            if let state = riichi?[seat], state.declared {
+                w.isRiichi = true
+                w.isDoubleRiichi = state.double
+                w.isIppatsu = state.ippatsu
+            }
+        }
         return w
     }
 
@@ -198,6 +290,7 @@ public struct Game: Codable, Sendable {
         case .chinese: ChineseScorer.score(win).map(HandScore.init)
         case .hongKong: HongKongScorer.score(win)
         case .taiwanese: TaiwaneseScorer.score(win)
+        case .riichi: RiichiScorer.score(win)
         case .american: nil
         }
     }
@@ -209,6 +302,7 @@ public struct Game: Codable, Sendable {
         case .chinese: ChineseScorer.isWinningShape(counts, melds: melds)
         case .hongKong: HongKongScorer.isWinningShape(counts, melds: melds)
         case .taiwanese: TaiwaneseScorer.isWinningShape(counts, melds: melds)
+        case .riichi: RiichiScorer.isWinningShape(counts, melds: melds)
         case .american: false
         }
     }
@@ -232,6 +326,8 @@ public struct Game: Codable, Sendable {
         for i in 0..<TileFace.playableCount { faces += Array(repeating: TileFace(index: i), count: counts[i]) }
         var w = win(for: seat, concealed: faces + [face], winning: face, selfDrawn: false)
         w.melds = melds
+        // A concealed ready hand can always declare riichi, which is a yaku in itself.
+        if rules == .riichi && melds.allSatisfy(\.concealed) { w.isRiichi = true }
         return score(w)
     }
 
@@ -270,7 +366,7 @@ public struct Game: Codable, Sendable {
 
     /// The score `seat` would get by winning now: on `claimed` if given, otherwise on the tile
     /// just drawn.
-    public func handScore(for seat: Seat, claimed: Tile? = nil, robbing: Bool = false) -> HandScore? {
+    public func handScore(for seat: Seat, claimed: Tile? = nil, robbing: Bool = false, revealUra: Bool = false) -> HandScore? {
         guard rules.isClassic else { return nil }
         let p = players[seat]
         var faces = p.hand.map(\.face)
@@ -295,6 +391,15 @@ public struct Game: Codable, Sendable {
         let untouched = players.allSatisfy(\.melds.isEmpty)
         w.isHeavenly = selfDrawn && seat == dealer && untouched && (discardsMade ?? 0) == 0
         w.isEarthly = !selfDrawn && !robbing && untouched && (discardsMade ?? 0) == 1 && lastDiscardSeat == dealer
+        if rules == .riichi {
+            // Here the blessing of earth is a non-dealer's win on their own first draw.
+            w.isEarthly = selfDrawn && seat != dealer && untouched && (thrown?[seat].isEmpty ?? true)
+            // The ura dora stay hidden until someone who declared riichi actually wins.
+            if revealUra && w.isRiichi {
+                let all = faces + p.melds.flatMap { $0.tiles.map(\.face) }
+                w.uraDora = doraCount(all, uraIndicators)
+            }
+        }
         return score(w)
     }
 
@@ -304,7 +409,22 @@ public struct Game: Codable, Sendable {
         var o = TurnOptions()
         let hand = players[seat].hand
         switch rules {
-        case .chinese, .hongKong, .taiwanese:
+        case .chinese, .hongKong, .taiwanese, .riichi:
+            if hasDeclaredRiichi(seat) {
+                // The hand is locked: win, or throw the tile just drawn.
+                o.mustDiscard = lastDrawnID
+                if canDeclare { o.canWin = handScore(for: seat).map(canGoOut) ?? false }
+                return o
+            }
+            if rules == .riichi, players[seat].melds.allSatisfy(\.concealed), wall.count - rules.reserve >= 4 {
+                // Riichi may be declared on any discard that leaves the hand ready.
+                var seen = Set<TileFace>()
+                for t in hand where seen.insert(t.face).inserted {
+                    var counts = hand.map(\.face).counts34
+                    counts[t.face.index] -= 1
+                    if !winningFaces(counts, melds: players[seat].melds.count).isEmpty { o.riichiDiscards.append(t.id) }
+                }
+            }
             guard canDeclare else { return o }
             o.canWin = handScore(for: seat).map(canGoOut) ?? false
             if !wallIsSpent {
@@ -336,9 +456,9 @@ public struct Game: Codable, Sendable {
         var out: [Claim] = []
         let hand = players[seat].hand
         switch rules {
-        case .chinese, .hongKong, .taiwanese:
-            if let score = handScore(for: seat, claimed: tile, robbing: rob), canGoOut(score) { out.append(.win) }
-            if rob || wallIsSpent { return out }
+        case .chinese, .hongKong, .taiwanese, .riichi:
+            if let score = handScore(for: seat, claimed: tile, robbing: rob), canGoOut(score), !isFuriten(seat) { out.append(.win) }
+            if rob || wallIsSpent || hasDeclaredRiichi(seat) { return out }
             let same = hand.filter { $0.face == tile.face }.count
             if same >= 2 { out.append(.pung) }
             if same >= 3 { out.append(.kong) }
@@ -410,8 +530,24 @@ public struct Game: Codable, Sendable {
 
     private mutating func performTurn(_ action: Action, _ seat: Seat, _ ev: inout [GameEvent]) throws {
         switch action {
-        case .discard(let id):
+        case .discard(let id), .riichi(let id):
             guard let i = players[seat].hand.firstIndex(where: { $0.id == id }) else { throw illegal("tile not in hand") }
+            let options = turnOptions(for: seat)
+            if let must = options?.mustDiscard, must != id { throw illegal("after riichi only the tile just drawn may be discarded") }
+            if case .riichi = action {
+                let face = players[seat].hand[i].face
+                guard let ready = options?.riichiDiscards, ready.contains(where: { rid in players[seat].hand.contains { $0.id == rid && $0.face == face } }) else {
+                    throw illegal("riichi needs a concealed hand that is ready after the discard")
+                }
+                // On the very first turn, before anyone has called, it is a double riichi.
+                let first = players.allSatisfy(\.melds.isEmpty) && (thrown?[seat].isEmpty ?? true)
+                riichi?[seat] = RiichiState(declared: true, double: first, ippatsu: true, tileID: id)
+                ev.append(.riichi(seat))
+            } else if hasDeclaredRiichi(seat) {
+                // A turn has gone round since declaring.
+                riichi?[seat].ippatsu = false
+            }
+            thrown?[seat].append(players[seat].hand[i].face)
             let tile = players[seat].hand.remove(at: i)
             discardOrder = pile.map(\.id) + [tile.id]
             players[seat].discards.append(tile)
@@ -436,6 +572,7 @@ public struct Game: Codable, Sendable {
             players[seat].hand.removeAll { $0.face == face }
             players[seat].melds.append(Meld(kind: .kong, tiles: tiles, face: face, concealed: true))
             ev.append(.kong(seat))
+            endIppatsu()
             kongChain = (kongChain ?? 0) + 1
             draw(seat, replacement: true, &ev)
 
@@ -470,6 +607,7 @@ public struct Game: Codable, Sendable {
             asked.contains($0) || !computeClaims($0, tile, from: from, rob: rob).isEmpty
         }
         if pending.isEmpty {
+            noteMissedWins(on: tile, from: from, winner: nil)
             if rob { completeAddKong(from, tile, &ev) } else { draw((from + 1) % 4, replacement: false, &ev) }
             return
         }
@@ -486,6 +624,7 @@ public struct Game: Codable, Sendable {
             let s = (w.from + k) % 4
             if let c = w.responses[s], c.priority > (best?.claim.priority ?? 0) { best = (s, c) }
         }
+        noteMissedWins(on: w.tile, from: w.from, winner: best?.claim == .win ? best?.seat : nil)
         guard let (seat, claim) = best else {
             if rob { completeAddKong(w.from, w.tile, &ev) } else { draw((w.from + 1) % 4, replacement: false, &ev) }
             return
@@ -512,6 +651,7 @@ public struct Game: Codable, Sendable {
         players[seat].melds.append(Meld(kind: kind, tiles: tiles, face: face, concealed: false,
                                         from: w.from, claimedTileID: w.tile.id))
         ev.append(.claimed(seat, kind))
+        endIppatsu()
         current = seat
         phase = .turn
         lastDrawnID = nil
@@ -530,6 +670,7 @@ public struct Game: Codable, Sendable {
         players[seat].melds[mi].tiles.append(tile)
         players[seat].melds[mi].kind = .kong
         ev.append(.kong(seat))
+        endIppatsu()
         kongChain = (kongChain ?? 0) + 1
         draw(seat, replacement: true, &ev)
     }
@@ -546,6 +687,7 @@ public struct Game: Codable, Sendable {
                 result = HandResult(winner: nil, loser: nil, selfDrawn: false, winningTile: nil,
                                     headline: "The wall ran out — no winner", lines: [], points: 0,
                                     payments: [0, 0, 0, 0], cardHandID: nil)
+                if rules == .riichi { settleExhaustiveDraw() }
                 ev.append(.wallExhausted)
                 return
             }
@@ -563,6 +705,8 @@ public struct Game: Codable, Sendable {
             break
         }
         drewAfterFlower = afterFlower
+        // Drawing ends a passing furiten, unless the player is locked into riichi.
+        if !hasDeclaredRiichi(seat) { missed?[seat] = false }
         drewReplacement = replacement
         canDeclare = true
         phase = .turn
@@ -575,6 +719,7 @@ public struct Game: Codable, Sendable {
         var points = 0
         var headline = ""
         var cardHandID: Int?
+        var riichiOutcome: (dealerKeeps: Bool, sticksLeft: Int)?
         let others = (0..<4).filter { $0 != seat }
         switch rules {
         case .chinese:
@@ -602,6 +747,24 @@ public struct Game: Codable, Sendable {
                 payments[seat] += pay
             }
             headline = "\(points) faan"
+        case .riichi:
+            let score = handScore(for: seat, claimed: claimed, robbing: rob, revealUra: true)!
+            points = score.total
+            lines = score.lines
+            let basic = RiichiScorer.basicPoints(han: score.total, fu: score.fu, yakuman: score.yakuman)
+            payments = RiichiScorer.payments(basic: basic, winner: seat, dealer: dealer, loser: loser, honba: honba ?? 0)
+            // Riichi stakes: each declarer puts in 1,000, and the winner takes everything on
+            // the table. A riichi whose own discard is won on never took effect.
+            var pot = sticks ?? 0
+            for s in 0..<4 where riichi?[s].declared == true {
+                if s == loser, let id = riichi?[s].tileID, id == claimed?.id { continue }
+                payments[s] -= 1000
+                pot += 1
+            }
+            payments[seat] += 1000 * pot
+            let name = RiichiScorer.limitName(han: score.total, fu: score.fu, yakuman: score.yakuman)
+            headline = name ?? "\(score.total) han \(score.fu) fu"
+            riichiOutcome = (seat == dealer, 0)
         case .taiwanese:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
             points = score.points
@@ -645,10 +808,32 @@ public struct Game: Codable, Sendable {
         result = HandResult(winner: seat, loser: loser, selfDrawn: loser == nil, winningTile: winningTile,
                             headline: headline, lines: lines, points: points, payments: payments,
                             cardHandID: cardHandID)
+        result?.dealerKeeps = riichiOutcome?.dealerKeeps
+        result?.sticksLeft = riichiOutcome?.sticksLeft
         claimWindow = nil
         current = seat
         phase = .finished
         ev.append(.won(seat))
+    }
+
+    /// Riichi: when the wall runs out, players with a ready hand collect from those without:
+    /// 3,000 in all. Riichi stakes stay on the table, and the dealer keeps the deal if ready.
+    private mutating func settleExhaustiveDraw() {
+        let ready = (0..<4).filter { !waitingFaces(for: $0).isEmpty }
+        var payments = [0, 0, 0, 0]
+        if (1...3).contains(ready.count) {
+            for s in 0..<4 {
+                payments[s] = ready.contains(s) ? 3000 / ready.count : -3000 / (4 - ready.count)
+            }
+        }
+        var pot = sticks ?? 0
+        for s in 0..<4 where riichi?[s].declared == true {
+            payments[s] -= 1000
+            pot += 1
+        }
+        result = HandResult(winner: nil, loser: nil, selfDrawn: false, winningTile: nil,
+                            headline: "Exhaustive draw", lines: [], points: 0, payments: payments, cardHandID: nil,
+                            dealerKeeps: ready.contains(dealer), sticksLeft: pot, readySeats: ready)
     }
 
     // MARK: Charleston

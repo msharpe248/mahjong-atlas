@@ -65,6 +65,10 @@ public struct Match: Codable, Sendable {
     /// how many hands in a row the present dealer has kept it. Optional so older saves load.
     private var dealPasses: Int?
     public private(set) var dealerStreak: Int?
+    /// Riichi: riichi stakes left on the table by a drawn hand, for the next winner.
+    public private(set) var sticks: Int?
+    /// Riichi: counters on the table, each adding 300 to the next win.
+    public private(set) var honba: Int?
     public var game: Game
     let seed: UInt64
     let firstDealer: Seat
@@ -76,7 +80,8 @@ public struct Match: Codable, Sendable {
         self.firstDealer = Int.random(in: 0..<4, using: &rng)
         self.game = Game(rules: config.rules, dealer: firstDealer, prevalentWind: .east, seed: seed &+ 1,
                          charleston: config.charleston)
-        self.game.minimumPoints = config.minimumPoints
+        self.game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
+        self.scores = [Int](repeating: config.rules.startingScore, count: 4)
     }
 
     public var currentHandRecorded: Bool { history.last?.number == handNumber }
@@ -94,11 +99,13 @@ public struct Match: Codable, Sendable {
     /// every four hands.
     public mutating func startNextHand() {
         guard currentHandRecorded, !isOver else { return }
+        let lastResult = game.result
         // Usually the deal passes on every hand. Under rules where the dealer can keep it,
         // it stays put after a dealer win or a drawn hand, and the round wind follows the deal.
         var passes = handNumber
         if config.rules.dealerRepeats {
-            let kept = game.result?.winner == nil || game.result?.winner == game.dealer
+            // The hand itself says so where the rule is subtler than "won or drew" (riichi).
+            let kept = game.result?.dealerKeeps ?? (game.result?.winner == nil || game.result?.winner == game.dealer)
             passes = (dealPasses ?? 0) + (kept ? 0 : 1)
             dealerStreak = kept ? (dealerStreak ?? 0) + 1 : 0
             dealPasses = passes
@@ -107,8 +114,17 @@ public struct Match: Codable, Sendable {
         let n = handNumber - 1
         game = Game(rules: config.rules, dealer: (firstDealer + passes) % 4, prevalentWind: Wind(rawValue: (passes / 4) % 4)!,
                     seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston)
-        game.minimumPoints = config.minimumPoints
+        game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         game.dealerStreak = dealerStreak
+        if config.rules == .riichi {
+            // A counter is added whenever the deal is kept or the hand was drawn, and the
+            // counters are cleared when another player wins.
+            sticks = lastResult?.sticksLeft ?? 0
+            let drawn = lastResult?.winner == nil
+            honba = (lastResult?.dealerKeeps == true || drawn) ? (honba ?? 0) + 1 : 0
+            game.honba = honba
+            game.sticks = sticks
+        }
     }
 
     /// Makes `seat` pay each of the other players `perOpponent` points at once, outside the

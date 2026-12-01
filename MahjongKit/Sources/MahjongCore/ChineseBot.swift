@@ -26,6 +26,8 @@ struct ChineseGoal: Sendable {
     var kind: Kind
     /// Simple enough for a beginner to chase.
     var basic = false
+    /// Only reachable with a concealed hand (riichi: a plain hand needs riichi to have a yaku).
+    var closedOnly = false
 
     var weight: Double { value <= 1 ? 0 : 5 * log2(Double(value)) }
     var isReal: Bool { value >= 6 }
@@ -121,6 +123,29 @@ extension ChineseGoal {
     }()
 }
 
+extension ChineseGoal {
+    /// What a riichi hand can aim for. A concealed hand always has riichi to fall back on, so
+    /// the plain hand is a real target, but only while nothing has been called. An open hand
+    /// needs a yaku of its own: simples, a value pung, a flush or all pungs.
+    static func riichi(seat: Wind, round: Wind) -> [ChineseGoal] {
+        var g: [ChineseGoal] = [ChineseGoal(name: "Concealed hand", value: 8, kind: .plain, basic: true, closedOnly: true)]
+        func pung(_ f: Int) -> RequiredSet { RequiredSet(chow: false, face: f, tiles: [f, f, f]) }
+        func mask(_ allowed: (Int) -> Bool) -> [Bool] { (0..<34).map(allowed) }
+        g.append(ChineseGoal(name: "All Simples", value: 6, kind: .filter(mask: mask { $0 < 27 && $0 % 9 != 0 && $0 % 9 != 8 }, pungsOnly: false), basic: true))
+        for face in Set([31, 32, 33, 27 + seat.rawValue, 27 + round.rawValue]).sorted() {
+            g.append(ChineseGoal(name: "Value Pung", value: 6, kind: .template([pung(face)], free: 3), basic: true))
+        }
+        g.append(ChineseGoal(name: "All Pungs", value: 8, kind: .filter(mask: mask { _ in true }, pungsOnly: true)))
+        for s in 0..<3 {
+            g.append(ChineseGoal(name: "Half Flush", value: 12, kind: .filter(mask: mask { $0 / 9 == s || $0 >= 27 }, pungsOnly: false)))
+            g.append(ChineseGoal(name: "Full Flush", value: 24, kind: .filter(mask: mask { $0 / 9 == s }, pungsOnly: false)))
+        }
+        g.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs))
+        g.append(ChineseGoal(name: "Thirteen Orphans", value: 88, kind: .thirteenOrphans))
+        return g
+    }
+}
+
 /// What a Chinese hand is working toward, for hints and the helper panel.
 public struct ChinesePlan: Sendable, Identifiable {
     public var name: String
@@ -159,6 +184,7 @@ struct ChineseBrain {
         switch game.rules {
         case .hongKong: all = ChineseGoal.hongKong
         case .taiwanese: all = ChineseGoal.taiwanese
+        case .riichi: all = ChineseGoal.riichi(seat: game.seatWind(seat), round: game.prevalentWind)
         default: all = ChineseGoal.all
         }
         self.goals = level == .beginner ? all.filter(\.basic) : all
@@ -176,6 +202,7 @@ struct ChineseBrain {
     /// Tiles still needed to finish `goal`, or nil if it is out of reach.
     func distance(_ goal: ChineseGoal, _ s: State) -> Int? {
         let careful = level == .expert
+        if goal.closedOnly && s.melds.contains(where: { !$0.concealed }) { return nil }
         switch goal.kind {
         case .plain:
             return Shanten.standard(s.counts, need: game.rules.setsInHand - s.melds.count)
@@ -329,6 +356,8 @@ struct ChineseBrain {
     func turn(_ rng: inout SeededRNG) -> Action {
         let options = game.turnOptions(for: seat) ?? TurnOptions()
         if options.canWin { return .declareWin }
+        // After riichi the hand is locked: the drawn tile goes straight back out.
+        if let must = options.mustDiscard { return .discard(must) }
         let s = state
         let ranked = rankDiscards(s, rng: &rng)
         let bestNow = ranked.first?.value ?? -1000
@@ -346,7 +375,14 @@ struct ChineseBrain {
         }
         let hand = game.players[seat].hand
         let face = ranked.first.map { TileFace(index: $0.face) } ?? hand[hand.count - 1].face
-        return .discard(hand.last { $0.face == face }!.id)
+        let tile = hand.last { $0.face == face }!
+        // Riichi whenever the chosen discard leaves a ready concealed hand. A beginner
+        // sometimes forgets.
+        if options.riichiDiscards.contains(where: { id in hand.contains { $0.id == id && $0.face == face } }),
+           level != .beginner || Bool.random(using: &rng) {
+            return .riichi(tile.id)
+        }
+        return .discard(tile.id)
     }
 
     func claim(_ rng: inout SeededRNG) -> Claim {

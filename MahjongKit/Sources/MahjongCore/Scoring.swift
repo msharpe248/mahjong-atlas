@@ -53,6 +53,7 @@ extension RuleSet {
         switch self {
         case .chinese: ChineseScorer.minimumPoints
         case .hongKong: HongKongScorer.minimumFaan
+        case .riichi: 1
         case .taiwanese, .american: 0
         }
     }
@@ -62,6 +63,7 @@ extension RuleSet {
         switch self {
         case .hongKong: "\(n) faan"
         case .taiwanese: "\(n) tai"
+        case .riichi: "\(n) han"
         default: "\(n) point\(n == 1 ? "" : "s")"
         }
     }
@@ -71,16 +73,32 @@ extension RuleSet {
         switch self {
         case .hongKong: "faan"
         case .taiwanese: "tai"
+        case .riichi: "han"
         default: "points"
         }
     }
+
+    /// Whether a match may drop the minimum (relaxed scoring). Riichi cannot: its minimum is
+    /// having a yaku at all, and its points are worked out from the yaku.
+    public var allowsRelaxed: Bool { standardMinimum > 0 && self != .riichi }
+    /// The score every player starts a match with.
+    public var startingScore: Int { self == .riichi ? 25_000 : 0 }
 
     /// Sets in a complete hand, beside the pair: four, or five in the sixteen-tile game.
     public var setsInHand: Int { self == .taiwanese ? 5 : 4 }
     /// Tiles each player holds between turns.
     public var handSize: Int { setsInHand * 3 + 1 }
     /// Tiles left in the wall when the hand is declared a draw.
-    public var reserve: Int { self == .taiwanese ? 16 : 0 }
-    /// The dealer keeps the deal after winning or after a drawn hand.
-    public var dealerRepeats: Bool { self == .taiwanese }
+    public var reserve: Int {
+        switch self {
+        case .taiwanese: 16
+        // The four replacement tiles for kongs. The ten indicator tiles of the dead wall are
+        // set aside at the deal and are not in the wall at all.
+        case .riichi: 4
+        default: 0
+        }
+    }
+    /// The dealer can keep the deal: after winning, and after a drawn hand (in riichi, only
+    /// a drawn hand the dealer was ready in).
+    public var dealerRepeats: Bool { self == .taiwanese || self == .riichi }
 }
