@@ -103,7 +103,8 @@ struct TidyDiscards: View {
         let d = layout.tile
         let recentStart = max(0, pile.count - TidyLayout.recentCount)
         let groups = Dictionary(grouping: pile.prefix(recentStart)) { TidyLayout.key(for: $0.face) }
-        let keys = Array(0..<34) + (look.american ? [34, 35] : [])
+        // Indian: a joker thrown away is a flower or season, and has a place of its own.
+        let keys = Array(0..<34) + (look.american ? [34, 35] : session.jokersCanBeTaken ? [34] : [])
         let last = session.game.lastDiscard?.id
         let block = layout.blockSize
         ZStack(alignment: .topLeading) {

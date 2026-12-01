@@ -66,6 +66,9 @@ public enum Action: Codable, Sendable, Hashable {
     case addKong(TileFace)
     /// American: swap a natural tile from the hand for a joker in someone's exposure.
     case exchangeJoker(handTileID: Int, owner: Seat, meldIndex: Int)
+    /// Indian: take a joker back from a set on the table by giving the real tile it stands
+    /// for, and put it straight down again with two tiles from the hand as a new pung or chow.
+    case recoverJoker(handTileID: Int, owner: Seat, meldIndex: Int, with: [Int])
     case claim(Claim)
     case charlestonPass([Int])
     case charlestonVote(Bool)
@@ -178,6 +181,8 @@ public struct HandResult: Codable, Sendable {
     public var title: String?
     /// Who deals the next hand, where the rules decide that from this one (Sichuan).
     public var nextDealer: Seat?
+    /// Indian: the winner's concealed tiles as tile ids, set by set with the pair last.
+    public var arrangement: [[Int]]?
     /// Riichi: anyone else who won on the same discard.
     public var otherWinners: [OtherWinner]?
 }
@@ -246,6 +251,8 @@ public struct TurnOptions: Sendable {
         public var handTileID: Int
         public var owner: Seat
         public var meldIndex: Int
+        /// Indian: the two tiles from the hand that go down with the joker as a new set.
+        public var with: [Int] = []
     }
 
     public var canWin = false

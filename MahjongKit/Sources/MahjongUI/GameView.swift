@@ -658,13 +658,13 @@ private struct HandTile: View {
                 }
             }
             .overlay(alignment: .topTrailing) {
-                // Filipino: a copy of the tile turned up after the deal is a joker.
-                if session.game.wildFace == tile.face {
+                // Filipino: a copy of the tile turned up after the deal is a joker. Indian: every
+                // flower and season is one.
+                if session.game.isWild(tile) && !tile.face.isJoker {
                     Image(systemName: "star.circle.fill")
                         .font(.system(size: max(11, width * 0.34)))
                         .foregroundStyle(look.theme.onAccent.color, look.theme.accent.color)
                         .padding(width * 0.04)
-                        .accessibilityLabel("joker")
                 }
             }
             .shadow(color: .black.opacity(selected ? 0.35 : 0.18), radius: selected ? 5 : 1.5, y: selected ? 4 : 1)
@@ -702,8 +702,13 @@ private struct HandTile: View {
             )
             .animation(.snappy(duration: 0.18), value: selected)
             .animation(.snappy(duration: 0.18), value: hovering)
+            // One element a tile, whatever is drawn over it: the star on a joker would
+            // otherwise be read, and counted, as a thing of its own.
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel((tile.isRed ? "Red " : "") + tile.face.name(american: look.american))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .accessibilityIdentifier("hand-tile")
+            .accessibilityValue(session.game.isWild(tile) && !tile.face.isJoker ? "joker" : "")
             .accessibilityHint(session.mode == .discard ? "Raises or lowers the tile. Use the Discard button to throw a raised tile." : "")
     }
 }
@@ -782,9 +787,15 @@ private struct HandValueChip: View {
             switch value {
             case .complete(let points, let exact):
                 let enough = points >= needed
-                Text("Hand value").foregroundStyle(.white)
-                Text("\(exact ? "" : "at most ")\(rules.amount(points))" + (enough ? "" : " (\(needed) needed)"))
-                    .foregroundStyle(enough ? look.theme.accent.color : short)
+                if rules == .indian {
+                    // Nothing to add up: the hand is complete, and that is all there is to say.
+                    Text("Your hand").foregroundStyle(.white)
+                    Text("complete").foregroundStyle(look.theme.accent.color)
+                } else {
+                    Text("Hand value").foregroundStyle(.white)
+                    Text("\(exact ? "" : "at most ")\(rules.amount(points))" + (enough ? "" : " (\(needed) needed)"))
+                        .foregroundStyle(enough ? look.theme.accent.color : short)
+                }
             case .waiting(let waits, let afterDiscard):
                 Text(afterDiscard ? "Discard it and win on" : "Wins on").foregroundStyle(.white)
                 ForEach(waits) { wait in
@@ -809,6 +820,8 @@ private struct HandValueChip: View {
     /// "7, or 9 drawn": the points for claiming the tile, then for drawing it yourself.
     private func label(_ wait: HandWait) -> String {
         if wait.unseen == 0 { return "none left" }
+        // Indian: every win counts the same, so say how many of the tile are still unseen.
+        if rules == .indian { return "\(wait.unseen) left" }
         return wait.onDiscard == wait.selfDrawn ? "\(wait.onDiscard)" : "\(wait.onDiscard), or \(wait.selfDrawn) drawn"
     }
 }

@@ -133,40 +133,16 @@ struct PlayerBadge: View {
                         .font(.system(size: (compact ? 12 : 13) * k, weight: .semibold))
                         .foregroundStyle(look.theme.text.color)
                         .lineLimit(1)
-                    if game.hasWon(seat) {
-                        // Sichuan: this player has gone out and is watching the rest.
-                        Text("Won")
-                            .font(.system(size: (compact ? 9 : 10) * k, weight: .heavy))
-                            .foregroundStyle(look.theme.onAccent.color)
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(look.theme.accent.color, in: Capsule())
-                    } else if let gone = session.voidedSuit(seat) {
-                        // The suit this player gave up: they will throw any tile of it.
-                        Text("no \(["萬", "●", "‖"][gone.rawValue])")
-                            .font(.system(size: (compact ? 9 : 10) * k, weight: .semibold))
-                            .foregroundStyle(look.theme.secondaryText.color)
-                            .accessibilityLabel("gave up \(GameSession.suitName(gone))")
-                    }
-                    if game.calling?[seat] == true && game.phase != .finished {
-                        // British: one tile from going out, which has to be said.
-                        Text("Calling")
-                            .font(.system(size: (compact ? 9 : 10) * k, weight: .heavy))
-                            .foregroundStyle(look.theme.onAccent.color)
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(look.theme.accent.color, in: Capsule())
-                    }
-                    if game.hasDeclaredRiichi(seat) {
-                        // The stake on the table, as a mark by the name.
-                        Text(session.readyTitle)
-                            .font(.system(size: (compact ? 9 : 10) * k, weight: .heavy))
-                            .foregroundStyle(look.theme.onAccent.color)
-                            .padding(.horizontal, 5).padding(.vertical, 1)
-                            .background(look.theme.accent.color, in: Capsule())
-                    }
+                    if !compact { marks(k) }
                 }
-                Text("\(session.runningScore(seat))")
-                    .font(.system(size: (compact ? 11 : 12) * k, weight: .medium).monospacedDigit())
-                    .foregroundStyle(look.theme.secondaryText.color)
+                HStack(spacing: 4) {
+                    Text("\(session.runningScore(seat))")
+                        .font(.system(size: (compact ? 11 : 12) * k, weight: .medium).monospacedDigit())
+                        .foregroundStyle(look.theme.secondaryText.color)
+                    // On a phone the name has the first line to itself, so that it is not cut
+                    // short to make room for a mark.
+                    if compact { marks(k) }
+                }
             }
         }
         .padding(.horizontal, 8)
@@ -175,7 +151,39 @@ struct PlayerBadge: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(look.theme.accent.color, lineWidth: active ? 2 : 0))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.runningScore(seat)) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(game.calling?[seat] == true ? ", calling" : "")\(active ? ", to play" : "")")
+        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.runningScore(seat)) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(game.calling?[seat] == true ? (session.rules == .indian ? ", fishing" : ", calling") : "")\(active ? ", to play" : "")")
+    }
+
+    /// The marks that go with a name: gone out, the suit given up, calling or fishing, ready.
+    /// A mark is short and has to be read whole, so it never gives way to the name.
+    @ViewBuilder private func marks(_ k: CGFloat) -> some View {
+        let game = session.game
+        if game.hasWon(seat) {
+            // Sichuan: this player has gone out and is watching the rest.
+            mark("Won", k)
+        } else if let gone = session.voidedSuit(seat) {
+            // The suit this player gave up: they will throw any tile of it.
+            Text("no \(["萬", "●", "‖"][gone.rawValue])")
+                .font(.system(size: (compact ? 9 : 10) * k, weight: .semibold))
+                .foregroundStyle(look.theme.secondaryText.color)
+                .accessibilityLabel("gave up \(GameSession.suitName(gone))")
+        }
+        if game.calling?[seat] == true && game.phase != .finished {
+            // British: one tile from going out, which has to be said. Indian: fishing.
+            mark(session.rules == .indian ? "Fishing" : "Calling", k)
+        }
+        // The stake on the table, as a mark by the name.
+        if game.hasDeclaredRiichi(seat) { mark(session.readyTitle, k) }
+    }
+
+    private func mark(_ text: String, _ k: CGFloat) -> some View {
+        Text(text)
+            .font(.system(size: (compact ? 9 : 10) * k, weight: .heavy))
+            .foregroundStyle(look.theme.onAccent.color)
+            .lineLimit(1)
+            .fixedSize()
+            .padding(.horizontal, 5).padding(.vertical, 1)
+            .background(look.theme.accent.color, in: Capsule())
     }
 }
 

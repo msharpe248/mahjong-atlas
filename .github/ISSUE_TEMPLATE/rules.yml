@@ -22,6 +22,7 @@ body:
         - Singaporean
         - British
         - Filipino
+        - Indian
         - American
     validations:
       required: true

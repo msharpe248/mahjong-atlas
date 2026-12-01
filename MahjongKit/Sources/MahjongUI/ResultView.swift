@@ -163,14 +163,19 @@ struct ResultView: View {
                     ForEach(meld.tiles) { TileView(face: $0.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: $0.isRed) }
                 }
             }
-            HStack(spacing: 1) {
-                ForEach(tiles) { t in
-                    TileView(face: t.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: t.isRed)
-                        .overlay {
-                            if t.id == result.winningTile?.id {
-                                RoundedRectangle(cornerRadius: width * 0.16).strokeBorder(Color.orange, lineWidth: 2.5)
+            // Indian: the concealed tiles set by set, so that a mixed chow or a crochet shows.
+            let byID = Dictionary(uniqueKeysWithValues: tiles.map { ($0.id, $0) })
+            let groups = result.arrangement.map { $0.map { $0.compactMap { byID[$0] } } } ?? [tiles]
+            ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
+                HStack(spacing: 1) {
+                    ForEach(group) { t in
+                        TileView(face: t.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: t.isRed)
+                            .overlay {
+                                if t.id == result.winningTile?.id {
+                                    RoundedRectangle(cornerRadius: width * 0.16).strokeBorder(Color.orange, lineWidth: 2.5)
+                                }
                             }
-                        }
+                    }
                 }
             }
         }
@@ -183,13 +188,16 @@ struct ResultView: View {
                     Text(session.naming(line.name)).font(.system(size: 15, weight: .semibold))
                     Text(line.detail).font(.system(size: 13)).foregroundStyle(.secondary)
                     Spacer()
-                    Text(line.doubles.map { "×\(1 << $0)" } ?? "\(line.points)").font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    // Indian: the lines after the first only say what the hand was made of.
+                    if !(session.rules == .indian && line.points == 0) {
+                        Text(line.doubles.map { "×\(1 << $0)" } ?? "\(line.points)").font(.system(size: 15, weight: .semibold).monospacedDigit())
+                    }
                 }
                 .padding(.vertical, 4)
                 Divider()
             }
             HStack {
-                Text("Hand value").font(.system(size: 15, weight: .bold))
+                Text(session.rules == .indian ? "Hand won" : "Hand value").font(.system(size: 15, weight: .bold))
                 Spacer()
                 Text("\(result.points)").font(.system(size: 17, weight: .heavy).monospacedDigit())
             }

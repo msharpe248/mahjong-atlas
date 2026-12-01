@@ -690,4 +690,72 @@ import MahjongCore
         #expect(!s.handTiles.contains { ids.contains($0.id) && $0.face.isJoker }, "a joker is never passed")
         s.stop()
     }
+
+    // MARK: Indian: taking a joker back
+
+    @MainActor private func indianSession(falseCallsCost: Bool = false) throws -> GameSession {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.falseCallPenalty = falseCallsCost
+        var match = Match(config: MatchConfig(rules: .indian, hands: 1), seed: 7)
+        match.game = try #require(DemoScenes.indianJoker(), "the scene should set itself up")
+        return GameSession(match: match, settings: settings, persists: false)
+    }
+
+    @Test @MainActor func takingAJokerBackOffersTheWaysAndThenDoesIt() throws {
+        let s = try indianSession()
+        #expect(s.mode == .discard && s.jokersCanBeTaken)
+        #expect(s.handTiles.count == 14 && s.jokerChoices.isEmpty)
+        // The 3, 4 and 5 of Characters three ways, the pairs of 2s and 8s, and the 8 and 9 of Bamboo.
+        #expect(s.turnOptions.jokerExchanges.count == 6)
+        s.takeJoker()
+        #expect(s.jokerChoices.count == 6, "with several ways, they are put up to choose from")
+        #expect(s.handTiles.count == 14, "and nothing has moved yet")
+        s.cancelJokerChoice()
+        #expect(s.jokerChoices.isEmpty)
+        s.takeJoker()
+        let eights = try #require(s.jokerChoices.first { x in x.with.allSatisfy { id in s.handTiles.contains { $0.id == id && $0.face == .suited(.bamboo, 8) } } })
+        s.exchange(eights)
+        #expect(s.jokerChoices.isEmpty)
+        #expect(s.handTiles.count == 11, "the 5 of Dots and the two 8s have gone to the table")
+        let mine = try #require(s.game.players[0].melds.first)
+        #expect(mine.kind == .pung && mine.tiles.filter(s.game.isWild).count == 1)
+        #expect(s.game.players[1].melds[0].tiles.allSatisfy { $0.face == .suited(.dots, 5) })
+        #expect(s.mode == .discard, "and it is still the player's turn to discard")
+        s.stop()
+    }
+
+    @Test @MainActor func theCoachPointsOutAJokerWorthTaking() throws {
+        let s = try indianSession()
+        s.requestHint()
+        guard case .recoverJoker(let give, let owner, _, let with) = try #require(s.hint) else {
+            Issue.record("the expert should take the joker back here; it suggested \(String(describing: s.hint))")
+            return
+        }
+        #expect(owner == 1 && with.count == 2)
+        #expect(Set(s.hintTileIDs) == Set([give] + with))
+        #expect(s.hintText?.hasPrefix("Take Joker: give your 5 Dots") == true)
+        s.stop()
+    }
+
+    @Test @MainActor func aWrongMahjongInIndianPlayCostsOnePointAndOtherWrongCallsNothing() throws {
+        // Without the option, a wrong call is only refused.
+        var s = try indianSession()
+        s.advancedOverride = true
+        s.call(.mahjong)
+        #expect(s.notice != nil && s.match.scores == [0, 0, 0, 0])
+        s.stop()
+        // With it, a hand is worth 1, so that is what a wrong Mahjong costs; a wrong Kong costs nothing.
+        s = try indianSession(falseCallsCost: true)
+        s.advancedOverride = true
+        s.call(.kong)
+        #expect(s.notice != nil && s.match.scores == [0, 0, 0, 0])
+        s.call(.mahjong)
+        #expect(s.match.scores == [-3, 1, 1, 1])
+        #expect(s.notice?.contains("you pay 1 point to each player") == true)
+        s.stop()
+    }
 }

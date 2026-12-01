@@ -156,7 +156,7 @@ public struct Tile: Hashable, Codable, Sendable, Identifiable {
 }
 
 public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
-    case chinese, hongKong, taiwanese, riichi, sichuan, singaporean, british, filipino, american
+    case chinese, hongKong, taiwanese, riichi, sichuan, singaporean, british, filipino, indian, american
 
     public var id: String { rawValue }
     public var title: String {
@@ -169,6 +169,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         case .singaporean: "Singaporean"
         case .british: "British"
         case .filipino: "Filipino"
+        case .indian: "Indian"
         case .american: "American"
         }
     }
@@ -182,6 +183,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         case .singaporean: "148 tiles · four animal tiles · payments on the spot for kongs and bonus pairs"
         case .british: "Points and doubles · one chow a hand · special hands · everyone settles with everyone"
         case .filipino: "Sixteen tiles · winds and dragons are flowers · extras add to the payment"
+        case .indian: "Mixed chows and crochets across the suits · flowers are jokers · the first Mahjong wins the hand"
         case .american: "152 tiles · jokers · Charleston · hands from the card"
         }
     }

@@ -199,6 +199,37 @@ import MahjongUI
             done.recordResult()
             render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/filipino-result-mac.png", scale: 1)
         }
+        if which == "all" || which == "indian" {
+            let match = midGame(.indian, seed: 8, minDiscards: 30)
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/indian-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/indian-phone-tall.png")
+            render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/indian-phone-wide.png")
+            // A finished hand, preferably one with a set across the suits to show.
+            var done = midGame(.indian, seed: 8, minDiscards: 10_000)
+            for seed in 8...60 {
+                done = midGame(.indian, seed: UInt64(seed), minDiscards: 10_000)
+                if done.game.result?.lines.contains(where: { $0.name.hasPrefix("Crochet") }) == true { break }
+            }
+            done.recordResult()
+            render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/indian-result-mac.png", scale: 1)
+            render(table(app, done, size: CGSize(width: 393, height: 780), result: true), to: out + "/indian-result-phone.png")
+            // The player's turn with a joker on the table that can be taken back.
+            if let scene = DemoScenes.indianJoker() {
+                var m = Match(config: MatchConfig(rules: .indian, hands: 4), seed: 8)
+                m.game = scene
+                render(table(app, m, size: CGSize(width: 1240, height: 820)), to: out + "/indian-joker-mac.png", scale: 1)
+                render(table(app, m, size: CGSize(width: 393, height: 780)), to: out + "/indian-joker-phone.png")
+                // And once Take Joker has been pressed, with the ways to do it on offer.
+                for size in [CGSize(width: 1240, height: 820), CGSize(width: 393, height: 780)] {
+                    let session = GameSession(match: m, settings: app.settings, persists: false)
+                    session.takeJoker()
+                    render(GameView(session: session).environment(app).frame(width: size.width, height: size.height),
+                           to: out + "/indian-joker-choice-\(Int(size.width)).png", scale: size.width > 500 ? 1 : 2)
+                }
+            } else {
+                print("the Indian joker scene could not be set up")
+            }
+        }
         if which == "store" {
             // The Mac pictures for the App Store: the table as a Mac window of 1440 by 900
             // points shows it, at twice the size so that they are sharp (2880 by 1800 pixels).
@@ -314,6 +345,8 @@ extension Screens {
             case .addKong(let f): session.kong(f, concealed: false)
             case .exchangeJoker(let id, let owner, let index):
                 if let x = session.turnOptions.jokerExchanges.first(where: { $0.handTileID == id && $0.owner == owner && $0.meldIndex == index }) { session.exchange(x) }
+            case .recoverJoker(let id, let owner, let index, let with):
+                if let x = session.turnOptions.jokerExchanges.first(where: { $0.handTileID == id && $0.owner == owner && $0.meldIndex == index && Set($0.with) == Set(with) }) { session.exchange(x) }
             case .claim(let c): session.claim(c)
             case .charlestonPass: session.passCharleston()
             case .charlestonVote(let yes): session.vote(yes)

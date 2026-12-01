@@ -22,7 +22,7 @@ struct HelpTopic: Identifiable, Hashable {
     var american = false
     var sections: [Section]
 
-    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, british, filipino, americanPlay, americanScoring, controls]
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, british, filipino, indian, americanPlay, americanScoring, controls]
 
     static let tiles = HelpTopic(
         id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
@@ -44,6 +44,7 @@ struct HelpTopic: Identifiable, Hashable {
             Section(heading: "Flowers and jokers", body: [
                 "There are eight flower tiles. In Chinese play a flower is set aside as a bonus point and replaced with a fresh tile. In American play flowers are ordinary tiles that many hands ask for, and all eight count as the same tile.",
                 "American sets add eight jokers, which can stand in for any tile in a group of three or more.",
+                "In Indian play the eight flowers and seasons are themselves the jokers, and stay in the hand.",
             ], tiles: [
                 Example(caption: "A flower and a joker", notation: "H J"),
             ]),
@@ -551,6 +552,71 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
         ])
 
+    static let indian = HelpTopic(
+        id: "indian", title: "Indian", icon: "point.3.connected.trianglepath.dotted",
+        summary: "Sets that run across the suits, flowers as jokers, and the first Mahjong wins.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "This is a race to a complete hand. Nothing is scored: the first player to call Mahjong wins the hand. What sets the game apart is that a set can run across the three suits.",
+            ], bullets: [
+                "A hand is four sets and a pair: fourteen tiles.",
+                "Beside the pung, the chow and the kong there are two more sets. A mixed chow is three numbers in a row with one tile from each suit. A crochet, also called a knit triple, is the same number in all three suits.",
+                "The pair is two identical tiles. It may instead be a knit pair, the same number in two suits, but only in a hand that also holds a crochet. The knit pair need not be the crochet's number.",
+                "Winds and dragons make only pungs, kongs and pairs.",
+            ], tiles: [
+                Example(caption: "Mixed chow: 2, 3, 4 with one tile from each suit", notation: "2s 3p 4m"),
+                Example(caption: "Crochet: the same number in all three suits", notation: "6m 6p 6s"),
+                Example(caption: "Not a set: two of the three tiles are from one suit", notation: "2s 3s 4m"),
+                Example(caption: "A complete hand. The sevens are a knit pair, allowed because of the crochet of sixes", notation: "6m 6p 6s 2s 3p 4m 111m EEE 7p 7s"),
+            ]),
+            Section(heading: "Claiming a discard", bullets: [
+                "Pung or kong from anyone; chow only from the player before you. Mahjong comes before a pung or kong, and those come before a chow.",
+                "A mixed chow or a crochet cannot be made with a discard. They are built from tiles you draw, and stay in your hand.",
+                "The exception is the tile that finishes your hand: you may call Mahjong on any discard that completes it, whatever set it completes.",
+                "A kong is four real tiles. After one you draw a tile from the back of the wall. Nothing is held back: play goes on to the last tile, and if nobody has gone out by then the hand is a draw.",
+            ]),
+            Section(heading: "Jokers", body: [
+                "The four flowers and four seasons are the jokers. They are not set aside: they stay in your hand, marked with a star.",
+            ], bullets: [
+                "A joker stands for one missing tile in a pung, a chow, a mixed chow or a crochet. One joker to a set.",
+                "A kong takes no joker, and nor does the pair, knit or not.",
+                "A joker can help you claim a discard: one tile like it and a joker make a pung, and one tile of the run and a joker make a chow.",
+                "A discarded joker is dead: nobody may take it, even to go out.",
+                "Taking a joker back: on your turn, if a pung or chow on the table has a joker in it and you hold the real tile it stands for, you may swap them, as long as you put the joker straight down again with two tiles from your hand as a new pung or chow. Press Take Joker and choose. You cannot take a joker just to keep it.",
+            ], tiles: [
+                Example(caption: "A joker as the 3 of Bamboo", notation: "2s 1h 4s"),
+                Example(caption: "A joker finishing a crochet", notation: "5m 5p 6h"),
+            ]),
+            Section(heading: "Fishing", body: [
+                "A player who needs one tile to finish is fishing. The game marks it beside the player's name as soon as a discard leaves their hand one tile away, and takes the mark off if that changes.",
+            ]),
+            Section(heading: "Winning and the match", bullets: [
+                "Call Mahjong on a tile you draw, or on a discard, that completes four sets and a pair.",
+                "Winning a hand counts 1. The match goes to whoever has won the most hands.",
+                "The deal passes to the right after every hand, whether it was won or drawn.",
+            ]),
+            Section(heading: "Options", bullets: [
+                "Play without jokers: the flowers and seasons are left out, which leaves 136 tiles. Every set has to be made of real tiles. Nothing else changes.",
+            ]),
+            Section(heading: "How this game reads the rules", body: [
+                "Mahjong in India is a game of house rules. This is the form with mixed chows, crochets and knit pairs, in which any four sets and a pair win. Where its rules are silent, this is what the game does.",
+            ], bullets: [
+                "There is no scoring in these rules. So that a match has a result, the game counts 1 for each hand won, and nothing is paid between players.",
+                "The rules say you must be fishing before you may call Mahjong. The game marks fishing for you whenever your hand is one tile away, so that never stops a win, even on your first draw.",
+                "You do not say which tile a joker stands for. In a chow, any tile that would complete the run can take its place: beside a 4 and a 5, either the 3 or the 6.",
+                "A joker may be taken back from any player's pung or chow on the table, your own included. The rules say only “from an exposed set”.",
+                "If taking a joker back completes your hand, you may call Mahjong at once.",
+                "A crochet with a joker in it is still a crochet, and allows a knit pair.",
+                "A hand may hold any number of chows, mixed chows and crochets.",
+                "A pung on the table with a joker in it cannot be made into a kong. A tile added to a pung of real tiles may be taken by a player who goes out on it.",
+                "Only one player wins on a discard: the nearest in turn after the player who threw it.",
+                "You may go out on a tile you discarded or let pass earlier.",
+                "A drawn hand counts for nobody. The winds of the seats and of the round have no effect.",
+                "In advanced play with False Calls Cost Points on, a wrong Mahjong costs 1 to each of the other players and other wrong calls cost nothing, since a whole hand is worth only 1.",
+                "Not included: the club games played in India from a list of special hands, with a different rule for each round, a goulash, a kitty and bought discards. This game plays the one form described here.",
+            ]),
+        ])
+
     static let americanPlay = HelpTopic(
         id: "american-play", title: "American: How to Play", icon: "play.circle.fill",
         summary: "Match a hand on the card, with jokers and the Charleston.", american: true,
@@ -635,7 +701,7 @@ struct HelpTopic: Identifiable, Hashable {
             ], bullets: [
                 "After every discard you get a few seconds to call it. The bar under the buttons shows the time running out. Do nothing, or press Pass, and play moves on.",
                 "The call buttons are the same every time, whether or not you can use the tile.",
-                "On your own turn, Mahjong and Kong (or Joker, in American play) are always offered. For a kong or a joker swap, raise the tile first if there is more than one possibility.",
+                "On your own turn, Mahjong and Kong (or Joker, in American play) are always offered. For a kong or a joker swap, raise the tile first if there is more than one possibility. Indian play with jokers offers Joker as well as Kong, and shows the ways to take a joker back for you to choose from.",
                 "A call you cannot make is refused and you are told why. There is no penalty unless you switch on False Calls Cost Points in Settings. Then a wrong Mahjong pays 10 points to each of the other players, and any other wrong call pays 2 to each. Being told to raise a tile first is not a false call.",
                 "The window is longer at a relaxed pace and shorter at a fast one.",
             ]),

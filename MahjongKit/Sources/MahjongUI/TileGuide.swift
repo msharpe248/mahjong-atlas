@@ -54,7 +54,7 @@ struct TileGuideEntry: Identifiable, Hashable {
               note: "Four of each. The white dragon is a blank or framed tile; American players call it Soap and also use it as a zero.",
               entries: honors(31, [("紅中", "hóng zhōng", "Red"), ("發財", "fā cái", "Green"), ("白板", "bái bǎn", "Soap")])),
         Group(title: "Flowers",
-              note: "One of each. In Chinese play each is a bonus point; in American play all eight flowers and seasons count as the same tile, Flower.",
+              note: "One of each. In Chinese play each is a bonus point; in American play all eight flowers and seasons count as the same tile, Flower. In Indian play they are the jokers.",
               entries: honors(34, [("梅", "méi", "Flower"), ("蘭", "lán", "Flower"), ("菊", "jú", "Flower"), ("竹", "zhú", "Flower")])),
         Group(title: "Seasons",
               note: "One of each. They behave exactly like the flowers.",
@@ -63,7 +63,7 @@ struct TileGuideEntry: Identifiable, Hashable {
               note: "Singaporean sets only, one of each. They are bonus tiles like the flowers. The cat catches the mouse and the rooster eats the centipede: holding either pair is paid at once.",
               entries: honors(43, [("貓", "māo", nil), ("鼠", "shǔ", nil), ("雞", "jī", nil), ("蜈蚣", "wú gōng", nil)])),
         Group(title: "Joker",
-              note: "American sets have eight jokers, which can stand in for any tile in a group of three or more. A British goulash adds four, which can stand for any tile at all.",
+              note: "American sets have eight jokers, which can stand in for any tile in a group of three or more. A British goulash adds four, which can stand for any tile at all. Indian play has no joker tile of its own: the flowers and seasons are its jokers.",
               entries: [TileGuideEntry(face: .joker, english: "Joker", chinese: "百搭", pinyin: "bǎi dā", american: nil)]),
     ]
 }

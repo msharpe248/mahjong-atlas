@@ -25,12 +25,22 @@ struct ActionBar: View {
                 message(text, icon: "exclamationmark.circle.fill")
                     .accessibilityIdentifier("short-of-points")
             }
-            if stacked {
+            if !session.jokerChoices.isEmpty {
+                // Choosing how to take a joker back: the ways need a row to themselves, and
+                // scroll sideways where there are more than fit.
+                prompt.frame(maxWidth: compact ? .infinity : nil, alignment: .leading)
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 6) { jokerChoiceButtons }
+                    ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { jokerChoiceButtons } }
+                }
+            } else if stacked {
                 prompt.frame(maxWidth: .infinity, alignment: .leading)
                 // Sort gives way when the calls on offer fill the row.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 6) { buttons(withSort: true) }
                     HStack(spacing: 6) { buttons(withSort: false) }
+                    // More ways to call than the row holds (a joker adds chows): they scroll.
+                    ScrollView(.horizontal, showsIndicators: false) { HStack(spacing: 6) { buttons(withSort: false) } }
                 }
                 .frame(maxWidth: .infinity, alignment: .trailing)
             } else {
@@ -68,6 +78,7 @@ struct ActionBar: View {
             return "\(session.name(game.current)) to play"
         case .discard:
             if session.inRiichi { return session.turnOptions.canWin ? "\(session.readyTitle): this tile wins" : "\(session.readyTitle): waiting to win" }
+            if !session.jokerChoices.isEmpty { return "Take Joker: the tile you give, and the set you put down" }
             return game.lastDrawnID == nil ? "Discard a tile" : "Your turn"
         case .claim:
             guard let w = game.claimWindow else { return nil }
@@ -118,7 +129,13 @@ struct ActionBar: View {
                     .disabled(true)
             }
         case .discard:
-            if session.advanced { advancedTurnButtons(withSort: withSort) } else { turnButtons(withSort: withSort) }
+            if !session.jokerChoices.isEmpty {
+                jokerChoiceButtons
+            } else if session.advanced {
+                advancedTurnButtons(withSort: withSort)
+            } else {
+                turnButtons(withSort: withSort)
+            }
         case .claim:
             sortButton(withSort)
             if session.advanced { advancedClaimButtons } else { claimButtons }
@@ -172,13 +189,41 @@ struct ActionBar: View {
         ForEach(o.addKongs, id: \.self) { face in
             TableButton("Add to Kong \(face.name(american: american))", key: "k") { session.kong(face, concealed: false) }
         }
-        ForEach(o.jokerExchanges, id: \.self) { x in
-            TableButton("Swap joker (\(session.name(x.owner)))", systemImage: "arrow.left.arrow.right", key: "j") { session.exchange(x) }
+        if session.rules == .indian {
+            // One button, however many ways there are; the ways are offered once it is pressed.
+            if !o.jokerExchanges.isEmpty {
+                TableButton(compact ? "Joker" : "Take Joker", systemImage: compact ? nil : "arrow.left.arrow.right", key: "j") { session.takeJoker() }
+                    .accessibilityLabel("Take Joker")
+                    .accessibilityIdentifier("take-joker")
+            }
+        } else {
+            ForEach(o.jokerExchanges, id: \.self) { x in
+                TableButton("Swap joker (\(session.name(x.owner)))", systemImage: "arrow.left.arrow.right", key: "j") { session.exchange(x) }
+            }
         }
         sortButton(withSort)
-        TableButton("Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }
+        // On a phone, anything else on offer leaves no room for the word.
+        let crowded = compact && (o.canWin || o.canAbort || !o.riichiDiscards.isEmpty || !o.concealedKongs.isEmpty || !o.addKongs.isEmpty || !o.jokerExchanges.isEmpty)
+        TableButton(crowded ? "" : "Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }
+            .accessibilityLabel("Hint")
         TableButton("Discard", prominent: !o.canWin, key: .return) { session.discardSelected() }
             .disabled(session.selection.count != 1 && o.mustDiscard == nil)
+    }
+
+    /// Indian: the ways to take a joker back, each shown as the tile given and the set that
+    /// goes down with the joker.
+    @ViewBuilder private var jokerChoiceButtons: some View {
+        TableButton("Cancel", key: .escape) { session.cancelJokerChoice() }
+        let hand = session.game.players[session.seat].hand
+        ForEach(session.jokerChoices, id: \.self) { x in
+            let give = hand.first { $0.id == x.handTileID }?.face
+            let melds = session.game.players[x.owner].melds
+            let joker = (x.meldIndex < melds.count ? melds[x.meldIndex].tiles.first { session.game.isWild($0) }?.face : nil) ?? .flower(1)
+            let set = hand.filter { x.with.contains($0.id) }.map(\.face).sorted() + [joker]
+            if let give {
+                JokerChoiceButton(give: give, set: set, from: x.owner == session.seat ? "your own set" : session.name(x.owner)) { session.exchange(x) }
+            }
+        }
     }
 
     @ViewBuilder private var claimButtons: some View {
@@ -222,6 +267,8 @@ struct ActionBar: View {
             TableButton("Joker", systemImage: compact ? nil : "arrow.left.arrow.right", key: "j") { session.call(.joker) }
         } else {
             TableButton("Kong", key: "k") { session.call(.kong) }
+            // Indian: always offered, like the other calls, where jokers are in play.
+            if session.jokersCanBeTaken { TableButton("Joker", key: "j") { session.call(.joker) } }
         }
         if session.turnOptions.canAbort {
             TableButton("Nine Terminals", key: "9") { session.abortHand() }
@@ -317,6 +364,38 @@ struct TableButton: View {
         } else {
             button
         }
+    }
+}
+
+/// One way of taking a joker back: the tile given for it, and the set that goes down with it.
+private struct JokerChoiceButton: View {
+    @Environment(\.look) private var look
+    var give: TileFace
+    var set: [TileFace]
+    var from: String
+    var action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 4) {
+                TileView(face: give, width: 18, style: look.tiles, showIndex: false, american: false)
+                Image(systemName: "arrow.right")
+                    .font(.system(size: 11, weight: .bold))
+                    .foregroundStyle(look.theme.onAccent.color)
+                HStack(spacing: 1) {
+                    ForEach(Array(set.enumerated()), id: \.offset) { _, f in
+                        TileView(face: f, width: 18, style: look.tiles, showIndex: false, american: false)
+                    }
+                }
+            }
+            .padding(.horizontal, 10)
+            .frame(minHeight: 36)
+            .background(look.theme.accent.color, in: Capsule())
+            .contentShape(Capsule())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("Give the \(give.name()) for the joker in \(from), and put down " + set.map { $0.isFlower ? "the joker" : $0.name() }.joined(separator: ", "))
+        .accessibilityIdentifier("joker-choice")
     }
 }
 

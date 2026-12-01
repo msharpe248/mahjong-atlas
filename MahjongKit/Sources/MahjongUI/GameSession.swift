@@ -102,6 +102,11 @@ public final class GameSession {
     /// The ways to make the call just announced, when there is more than one (which chow, or
     /// how many jokers to use).
     public private(set) var callChoices: [Claim] = []
+    /// Indian: the ways to take a joker back from the table, once the player has asked to and
+    /// there is more than one: which tile to give, and which set to put down with the joker.
+    public private(set) var jokerChoices: [TurnOptions.JokerExchange] = []
+    /// Indian, with the flowers in play: jokers can be taken back from sets on the table.
+    public var jokersCanBeTaken: Bool { rules == .indian && !config.activeHouseRules.contains(.indianNoJokers) }
     /// The window for calling the current discard: when it opened and how long it stays open.
     public private(set) var callWindow: (start: Date, duration: TimeInterval)?
     private var timedTileID: Int?
@@ -191,6 +196,7 @@ public final class GameSession {
         case .discard(let id), .riichi(let id): [id]
         case .charlestonPass(let ids): ids
         case .exchangeJoker(let id, _, _): [id]
+        case .recoverJoker(let id, _, _, let with): [id] + with
         case .claim(.chow(let ids)), .claim(.expose(let ids)): ids
         default: []
         }
@@ -208,6 +214,8 @@ public final class GameSession {
         case .declareWin: return "Declare Mahjong!"
         case .concealedKong(let f), .addKong(let f): return "Declare a kong of \(f.name(american: isAmerican))"
         case .exchangeJoker(let id, let owner, _): return "Swap your \(tileName(id)) for \(name(owner))'s joker"
+        case .recoverJoker(let id, let owner, _, _):
+            return "Take Joker: give your \(tileName(id)) for \(owner == seat ? "your own" : name(owner) + "'s") joker, and set it down with the other marked tiles"
         case .claim(.pass): return "Let this one go"
         case .claim(.win): return "Call Mahjong!"
         case .claim(.pung): return "Call Pung"
@@ -339,6 +347,7 @@ public final class GameSession {
             let gone = game.hasGoneBy(w.tile.face, for: seat) && handTiles.filter { $0.face == w.tile.face }.count >= 2
             choose(options.filter { $0 == .pung }, otherwise: gone
                    ? "A \(tile) has already gone by since your last turn, so you cannot pung one until you have drawn."
+                   : jokersCanBeTaken ? "To pung the \(tile) you need two of them in your hand, or one and a joker."
                    : "To pung the \(tile) you need two of them in your hand.")
         case .kong:
             choose(options.filter { $0 == .kong }, otherwise: "To kong the \(tile) you need three of them in your hand.")
@@ -383,6 +392,13 @@ public final class GameSession {
             } else {
                 refuse("Raise one of the tiles you want to kong, then press Kong.")
             }
+        case .joker where rules == .indian:
+            let swaps = o.jokerExchanges
+            if swaps.isEmpty {
+                refuse("There is no joker you can take back. You need the tile it stands for, and two more tiles to put down with it as a pung or chow.", falseCall: call)
+            } else {
+                takeJoker()
+            }
         case .joker:
             let swaps = o.jokerExchanges
             if swaps.isEmpty {
@@ -425,13 +441,17 @@ public final class GameSession {
     private func refuse(_ reason: String, falseCall: Call? = nil) {
         var text = reason
         if let falseCall, settings.falseCallPenalty {
-            let each = falseCall == .mahjong ? Self.falseMahjongPenalty : Self.falseCallPenalty
+            // Indian: a hand won counts one, so a wrong Mahjong costs one and nothing else is charged.
+            let each = rules == .indian ? (falseCall == .mahjong ? 1 : 0)
+                : falseCall == .mahjong ? Self.falseMahjongPenalty : Self.falseCallPenalty
             // One penalty for each tile or turn the call was wrongly made on.
             let key = "\(match.handNumber)-\(game.claimWindow?.tile.id ?? -1)-\(game.lastDrawnID ?? -1)-\(falseCall)"
-            if penalised.insert(key).inserted {
+            if each == 0 {
+                // Nothing to pay under these rules.
+            } else if penalised.insert(key).inserted {
                 match.penalise(seat, perOpponent: each, reason: reason)
                 if persists { MatchStore.save(match) }
-                text += " False call: you pay \(each) points to each player."
+                text += " False call: you pay \(each) point\(each == 1 ? "" : "s") to each player."
             } else {
                 text += " (Already paid for.)"
             }
@@ -569,8 +589,22 @@ public final class GameSession {
     }
     public func kong(_ face: TileFace, concealed: Bool) { perform(concealed ? .concealedKong(face) : .addKong(face)) }
     public func exchange(_ x: TurnOptions.JokerExchange) {
-        perform(.exchangeJoker(handTileID: x.handTileID, owner: x.owner, meldIndex: x.meldIndex))
+        if x.with.isEmpty {
+            perform(.exchangeJoker(handTileID: x.handTileID, owner: x.owner, meldIndex: x.meldIndex))
+        } else {
+            perform(.recoverJoker(handTileID: x.handTileID, owner: x.owner, meldIndex: x.meldIndex, with: x.with))
+        }
     }
+
+    /// Indian: take a joker back from the table. With one way to do it, it is done; with
+    /// several, they are put up to choose from.
+    public func takeJoker() {
+        let swaps = turnOptions.jokerExchanges
+        guard mode == .discard, !swaps.isEmpty else { return }
+        if swaps.count == 1 { exchange(swaps[0]) } else { jokerChoices = swaps }
+    }
+
+    public func cancelJokerChoice() { jokerChoices = [] }
     public func claim(_ c: Claim) {
         if c != .win, rules == .sichuan, game.wall.count <= 4, claimOptions.contains(.win) {
             refuse("With four tiles or fewer left in the wall, a hand that can win has to.")
@@ -734,6 +768,7 @@ public final class GameSession {
         hint = nil
         notice = nil
         callChoices = []
+        jokerChoices = []
         refresh()
         if persists { MatchStore.save(match) }
         advance()
@@ -768,7 +803,7 @@ public final class GameSession {
             say("\(name(s)): Kong!")
         case .jokerExchanged(let s):
             effect = .jokerSwap
-            say("\(name(s)) swapped for a joker")
+            say(rules == .indian ? (s == seat ? "You took a joker back" : "\(name(s)) took a joker back") : "\(name(s)) swapped for a joker")
         case .flower(let s):
             effect = .flower
             if s != seat { say("\(name(s)) drew a flower") }
@@ -943,6 +978,44 @@ public final class GameSession {
     }
 }
 
+/// Positions set up by hand, for demos, screenshots and tests of things that seldom come up
+/// at a chosen moment.
+public enum DemoScenes {
+    /// Indian: your turn, with a pung on the table that has a joker in it, the real tile to
+    /// take the joker's place in your hand, and several pairs of tiles to put down with it.
+    public static func indianJoker() -> Game? {
+        let hands = ["5p 345m 22s 88s 9s 1p ESW", "5p 1h 19m 19p 19s NN CFP", "19m 19p 19s EE SS WW C", "5p 2m 67m 2p 67p 34s 6s NN F"]
+            .map(TileFace.parse)
+        // Drawn in this order; the rest of the set follows, shuffled the same way every time.
+        let draws = TileFace.parse("9m 7s 1m 6p")
+        var rest = RuleSet.indian.makeTiles().map(\.face)
+        for face in hands.flatMap({ $0 }) + draws {
+            if let i = rest.firstIndex(of: face) { rest.remove(at: i) }
+        }
+        var rng = SeededRNG(seed: 5)
+        rest.shuffle(using: &rng)
+        var game = Game(rules: .indian, hands: hands, wall: rest + draws.reversed(), dealer: 3)
+        func tile(_ seat: Seat, _ face: String) -> Int? {
+            game.players[seat].hand.first { $0.face == TileFace.parse(face)[0] }?.id
+        }
+        do {
+            // The dealer throws a 5 of Dots, and the player after you pungs it with a joker.
+            guard let thrown = tile(3, "5p") else { return nil }
+            try game.apply(.discard(thrown), by: 3)
+            try game.apply(.claim(.pung), by: 1)
+            // Then a round of discards that nobody can use brings the turn to you.
+            for (seat, face) in [(1, "C"), (2, "7s"), (3, "1m")] {
+                guard let id = tile(seat, face) else { return nil }
+                try game.apply(.discard(id), by: seat)
+            }
+        } catch {
+            return nil
+        }
+        guard game.phase == .turn, game.current == 0, game.turnOptions(for: 0)?.jokerExchanges.isEmpty == false else { return nil }
+        return game
+    }
+}
+
 /// App-wide state shared by every screen.
 @MainActor @Observable
 public final class AppModel {
@@ -983,6 +1056,10 @@ public final class AppModel {
             // `--goulash` deals the British hand that follows a drawn one.
             if rules == .british && args.contains("--goulash") {
                 match.game = Game(rules: .british, dealer: match.game.dealer, seed: seed, goulash: true)
+            }
+            // `--joker-on-table` opens an Indian hand at a turn where a joker can be taken back.
+            if rules == .indian && args.contains("--joker-on-table"), let scene = DemoScenes.indianJoker() {
+                match.game = scene
             }
             // A demo never touches the player's saved match or statistics.
             let demo = GameSession(match: match, settings: settings, persists: false)

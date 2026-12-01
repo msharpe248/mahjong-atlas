@@ -199,6 +199,11 @@ extension ChineseGoal {
 }
 
 extension ChineseGoal {
+    /// What an Indian hand can aim for: there is no scoring, so only finishing first matters.
+    static let indian: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 4, kind: .plain, basic: true)]
+}
+
+extension ChineseGoal {
     /// What a British hand can aim for. Any complete hand goes out, but it may hold only one
     /// chow, so the usual target is pungs; a one-suit hand doubles, and the special hands
     /// that come up most are worth knowing.
@@ -263,6 +268,7 @@ struct ChineseBrain {
         case .singaporean: all = ChineseGoal.singaporean
         case .british: all = ChineseGoal.british
         case .filipino: all = ChineseGoal.filipino
+        case .indian: all = ChineseGoal.indian
         default: all = ChineseGoal.all
         }
         if game.plays(.sevenPairs) || game.plays(.singaporeSevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }
@@ -282,6 +288,11 @@ struct ChineseBrain {
 
     /// Tiles still needed to finish `goal`, or nil if it is out of reach.
     func distance(_ goal: ChineseGoal, _ s: State) -> Int? {
+        // Indian: sets run across the suits and a joker fits only some of them, so the count
+        // is made with the jokers in it.
+        if game.rules == .indian {
+            return IndianScorer.distance(s.counts, need: game.rules.setsInHand - s.melds.count, jokers: s.jokers)
+        }
         guard s.jokers > 0 else { return naturalDistance(goal, s) }
         // Thirteen different tiles leave no room for a wild one to be a second copy, but the
         // estimate is close enough: each joker is one tile fewer to find.
@@ -414,6 +425,15 @@ struct ChineseBrain {
         if c[f] >= 2 { v += 0.4 }
         if pos > 0 && c[f - 1] > 0 { v += 0.3 }
         if pos < 8 && c[f + 1] > 0 { v += 0.3 }
+        if game.rules == .indian {
+            // The other suits count too: the same number for a crochet, a neighbour for a mixed chow.
+            for suit in 0..<3 where suit != f / 9 {
+                let g = suit * 9 + pos
+                if c[g] > 0 { v += 0.25 }
+                if pos > 0 && c[g - 1] > 0 { v += 0.15 }
+                if pos < 8 && c[g + 1] > 0 { v += 0.15 }
+            }
+        }
         return v
     }
 
@@ -509,6 +529,22 @@ struct ChineseBrain {
             next.counts[face.index] -= 1
             if value(next, goals: candidates) >= bestNow - 1 { return .addKong(face) }
         }
+        // Indian: take a joker back from the table when the hand is nearer for it.
+        if !options.jokerExchanges.isEmpty, let far = distance(goals[0], s) {
+            var best: (swap: TurnOptions.JokerExchange, distance: Int)?
+            let held = game.players[seat].hand
+            for x in options.jokerExchanges {
+                var next = s
+                for id in [x.handTileID] + x.with {
+                    if let f = held.first(where: { $0.id == id })?.face.index, f < 34 { next.counts[f] -= 1 }
+                }
+                next.melds.append(ChineseMeld(.pung, TileFace(index: 0)))
+                if let d = distance(goals[0], next), d < min(far, best?.distance ?? .max) { best = (x, d) }
+            }
+            if let best {
+                return .recoverJoker(handTileID: best.swap.handTileID, owner: best.swap.owner, meldIndex: best.swap.meldIndex, with: best.swap.with)
+            }
+        }
         let hand = game.players[seat].hand
         let face = ranked.first.map { TileFace(index: $0.face) } ?? hand[hand.count - 1].face
         let tile = hand.last { $0.face == face }!
@@ -544,9 +580,12 @@ struct ChineseBrain {
                 next.jokers -= want - own
                 next.melds.append(ChineseMeld(option == .pung ? .pung : .kong, tile.face))
             case .chow(let ids):
-                let faces = game.players[seat].hand.filter { ids.contains($0.id) }.map(\.face)
+                let used = game.players[seat].hand.filter { ids.contains($0.id) }
+                // Indian: one of the two may be a joker.
+                next.jokers -= used.filter(game.isWild).count
+                let faces = used.filter { !game.isWild($0) }.map(\.face)
                 for x in faces { next.counts[x.index] -= 1 }
-                next.melds.append(ChineseMeld(.chow, min(tile.face, faces.min()!)))
+                next.melds.append(ChineseMeld(.chow, min(tile.face, faces.min() ?? tile.face)))
             default:
                 continue
             }

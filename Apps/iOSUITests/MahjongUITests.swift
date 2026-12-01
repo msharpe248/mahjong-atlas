@@ -305,6 +305,41 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testAnIndianHandKeepsItsFlowersAsJokersAndPlaysThrough() {
+        var app = launch("--demo", "indian", "--seed", "8")
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+        let count = handTiles(app).count
+        let labels = handTiles(app).allElementsBoundByIndex.map { "\($0.label) [\($0.elementType.rawValue)]" }
+        XCTAssertTrue(count == 13 || count == 14, "An Indian hand is thirteen tiles, or fourteen on your turn; found \(count): \(labels)")
+        attach(app, "indian-table")
+        app.terminate()
+        app = launch("--demo", "indian", "--seed", "8", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        attach(app, "indian-result")
+    }
+
+    @MainActor
+    func testTakingAJokerBackFromTheTableInIndianPlay() {
+        let app = launch("--demo", "indian", "--joker-on-table")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+        let take = app.buttons["take-joker"]
+        XCTAssertTrue(take.waitForExistence(timeout: 5), "With a joker on the table and its tile in hand, Take Joker should be offered")
+        attach(app, "indian-take-joker")
+        take.tap()
+        let choices = app.buttons.matching(identifier: "joker-choice")
+        XCTAssertTrue(choices.firstMatch.waitForExistence(timeout: 5), "Pressing it should show the ways to do it")
+        XCTAssertEqual(choices.count, 6, "Six pairs of tiles could go down with the joker")
+        XCTAssertTrue(app.buttons["Cancel"].exists)
+        attach(app, "indian-joker-choices")
+        choices.firstMatch.tap()
+        // The tile given and the two put down with the joker have left the hand.
+        waitForCount(tiles, 11)
+        XCTAssertFalse(choices.firstMatch.exists)
+        attach(app, "indian-joker-taken")
+    }
+
+    @MainActor
     func testHelpSaysHowTheGameReadsRulesThatVary() {
         let app = launch("--sheet", "help")
         // The topic is some way down the list of topics; scroll to it.

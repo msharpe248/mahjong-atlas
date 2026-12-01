@@ -58,7 +58,7 @@ Nothing has been pushed anywhere yet; the repository exists only on this Mac. Wh
 
    ```
    gh repo create msharpe248/mahjong-atlas --public --source=. --remote=origin \
-       --description "The four-player game of mahjong for iPhone, iPad and Mac. Nine rule sets."
+       --description "The four-player game of mahjong for iPhone, iPad and Mac. Ten rule sets."
    git push -u origin master
    ```
 

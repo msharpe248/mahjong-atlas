@@ -164,6 +164,18 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
+            case .indian: ScoringTable(rows: IndianGroup.allCases.map(ScoringRow.init), search: search, intro: "A hand is four sets and a pair. Beside pungs, chows and kongs, a set may run across the suits: a mixed chow or a crochet. There is no scoring and no minimum: the first player to complete a hand wins it, and the match counts hands won.") {
+                Section("Jokers") {
+                    Text("The four flowers and four seasons are jokers, unless the match is played without them. They stay in your hand, marked with a star.")
+                    Text("A joker stands for one missing tile in a pung, a chow, a mixed chow or a crochet: one joker to a set. A kong and a pair take none.")
+                    Text("A discarded joker is dead. On your turn you may take a joker back from a pung or chow on the table by giving the tile it stands for, if you put it straight down again with two of your own tiles as a new pung or chow.")
+                }
+                .font(.subheadline)
+                Section("Fishing") {
+                    Text("A player one tile from a complete hand is fishing. The game marks it beside the player's name.")
+                }
+                .font(.subheadline)
+            }
             case .american: CardList(search: search)
             }
         }
@@ -218,6 +230,10 @@ struct ScoringRow: Identifiable {
         rows += BritishHand.allCases.map { ScoringRow($0.name, $0.worthText, group: special, $0.summary) }
         return rows
     }()
+
+    init(_ g: IndianGroup) {
+        (id, name, localName, value, group, summary, valueText) = (g.rawValue, g.name, "", 0, g.section.rawValue, g.summary, g.size)
+    }
 
     init(_ f: FilipinoBonus) {
         (id, name, localName, value, group, summary) = (f.rawValue, f.name, f.localName, f.value, f.group.rawValue, f.summary)
