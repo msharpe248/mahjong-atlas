@@ -296,7 +296,10 @@ private struct SideOpponent: View {
             // Four tiles across a wide strip. In a narrower one, three across at a size that can
             // be read: a kong then shrinks to fit, and the flowers wrap sooner.
             let tile = wide ? min(max(room / 4.2, min(room / 3.15, 38)), 64) : max(14, (width - 8) / 4.4)
-            VStack(spacing: 6) {
+            // In a tall strip the tiles sit well below its top, so the name goes with them: straight
+            // above the column, at the edge of the screen, and the two are centred together.
+            let tall = wide && lift > 1
+            VStack(alignment: tall ? (seat == 3 ? .leading : .trailing) : .center, spacing: 6) {
                 PlayerBadge(session: session, seat: seat, scale: scale)
                 // The tiles sit half-way down the side of the table, as the player opposite's sit
                 // half-way along the top.
@@ -331,9 +334,9 @@ private struct SideOpponent: View {
                         }
                     }
                 }
-                .frame(maxHeight: .infinity, alignment: .center)
+                .frame(maxHeight: tall ? nil : .infinity, alignment: .center)
             }
-            .frame(width: width, height: geo.size.height, alignment: .top)
+            .frame(width: width, height: geo.size.height, alignment: tall ? .center : .top)
         }
         .frame(width: width)
     }
