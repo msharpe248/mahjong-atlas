@@ -46,11 +46,14 @@ until they are finished.
 
 Nothing has been pushed anywhere yet; the repository exists only on this Mac. When you are ready:
 
-1. Look at what will become public. Every commit carries the name and email address from your
-   git configuration, and GitHub shows them. If you would rather not publish that address, switch
-   to GitHub's private "noreply" address *before* the first push; rewriting it afterwards means
-   rewriting public history. The commit messages also end with a `Co-Authored-By` line and a
-   session link added by Claude Code.
+1. Look at what will become public. Every commit carries an author name and email address, and
+   GitHub shows them. This repository is set up so that the address is your GitHub private
+   "noreply" address, not a real one: it is in the repository's own git settings, and the
+   existing commits use it too. Check with `git log --format='%an <%ae>' | sort -u` before the
+   first push, and make any clone you commit from use the same address
+   (`git config user.email ...` inside the clone), because your global git settings are separate.
+   The commit messages also end with a `Co-Authored-By` line and a session link added by
+   Claude Code.
 2. Create the repository and push, from the project folder:
 
    ```
