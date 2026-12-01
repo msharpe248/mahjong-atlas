@@ -182,6 +182,15 @@ import MahjongUI
             render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/british-result-mac.png", scale: 1)
             render(table(app, done, size: CGSize(width: 393, height: 780), result: true), to: out + "/british-result-phone.png")
         }
+        if which == "all" || which == "filipino" {
+            let match = midGame(.filipino, seed: 8, minDiscards: 36)
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/filipino-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/filipino-phone-tall.png")
+            render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/filipino-phone-wide.png")
+            var done = midGame(.filipino, seed: 8, minDiscards: 10_000)
+            done.recordResult()
+            render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/filipino-result-mac.png", scale: 1)
+        }
         if which == "all" || which == "result" {
             var done = midGame(.chinese, seed: 21, minDiscards: 10_000)
             done.recordResult()

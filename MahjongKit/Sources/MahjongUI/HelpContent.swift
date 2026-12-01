@@ -22,7 +22,7 @@ struct HelpTopic: Identifiable, Hashable {
     var american = false
     var sections: [Section]
 
-    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, british, americanPlay, americanScoring, controls]
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, british, filipino, americanPlay, americanScoring, controls]
 
     static let tiles = HelpTopic(
         id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
@@ -417,6 +417,53 @@ struct HelpTopic: Identifiable, Hashable {
                 "The hand is scored as usual, with each joker counted as the tile that scores you most. There is no double for having no chows, since nobody could have one.",
             ], tiles: [
                 Example(caption: "Two jokers finish this hand: one makes the pung of fives, one pairs the dragon", notation: "222m 55m 777p EEE C JJ"),
+            ]),
+        ])
+
+    static let filipino = HelpTopic(
+        id: "filipino", title: "Filipino", icon: "sun.max.fill",
+        summary: "Sixteen tiles, only the three suits in play, and small extras added to every win.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "Filipino mahjong is quick and simple to score. Everything that is not a suit tile is a flower.",
+            ], bullets: [
+                "Winds and dragons are flowers, like the flowers and seasons themselves. Draw one and it is set aside and replaced, so your hand only ever holds Characters, Dots and Bamboo.",
+                "You hold sixteen tiles and go out on the seventeenth: five sets and a pair.",
+                "Seven pairs and one set of three is a winning hand too (siete pares).",
+                "Chow only from the player before you; pong and kang from anyone.",
+                "A kang of four tiles you drew yourself is a secret, and stays face down. Adding a fourth tile you draw to a pong you have shown is a sagasa. You cannot take a discard for either.",
+                "Going out on a discard is todas; drawing the winning tile yourself is bunot.",
+            ], tiles: [
+                Example(caption: "Five sets and a pair", notation: "123m 456m 789m 222p 678s 55s"),
+                Example(caption: "Seven pairs and a set", notation: "1133m 5577p 2244s 99s 666p"),
+            ]),
+            Section(heading: "What a hand is paid", body: [
+                "Going out is worth 4. Extras add 1 or 2 each. The full list is under Winning Hands.",
+            ], bullets: [
+                "1 each: all chows; all pongs; a concealed hand; all five sets shown; going out within the first five discards; going out with no flowers.",
+                "2 each: a straight from 1 to 9 in one suit (escalera); a full flush; seven pairs.",
+                "1 for the wait: back to back (two pairs, either of which would do), or a single tile that alone would finish the hand. When that single tile is the middle of a run it is called paningit.",
+            ]),
+            Section(heading: "Who pays", bullets: [
+                "On a discard, the player who threw the tile pays double and the other two pay once.",
+                "If you drew the tile yourself, all three pay double.",
+            ]),
+            Section(heading: "Paid at once", body: [
+                "All three players pay these the moment they happen, and they are kept even if nobody goes out.",
+            ], bullets: [
+                "A kang made with a discard: 1. A secret, or a sagasa: 2.",
+                "A hand dealt no flowers at all: 1.",
+                "A thirteenth flower: 1.",
+            ]),
+            Section(heading: "The deal", bullets: [
+                "The dealer (mano) deals again after winning. When anyone else wins, the deal passes to the right.",
+                "If the wall runs out the hand is dealt again by the same dealer.",
+            ]),
+            Section(heading: "Options", body: [
+                "Two customs can be switched on when you start a match.",
+            ], bullets: [
+                "Jai alai pot: every hand won earns a marker, or two for bunot. The first player to five markers collects a full stake of 4 from each of the others.",
+                "Doubles double the hand: two dice are rolled for each hand, and if they match, every payment in it is doubled.",
             ]),
         ])
 

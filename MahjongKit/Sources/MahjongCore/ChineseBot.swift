@@ -185,6 +185,20 @@ extension ChineseGoal {
 }
 
 extension ChineseGoal {
+    /// What a Filipino hand can aim for. Any complete hand goes out and the extras are small,
+    /// so finishing first is what matters.
+    static let filipino: [ChineseGoal] = {
+        var g: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 4, kind: .plain, basic: true)]
+        func mask(_ allowed: (Int) -> Bool) -> [Bool] { (0..<34).map(allowed) }
+        g.append(ChineseGoal(name: "All Pongs", value: 5, kind: .filter(mask: mask { $0 < 27 }, pungsOnly: true), basic: true))
+        for s in 0..<3 {
+            g.append(ChineseGoal(name: "Full Flush", value: 6, kind: .filter(mask: mask { $0 / 9 == s }, pungsOnly: false), basic: true))
+        }
+        return g
+    }()
+}
+
+extension ChineseGoal {
     /// What a British hand can aim for. Any complete hand goes out, but it may hold only one
     /// chow, so the usual target is pungs; a one-suit hand doubles, and the special hands
     /// that come up most are worth knowing.
@@ -248,6 +262,7 @@ struct ChineseBrain {
         case .sichuan: all = ChineseGoal.sichuan
         case .singaporean: all = ChineseGoal.singaporean
         case .british: all = ChineseGoal.british
+        case .filipino: all = ChineseGoal.filipino
         default: all = ChineseGoal.all
         }
         if game.plays(.sevenPairs) || game.plays(.singaporeSevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }

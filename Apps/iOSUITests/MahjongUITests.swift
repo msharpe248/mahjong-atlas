@@ -281,6 +281,19 @@ final class MahjongUITests: XCTestCase {
         attach(app, "goulash-result")
     }
 
+    @MainActor
+    func testAFilipinoHandIsSixteenSuitTilesAndPlaysThrough() {
+        var app = launch("--demo", "filipino", "--seed", "8")
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+        let count = handTiles(app).count
+        XCTAssertTrue(count == 16 || count == 17, "A Filipino hand is sixteen tiles, or seventeen on your turn; found \(count)")
+        attach(app, "filipino-table")
+        app.terminate()
+        app = launch("--demo", "filipino", "--seed", "8", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        attach(app, "filipino-result")
+    }
+
     // MARK: - Advanced play
 
     @MainActor

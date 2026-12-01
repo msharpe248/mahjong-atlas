@@ -157,6 +157,13 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
+            case .filipino: ScoringTable(rows: FilipinoBonus.allCases.map(ScoringRow.init), search: search, intro: "A hand is five sets and a pair from seventeen tiles, or seven pairs and a set. Only the three suits are played: winds and dragons are flowers. There is no minimum. Going out is worth \(FilipinoScorer.stake), and each extra adds 1 or 2: a quarter or a half of that.") {
+                Section("Who pays") {
+                    Text("Add up the hand. If you went out on a discard, the player who threw it pays double and the other two pay once. If you drew the tile yourself (bunot), all three pay double.")
+                    Text("Kangs, a hand dealt no flowers and a thirteenth flower are paid by all three players the moment they happen, and are kept even if the hand is drawn.")
+                }
+                .font(.subheadline)
+            }
             case .american: CardList(search: search)
             }
         }
@@ -211,6 +218,10 @@ struct ScoringRow: Identifiable {
         rows += BritishHand.allCases.map { ScoringRow($0.name, $0.worthText, group: special, $0.summary) }
         return rows
     }()
+
+    init(_ f: FilipinoBonus) {
+        (id, name, localName, value, group, summary) = (f.rawValue, f.name, f.localName, f.value, f.group.rawValue, f.summary)
+    }
 
     init(_ f: SingaporeTai) {
         (id, name, localName, value, group, summary) = (f.rawValue, f.name, f.chineseName, f.tai, f.group.rawValue, f.summary)

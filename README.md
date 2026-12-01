@@ -1,6 +1,6 @@
 # Mahjong
 
-Mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan, Singaporean, British and American rules, scoring,
+Mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan, Singaporean, British, Filipino and American rules, scoring,
 and one human against three computer players. Swift and SwiftUI only; no third-party code.
 
 ## Layout
@@ -36,7 +36,7 @@ xcodebuild -project Mahjong.xcodeproj -scheme "Mahjong iOS" \
 Before shipping, change `PRODUCT_BUNDLE_IDENTIFIER` (currently `com.example.mahjong`) and set
 your development team on both targets.
 
-Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|british|american` deals immediately,
+Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|british|filipino|american` deals immediately,
 `--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,
 `--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
 `--sheet newGame|help|reference|tiles|scores|settings` opens a screen. A `--demo` match is never
@@ -72,6 +72,9 @@ the last ten loose, earlier ones in a chart with counts), one loose pile, or by 
   hand is called for the player (`Game.calling`). The optional goulash after a drawn hand
   (`Game.isGoulash`) adds four wild jokers, reuses the Charleston machinery for its three
   exchanges, and allows no chows.
+- `FilipinoScorer` adds small extras to a base payment for a seventeen-tile hand. Winds and
+  dragons are bonus tiles there (`Game.isBonusTile`), kangs and flower bonuses are paid as they
+  happen, and the jai alai pot is kept by the match (`Match.markers`).
 - `RiichiScorer` scores yaku in han with fu and the points table. Riichi's extra rules live in
   `Game` beside the shared path: the dead wall and dora indicators, riichi declarations
   (`Action.riichi`, `RiichiState`), furiten, counters and stakes, and drawn-hand payments. The rule sets other than American ("classic" ones,

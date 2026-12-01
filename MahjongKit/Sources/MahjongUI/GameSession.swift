@@ -225,6 +225,7 @@ public final class GameSession {
             freshDeal = false
             play(.deal)
             if game.isGoulash { say("Goulash: jokers are wild, and there are no chows") }
+            if let dice = game.dice, game.payoutMultiplier == 2 { say("Double \(dice[0])s rolled: every payment is doubled this hand") }
             // Singaporean: a pair of bonus tiles in the deal has already been paid for.
             if let paid = game.sidePaid?.first {
                 say("\(collects(paid.seat)) \(3 * paid.each): \(paid.reason.prefix(1).lowercased() + paid.reason.dropFirst())")

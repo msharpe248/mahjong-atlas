@@ -82,6 +82,17 @@ public struct Match: Codable, Sendable {
     /// how many hands in a row the present dealer has kept it. Optional so older saves load.
     private var dealPasses: Int?
     public private(set) var dealerStreak: Int?
+    /// Filipino jai alai: markers each player holds toward the pot, and each pot won so far.
+    public private(set) var markers: [Int]?
+    public private(set) var pots: [Pot]?
+    /// A jai alai pot: `seat` reached five markers in hand `hand` and collected `each` from everyone.
+    public struct Pot: Codable, Sendable, Equatable {
+        public var hand: Int
+        public var seat: Seat
+        public var each: Int
+    }
+    /// Markers needed to win the jai alai pot.
+    public static let markersForPot = 5
     /// Riichi: riichi stakes left on the table by a drawn hand, for the next winner.
     public private(set) var sticks: Int?
     /// Riichi: counters on the table, each adding 300 to the next win.
@@ -109,6 +120,19 @@ public struct Match: Codable, Sendable {
     public mutating func recordResult() {
         guard game.phase == .finished, let result = game.result, !currentHandRecorded else { return }
         for s in 0..<4 { scores[s] += result.payments[s] }
+        if config.rules == .filipino, config.activeHouseRules.contains(.jaiAlai), let winner = result.winner {
+            // One marker for going out, two if the tile was drawn. Five markers take the pot:
+            // a full stake from each of the others. Markers beyond five are carried over.
+            var held = markers ?? [0, 0, 0, 0]
+            held[winner] += result.selfDrawn ? 2 : 1
+            if held[winner] >= Match.markersForPot {
+                held[winner] -= Match.markersForPot
+                let each = FilipinoScorer.stake
+                for s in 0..<4 { scores[s] += s == winner ? 3 * each : -each }
+                pots = (pots ?? []) + [Pot(hand: handNumber, seat: winner, each: each)]
+            }
+            markers = held
+        }
         history.append(HandRecord(number: handNumber, dealer: game.dealer, prevalentWind: game.prevalentWind,
                                   result: result, scoresAfter: scores))
     }

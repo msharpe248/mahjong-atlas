@@ -86,6 +86,17 @@ public struct Game: Codable, Sendable {
     /// The last discard was thrown straight after a kong.
     private var thrownAfterKong: Bool?
 
+    // Filipino. All optional again.
+
+    /// The two dice rolled for the hand, where a double doubles every payment in it.
+    public private(set) var dice: [Int]?
+    /// What every payment in the hand is multiplied by: 2 after a roll of doubles.
+    public var payoutMultiplier: Int?
+
+    /// Set aside and replaced when drawn. In the Filipino game that is every wind and dragon
+    /// as well as the flowers, which leaves only the three suits to play with.
+    public func isBonusTile(_ face: TileFace) -> Bool { face.isBonus || (rules == .filipino && face.isHonor) }
+
     // British. All optional again.
 
     /// The hand is a goulash: four jokers stand for any tile, three tiles are exchanged
@@ -184,7 +195,16 @@ public struct Game: Codable, Sendable {
 
     private mutating func start(charleston: Bool, dealerHasExtraTile: Bool = false) {
         switch rules {
-        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british:
+        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british, .filipino:
+            if rules == .filipino {
+                ledger = [0, 0, 0, 0]
+                sidePaid = []
+                if plays(.doubleDice) {
+                    let roll = [Int.random(in: 1...6, using: &rng), Int.random(in: 1...6, using: &rng)]
+                    dice = roll
+                    payoutMultiplier = roll[0] == roll[1] ? 2 : 1
+                }
+            }
             if rules == .british {
                 calling = [false, false, false, false]
                 steady = [false, false, false, false]
@@ -225,7 +245,7 @@ public struct Game: Codable, Sendable {
             }
             for s in 0..<4 {
                 let seat = (dealer + s) % 4
-                while let i = players[seat].hand.firstIndex(where: { $0.face.isBonus }), !wall.isEmpty {
+                while let i = players[seat].hand.firstIndex(where: { isBonusTile($0.face) }), !wall.isEmpty {
                     players[seat].flowers.append(players[seat].hand.remove(at: i))
                     players[seat].hand.append(wall.removeFirst())
                     replacementsDrawn = (replacementsDrawn ?? 0) + 1
@@ -234,6 +254,13 @@ public struct Game: Codable, Sendable {
             var events: [GameEvent] = []
             // Singaporean: a pair of bonus tiles in the deal is paid double.
             for s in 0..<4 { payBonuses((dealer + s) % 4, initial: true, &events) }
+            if rules == .filipino {
+                // A hand dealt no flowers at all is paid for at once; so is a thirteenth flower.
+                for s in 0..<4 where players[(dealer + s) % 4].flowers.isEmpty {
+                    sidePay((dealer + s) % 4, FilipinoBonus.noFlowers.value, FilipinoBonus.noFlowers.name, &events)
+                }
+                for s in 0..<4 { payThirteenFlowers((dealer + s) % 4, &events) }
+            }
             if settleFlowerWin(&events) { return }
             draw(dealer, replacement: false, &events)
             // Before anything is played, everyone names the suit they will do without.
@@ -396,6 +423,7 @@ public struct Game: Codable, Sendable {
         w.allowsSevenPairs = plays(.sevenPairs) || plays(.singaporeSevenPairs)
         w.isOriginalCall = steady?[seat] == true
         w.noChows = isGoulash
+        w.isQuickWin = rules == .filipino && (discardsMade ?? 0) <= 5
         w.voidSuit = voided?[seat] ?? nil
         if rules == .riichi {
             let all = concealed + p.melds.flatMap { $0.tiles.map(\.face) }
@@ -421,6 +449,7 @@ public struct Game: Codable, Sendable {
         case .sichuan: SichuanScorer.score(win)
         case .singaporean: SingaporeScorer.score(win)
         case .british: BritishScorer.score(win)
+        case .filipino: FilipinoScorer.score(win)
         case .american: nil
         }
     }
@@ -436,6 +465,7 @@ public struct Game: Codable, Sendable {
         case .riichi: RiichiScorer.isWinningShape(counts, melds: melds)
         case .sichuan: SichuanScorer.isWinningShape(counts, melds: melds)
         case .singaporean: SingaporeScorer.isWinningShape(counts, melds: melds, sevenPairs: plays(.singaporeSevenPairs))
+        case .filipino: FilipinoScorer.isWinningShape(counts, melds: melds)
         case .american: false
         }
     }
@@ -471,7 +501,7 @@ public struct Game: Codable, Sendable {
         guard rules.isClassic else { return [] }
         let p = players[seat]
         let faces = p.hand.filter { $0.id != id }.map(\.face)
-        guard faces.count % 3 == 1, !faces.contains(where: { $0.isBonus }) else { return [] }
+        guard faces.count % 3 == 1, !faces.contains(where: isBonusTile) else { return [] }
         let counts = faces.counts34
         return winningFaces(counts, melds: p.melds.count, chows: chows(of: seat), jokers: faces.filter(\.isJoker).count).compactMap { index in
             let face = TileFace(index: index)
@@ -543,7 +573,7 @@ public struct Game: Codable, Sendable {
         var o = TurnOptions()
         let hand = players[seat].hand
         switch rules {
-        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british:
+        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british, .filipino:
             if hasDeclaredRiichi(seat) {
                 // The hand is locked: win, or throw the tile just drawn.
                 o.mustDiscard = lastDrawnID
@@ -627,7 +657,7 @@ public struct Game: Codable, Sendable {
         var out: [Claim] = []
         let hand = players[seat].hand
         switch rules {
-        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british:
+        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british, .filipino:
             if hasWon(seat) { return out }
             // A discarded joker is dead: nobody may take it.
             if tile.face.isJoker { return out }
@@ -965,15 +995,22 @@ public struct Game: Codable, Sendable {
                 if rules == .riichi { settleExhaustiveDraw() }
                 // British: nothing is scored, and East deals again.
                 if rules == .british { result?.dealerKeeps = true }
+                // Filipino: what was paid at once during the hand stands, and it is dealt again.
+                if rules == .filipino {
+                    result?.payments = ledger ?? [0, 0, 0, 0]
+                    result?.sidePayments = sidePaid
+                    result?.dealerKeeps = true
+                }
                 ev.append(.wallExhausted)
                 return
             }
             let t = fromBack ? wall.removeFirst() : wall.removeLast()
             if fromBack { replacementsDrawn = (replacementsDrawn ?? 0) + 1 }
-            if rules.isClassic && t.face.isBonus {
+            if rules.isClassic && isBonusTile(t.face) {
                 players[seat].flowers.append(t)
                 ev.append(.flower(seat))
                 payBonuses(seat, initial: false, &ev)
+                payThirteenFlowers(seat, &ev)
                 if settleFlowerWin(&ev) { return }
                 fromBack = true
                 afterFlower = true
@@ -1032,6 +1069,20 @@ public struct Game: Codable, Sendable {
                 payments[seat] += pay
             }
             headline = "\(points) faan"
+        case .filipino:
+            let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            points = score.points
+            lines = score.lines
+            // Whoever threw the winning tile pays double; if it was drawn, everyone does.
+            let doubled = payoutMultiplier ?? 1
+            for o in others {
+                let pay = points * (loser == nil || loser == o ? 2 : 1) * doubled
+                payments[o] -= pay
+                payments[seat] += pay
+            }
+            if doubled > 1 { lines.append(ScoreLine(name: "Doubles rolled", detail: "every payment in the hand", points: 0, doubles: 1)) }
+            for s in 0..<4 { payments[s] += ledger?[s] ?? 0 }
+            headline = "\(points) point\(points == 1 ? "" : "s")\(loser == nil ? ", bunot" : "")"
         case .british:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
             points = score.points
@@ -1179,6 +1230,7 @@ public struct Game: Codable, Sendable {
                             cardHandID: cardHandID)
         result?.dealerKeeps = riichiOutcome?.dealerKeeps
         result?.handScores = handScores
+        if rules == .filipino { result?.sidePayments = sidePaid }
         if rules == .british {
             // East keeps the deal by going out, up to three times running.
             result?.dealerKeeps = seat == dealer && (dealerStreak ?? 0) < 3
@@ -1232,6 +1284,16 @@ public struct Game: Codable, Sendable {
         return true
     }
 
+    // MARK: Filipino
+
+    /// Filipino: a thirteenth flower is paid for by everyone at once, the one time.
+    private mutating func payThirteenFlowers(_ seat: Seat, _ ev: inout [GameEvent]) {
+        guard rules == .filipino, players[seat].flowers.count >= 13 else { return }
+        let reason = FilipinoBonus.thirteenFlowers.name
+        if sidePaid?.contains(where: { $0.seat == seat && $0.reason == reason }) == true { return }
+        sidePay(seat, FilipinoBonus.thirteenFlowers.value, reason, &ev)
+    }
+
     // MARK: British
 
     /// British: a player one tile from going out has to say so. The game says it for them,
@@ -1278,7 +1340,8 @@ public struct Game: Codable, Sendable {
     // MARK: Singaporean
 
     /// Pays `seat` at once: `each` from every other player.
-    private mutating func sidePay(_ seat: Seat, _ each: Int, _ reason: String, _ ev: inout [GameEvent]) {
+    private mutating func sidePay(_ seat: Seat, _ amount: Int, _ reason: String, _ ev: inout [GameEvent]) {
+        let each = amount * (payoutMultiplier ?? 1)
         for o in 0..<4 { ledger?[o] += o == seat ? 3 * each : -each }
         sidePaid = (sidePaid ?? []) + [SidePayment(seat: seat, each: each, reason: reason)]
         ev.append(.bonusPaid(seat, 3 * each, reason))
@@ -1442,6 +1505,15 @@ public struct Game: Codable, Sendable {
         if rules == .singaporean {
             kongDeclared = true
             sidePay(seat, 2, "Kong of \(face?.name() ?? "four")", &ev)
+            return
+        }
+        if rules == .filipino {
+            // One payer means the kang was made on that player's discard; otherwise two for a
+            // secret, one for adding to a pong (as the Sichuan amounts are passed in).
+            let bonus: FilipinoBonus = payers.count == 1 ? .openKong : each == 2 ? .secretKong : .sagasa
+            let made = players[seat].melds.filter { $0.kind == .kong }.count
+            let what = bonus == .secretKong ? bonus.name : "\(bonus.name) of \(face?.name() ?? "four")"
+            sidePay(seat, bonus.value, made > 1 && bonus == .secretKong ? "\(what) (\(made))" : what, &ev)
             return
         }
         guard rules == .sichuan, !payers.isEmpty else { return }

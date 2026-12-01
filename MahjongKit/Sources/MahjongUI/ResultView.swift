@@ -24,6 +24,7 @@ struct ResultView: View {
                     VStack(spacing: 12) {
                         payments(result)
                         penaltyNote
+                        jaiAlaiNote
                         matchOutcome
                         footer
                     }
@@ -38,6 +39,7 @@ struct ResultView: View {
                     handScores(result)
                     payments(result)
                     penaltyNote
+                    jaiAlaiNote
                     matchOutcome
                     footer
                 }
@@ -261,6 +263,24 @@ struct ResultView: View {
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
+        }
+    }
+
+    /// Filipino: the markers toward the jai alai pot, and the pot if this hand won it.
+    @ViewBuilder private var jaiAlaiNote: some View {
+        if let markers = session.match.markers {
+            let pot = session.match.pots?.last { $0.hand == session.match.handNumber }
+            VStack(spacing: 2) {
+                if let pot {
+                    Text("\(pot.seat == session.seat ? "You win" : session.name(pot.seat) + " wins") the jai alai pot: \(pot.each) from each player")
+                        .font(.footnote.bold())
+                }
+                Text("Markers: " + (0..<4).map { "\($0 == session.seat ? "You" : session.name($0)) \(markers[$0])" }.joined(separator: " · "))
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+            }
+            .multilineTextAlignment(.center)
+            .accessibilityElement(children: .combine)
         }
     }
 

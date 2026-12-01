@@ -57,6 +57,8 @@ public struct ChineseWin: Sendable {
     public var isOriginalCall = false
     /// British: a goulash, in which an ordinary hand may hold no chow at all.
     public var noChows = false
+    /// Filipino: the hand went out within the first five discards.
+    public var isQuickWin = false
     /// Riichi: the winner had declared riichi; on the first turn; and won within a turn of it.
     public var isRiichi = false
     public var isDoubleRiichi = false
