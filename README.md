@@ -56,7 +56,12 @@ opponents and the hand with the window and draws the wall (`WallView.swift`) as 
 the discards. `WallLayout` maps the engine's wall array onto the ring, so a drawn tile leaves
 from the right place. Discards have three styles (`DiscardStyle`): tidy (`TidyDiscards.swift`:
 the last ten loose, earlier ones in a chart with counts), one loose pile, or by player.
-`swift run Snapshots <folder> layout` renders the table at phone, iPad and Mac sizes.
+Each opponent's exposed sets sit on the table side of their concealed tiles: beside the column
+for the players at the sides, whose columns stand at the edge of the screen. A wide table that is
+taller than it is wide (an iPad held upright) has height to spare, so the player opposite gets the
+full width with their sets in a row underneath, and the human's own sets get a larger row above
+the buttons. `swift run Snapshots <folder> layout` renders the table at iPad and Mac sizes, both
+ways up.
 
 ## How the game logic is organised
 

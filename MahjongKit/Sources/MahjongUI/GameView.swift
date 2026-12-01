@@ -83,21 +83,30 @@ private struct WideTable: View {
         // with the window, the side players get a wider strip, and the wall can be drawn.
         let roomy = size.height >= 560 && size.width >= 700
         let scale = roomy ? min(max(min(size.width / 1000, size.height / 680), 1), 2.2) : 1
+        // A roomy table that is taller than it is wide (an iPad held upright). The width limits
+        // the middle of the table, which leaves height to spare: the players at the top and the
+        // bottom get larger tiles, and their sets a row of their own.
+        let upright = roomy && size.height > size.width * 1.1
+        let lift = upright ? min(1.45, size.height / size.width) : 1
         let side = roomy ? min(max(size.width * 0.19, 150), 250 * scale) : min(max(size.width * 0.11, 84), 150)
         // Room for a full hand in one row: fourteen tiles, or seventeen in the sixteen-tile game.
         let handWidth = min(66 * (1 + (scale - 1) * 0.7), (size.width - 28) / (CGFloat(session.rules.handSize) + 2.2))
         let middle = size.width - 16 - 2 * (side + 6)
-        VStack(spacing: 4) {
+        VStack(spacing: upright ? 8 : 4) {
+            if upright {
+                // The player opposite has the whole width, above the two at the sides.
+                TopOpponent(session: session, seat: 2, width: size.width - 16, scale: scale * 1.1 * lift, stacked: true)
+            }
             HStack(alignment: .top, spacing: 6) {
-                SideOpponent(session: session, seat: 3, width: side, scale: scale)
+                SideOpponent(session: session, seat: 3, width: side, scale: scale, beside: roomy, lift: upright ? 1.15 : 1)
                 VStack(spacing: 4) {
-                    TopOpponent(session: session, seat: 2, width: middle, scale: roomy ? scale * 1.1 : 1)
+                    if !upright { TopOpponent(session: session, seat: 2, width: middle, scale: roomy ? scale * 1.1 : 1) }
                     TableCenter(session: session, roomy: roomy, scale: scale)
                 }
-                SideOpponent(session: session, seat: 1, width: side, scale: scale)
+                SideOpponent(session: session, seat: 1, width: side, scale: scale, beside: roomy, lift: upright ? 1.15 : 1)
             }
             .frame(maxHeight: .infinity)
-            HumanArea(session: session, tileWidth: handWidth, rows: 1, tableWidth: size.width)
+            HumanArea(session: session, tileWidth: handWidth, rows: 1, tableWidth: size.width, setsAbove: upright)
         }
         .padding(.horizontal, 8)
         .padding(.bottom, 6)
@@ -214,24 +223,47 @@ private struct TopOpponent: View {
     /// The room there is across the table.
     var width: CGFloat
     var scale: CGFloat
+    /// Put the exposed sets in a row of their own under the concealed tiles, on the side
+    /// towards the middle of the table. Used where there is height to spare.
+    var stacked = false
 
     var body: some View {
         let p = session.game.players[seat]
         let reveal = session.game.phase == .finished && session.game.result?.winner == seat
         // What everything would need at normal size, so the tiles can shrink to fit a busy row.
         let exposed = p.melds.reduce(0) { $0 + $1.tiles.count } + p.flowers.count
-        let needed = CGFloat(p.hand.count) * (reveal ? 28 : 22) + CGFloat(exposed) * 27
-            + CGFloat(p.melds.count + (p.flowers.isEmpty ? 0 : 1)) * 9 + 20
-        let k = max(0.5, min(scale, (width - 110 * min(scale, 1.5)) / max(needed, 1)))
-        HStack(spacing: 10) {
-            PlayerBadge(session: session, seat: seat, scale: scale)
-            HStack(spacing: 2) {
-                ForEach(p.hand) { Piece(tile: $0, faceUp: reveal, width: (reveal ? 26 : 20) * k) }
+        let groups = CGFloat(p.melds.count + (p.flowers.isEmpty ? 0 : 1))
+        let rack = CGFloat(p.hand.count) * (reveal ? 28 : 22) + 20
+        let sets = CGFloat(exposed) * 27 + groups * 9
+        let badge = 110 * min(scale, 1.5)
+        if stacked {
+            // Two rows, each sized for the width by itself.
+            let k = max(0.5, min(scale, (width - badge) / max(rack, 1)))
+            let m = max(0.5, min(scale, (width - 8) / max(sets, 1)))
+            VStack(spacing: 5) {
+                HStack(spacing: 10) {
+                    PlayerBadge(session: session, seat: seat, scale: min(scale, 1.5))
+                    HStack(spacing: 2) {
+                        ForEach(p.hand) { Piece(tile: $0, faceUp: reveal, width: (reveal ? 26 : 20) * k) }
+                    }
+                }
+                // The row keeps its height when empty, so the table does not jump at the first call.
+                MeldRow(player: p, width: 26 * m)
+                    .frame(height: TileView.height(for: 26 * scale))
             }
-            MeldRow(player: p, width: 26 * k)
+            .frame(maxWidth: .infinity)
+        } else {
+            let k = max(0.5, min(scale, (width - badge) / max(rack + sets, 1)))
+            HStack(spacing: 10) {
+                PlayerBadge(session: session, seat: seat, scale: scale)
+                HStack(spacing: 2) {
+                    ForEach(p.hand) { Piece(tile: $0, faceUp: reveal, width: (reveal ? 26 : 20) * k) }
+                }
+                MeldRow(player: p, width: 26 * k)
+            }
+            .frame(maxWidth: .infinity)
+            .frame(height: max(40, TileView.height(for: 26 * scale) + 4))
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: max(40, TileView.height(for: 26 * scale) + 4))
     }
 }
 
@@ -243,20 +275,27 @@ private struct SideOpponent: View {
     var seat: Seat
     var width: CGFloat
     var scale: CGFloat
+    /// Stand the concealed tiles along the outer edge, with the exposed sets beside them on the
+    /// side towards the middle of the table. Without it (a phone on its side, where the strip
+    /// is very narrow) the sets go underneath the concealed tiles instead.
+    var beside = true
+    /// Enlarges the concealed tiles where the strip is tall (an iPad held upright).
+    var lift: CGFloat = 1
 
     var body: some View {
         GeometryReader { geo in
             let p = session.game.players[seat]
             let reveal = session.game.phase == .finished && session.game.result?.winner == seat
-            // A wide strip has room for the concealed tiles and the exposed sets side by side.
-            let wide = width >= 190
+            let wide = beside
             let badge = 46 * min(max(scale, 1), 1.5)
-            let limit = 22 * scale
+            let limit = 22 * scale * lift
             // In a wide strip the concealed tiles have the full height to themselves.
             let rackTile = Self.fit(count: session.rules.handSize + 1, into: geo.size.height - badge, limit: limit)
             let rackDepth = TileView.height(for: rackTile)
             let room = wide && !reveal ? width - rackDepth - 8 : width
-            let tile = wide ? min(room / 4.2, 64) : max(14, (width - 8) / 4.4)
+            // Four tiles across a wide strip. In a narrower one, three across at a size that can
+            // be read: a kong then shrinks to fit, and the flowers wrap sooner.
+            let tile = wide ? min(max(room / 4.2, min(room / 3.15, 38)), 64) : max(14, (width - 8) / 4.4)
             VStack(spacing: 6) {
                 PlayerBadge(session: session, seat: seat, scale: scale)
                 // The tiles sit half-way down the side of the table, as the player opposite's sit
@@ -269,7 +308,8 @@ private struct SideOpponent: View {
                                 if reveal { WrappedTiles(tiles: p.hand, columns: 5, width: min(tile, (width - 8) / 5.2)) }
                                 exposed(p, tile: tile, room: room)
                             }
-                            .frame(width: room)
+                            // The sets stand against the concealed tiles, not adrift in the strip.
+                            .frame(width: room, alignment: reveal ? .center : seat == 3 ? .leading : .trailing)
                             if seat == 1 && !reveal { concealed(p, tile: rackTile) }
                         }
                     } else {
@@ -340,7 +380,10 @@ private struct SideOpponent: View {
                     }
                 }
             }
-            if !p.flowers.isEmpty { WrappedTiles(tiles: p.flowers, columns: 4, width: tile * (p.melds.count > 2 ? 0.8 : 1)) }
+            if !p.flowers.isEmpty {
+                let flower = tile * (p.melds.count > 2 ? 0.8 : 1)
+                WrappedTiles(tiles: p.flowers, columns: min(4, max(2, Int(room / (flower + 1)))), width: flower)
+            }
         }
     }
 }
@@ -490,16 +533,26 @@ private struct HumanArea: View {
     var tileWidth: CGFloat
     var rows: Int
     var tableWidth: CGFloat
+    /// Give the player's own sets and flowers a row to themselves above the buttons, at a
+    /// larger size. Used where there is height to spare (an iPad held upright).
+    var setsAbove = false
 
     var body: some View {
         let p = session.game.players[session.seat]
         VStack(spacing: 5) {
+            if rows == 1 && setsAbove && !(p.melds.isEmpty && p.flowers.isEmpty) {
+                // As large as the hand's tiles allow, shrinking only when there are many of them.
+                let count = CGFloat(p.melds.reduce(0) { $0 + $1.tiles.count } + p.flowers.count)
+                let groups = CGFloat(p.melds.count + (p.flowers.isEmpty ? 0 : 1))
+                MeldRow(player: p, width: min(tileWidth * 0.85, (tableWidth - 32) / (count * 1.03 + groups * 0.35)))
+                    .frame(maxWidth: .infinity)
+            }
             HelperStrip(session: session)
             if rows == 1 {
                 HStack(alignment: .bottom, spacing: 10) {
                     TableMenu(session: session)
-                    PlayerBadge(session: session, seat: session.seat)
-                    MeldRow(player: p, width: tileWidth * 0.6)
+                    PlayerBadge(session: session, seat: session.seat, scale: setsAbove ? 1.2 : 1)
+                    if !setsAbove { MeldRow(player: p, width: tileWidth * 0.6) }
                     Spacer(minLength: 4)
                     ActionBar(session: session, compact: false, sort: tableWidth >= 900 ? .labelled : .icon)
                 }

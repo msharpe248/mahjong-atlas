@@ -49,12 +49,15 @@ import MahjongUI
             let sizes: [(String, CGSize)] = [
                 ("mac-min", CGSize(width: 900, height: 620)), ("mac", CGSize(width: 1240, height: 820)),
                 ("mac-large", CGSize(width: 1920, height: 1080)), ("ipad-wide", CGSize(width: 1180, height: 820)),
-                ("ipad-tall", CGSize(width: 820, height: 1180)),
+                ("ipad-tall", CGSize(width: 820, height: 1180)), ("ipad13-tall", CGSize(width: 1032, height: 1376)),
+                ("ipad-mini-tall", CGSize(width: 744, height: 1133)),
             ]
             let stages: [(String, Match)] = [
                 ("early", midGame(.chinese, seed: 21, minDiscards: 7)),
                 ("late", midGame(.chinese, seed: 33, minDiscards: 70)),
                 ("american", midGame(.american, seed: 5, minDiscards: 45)),
+                // Sixteen-tile hands, with plenty of flowers set aside: the most there is to fit.
+                ("filipino", midGame(.filipino, seed: 3, minDiscards: 30)),
             ]
             for (name, size) in sizes {
                 for (stage, match) in stages {
