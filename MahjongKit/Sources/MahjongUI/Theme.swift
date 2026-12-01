@@ -96,8 +96,11 @@ public struct ThemePack: Codable, Sendable {
     public var tileStyles: [TileStyle]
 }
 
-/// Built-in looks plus any packs the player has added. Packs are stored in Application Support,
-/// so adding one never needs an app update.
+/// Built-in looks plus any packs found in the app's Application Support folder.
+///
+/// Version 1.0 does not offer a way to add a pack: the Settings screen for it, and the
+/// download from a web address, were taken out so that the app needs no network access and
+/// no access to the player's files. The loader stays so that packs can come back.
 @MainActor @Observable
 public final class ThemeStore {
     public private(set) var themes: [TableTheme] = TableTheme.builtIn
@@ -141,18 +144,6 @@ public final class ThemeStore {
         try data.write(to: folder.appendingPathComponent(String(safe) + ".json"), options: .atomic)
         reload()
         return pack.name
-    }
-
-    /// Downloads and installs a pack from a web address or a file.
-    @discardableResult
-    public func install(from url: URL) async throws -> String {
-        if url.isFileURL {
-            let scoped = url.startAccessingSecurityScopedResource()
-            defer { if scoped { url.stopAccessingSecurityScopedResource() } }
-            return try install(Data(contentsOf: url))
-        }
-        let (data, _) = try await URLSession.shared.data(from: url)
-        return try install(data)
     }
 
     public func removeAllPacks() {

@@ -16,7 +16,9 @@ and one human against three computer players. Swift and SwiftUI only; no third-p
 | `docs/sound-files.md` | The brief the sound effects were made to, and when each one plays. |
 | `MahjongKit/Sources/Snapshots` | Developer tool that renders screens to PNG files. |
 | `MahjongKit/Tests` | Unit tests for the rules, engine, computer players and theme packs. |
-| `Packs/Sunset.json` | Example theme pack (see below). |
+| `Packs/Sunset.json` | Example theme pack (see below; not offered in version 1.0). |
+| `docs/` | Privacy policy, App Store release guide and listing text, sound brief. |
+| `site/` | The website published at irendi.com/mahjong. |
 
 ## Build, run, test
 
@@ -97,6 +99,41 @@ American cards but does not reproduce any published card.
 ## Theme packs
 
 A pack is a JSON file with `themes` (table colours) and `tileStyles` (tile colours and glyph
-style). Players add one in Settings, from a file or a web address; it is copied into the app's
-Application Support folder. `Packs/Sunset.json` is a working example. Colours are `r g b a`
-values from 0 to 1.
+style). `Packs/Sunset.json` is a working example. Colours are `r g b a` values from 0 to 1.
+
+Version 1.0 has no way for a player to add a pack. The Settings section for it and the download
+from a web address were removed so that the app makes no network connections and asks for no
+access to the player's files, which keeps App Review and the privacy policy simple. `ThemeStore`
+still loads any pack placed in the app's Application Support folder, and the tests cover it, so
+bringing the feature back means restoring the Settings section (see the git history) and, on the
+Mac, the `com.apple.security.files.user-selected.read-only` entitlement.
+
+## Website, privacy policy and release notes
+
+- `site/` is the website for `https://irendi.com/mahjong/`: a landing page, the privacy policy and
+  a support page. It is plain HTML and CSS with relative links, no scripts and nothing loaded from
+  elsewhere, so it can be copied to any web server as it is. Its pictures are renders made by the
+  Snapshots tool.
+- `docs/privacy-policy.md` is the privacy policy as text. `site/privacy.html` carries the same
+  words; change both together.
+- `docs/app-store-release.md` walks through a first App Store release, and
+  `docs/app-store-listing.md` holds the draft text for the product page.
+- The app's own links (website, privacy policy, source and issues) are in `AppInfo` in
+  `MahjongKit/Sources/MahjongUI/InfoScreens.swift`.
+- `Apps/iOS/PrivacyInfo.xcprivacy` and `Apps/macOS/PrivacyInfo.xcprivacy` are the privacy manifests
+  Apple requires. They declare that nothing is collected and that settings are kept in
+  `UserDefaults`.
+
+## Licence
+
+The source is published under the MIT licence with the Commons Clause added: see `LICENSE`.
+
+In plain terms, you may read the code, build it, change it and share it, but you may not sell it,
+or sell a product or service whose value comes mainly from it. That includes publishing it, or a
+version of it, on an app store for a price or with paid features. Anything of that kind needs the
+copyright holder's permission first; ask by opening an issue.
+
+Because of that condition this is source-available software rather than open source in the usual
+sense, and it should not be described as "MIT licensed" on its own. The licence covers the
+artwork and sound effects as well as the code. The app sold on the App Store is built from this
+source by the copyright holder, who is not bound by the condition.

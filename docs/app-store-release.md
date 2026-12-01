@@ -1,0 +1,198 @@
+# Releasing on the App Store
+
+A walk-through for a first release, in the order to do it. It assumes you already belong to the
+Apple Developer Program. Apple changes these screens from time to time, so where a number matters
+(screenshot sizes, character limits) trust what App Store Connect shows you over what is written
+here. The figures below were read from Apple's help pages in November 2026.
+
+The words for the listing itself are in `app-store-listing.md`.
+
+## 0. Before you start
+
+Settle these first; several steps cannot be undone easily.
+
+| Decision | Notes |
+| --- | --- |
+| App name | Must be unique on the App Store, 2 to 30 characters. It is reserved when you create the app record, and can be changed later only with a new version. The name under the icon on the home screen is separate and can stay "Mahjong". |
+| Bundle identifier | For example `com.irendi.mahjong`. **It can never be changed once the app record exists.** Both the iOS and the Mac target use the same one, which is what makes it a single purchase. |
+| SKU | Any private label for your own records, for example `mahjong-1`. Never shown to customers. |
+| Website live | The privacy policy and support pages must be reachable when you submit. Upload the `site/` folder so that it answers at `https://irendi.com/mahjong/`. |
+| Source published | The app's Settings link to the GitHub repository and its issues page. Create the repository and make it public before the app goes on sale, or those links lead nowhere. |
+
+## 1. One-time account setup
+
+Do these first: the banking and tax checks can take a few days, and a paid app cannot go on sale
+until they are finished.
+
+1. **Paid Apps agreement.** In App Store Connect, open *Business* (older accounts: *Agreements,
+   Tax, and Banking*). Accept the Paid Apps agreement, add a bank account, and fill in the tax
+   forms. Wait until the agreement shows as active.
+2. **Small Business Program.** Apple's commission on a paid app is 30%, or 15% if you are enrolled
+   in the App Store Small Business Program. Developers new to the App Store qualify. Enrol at
+   <https://developer.apple.com/app-store/small-business-program/>; you must be the Account Holder
+   and have accepted the Paid Apps agreement. The lower rate starts 15 days after the end of the
+   fiscal month in which you are approved, so enrol before launch.
+3. **Trader status (European Union).** Apple asks every developer to say whether they are a
+   "trader" under the EU Digital Services Act; you will be asked when you submit your first app if
+   you have not already answered. If you are a trader, an address or P.O. box, a phone number and
+   an email address are shown on your product page in EU countries. Selling a paid app is one of
+   the things that points towards being a trader, though Apple says a hobbyist with no intention of
+   commercialising may not be one, and suggests asking a legal adviser if unsure. Decide this
+   before launch: your choices are to declare as a trader and publish contact details, declare as
+   a non-trader if that is accurate, or leave the EU countries out of the app's availability.
+
+## 2. Put the real identifier in the project
+
+Tell Claude the bundle identifier and it will change the project, the UI-test target and the
+scripts together. To do it by hand in Xcode:
+
+1. Open `Mahjong.xcodeproj`. Select the project, then the **Mahjong iOS** target, *Signing &
+   Capabilities*. Tick *Automatically manage signing*, choose your team, and set the bundle
+   identifier.
+2. Do the same for the **Mahjong Mac** target, with the *same* bundle identifier.
+3. The version is 1.0 and the build is 1. The build number must go up every time you upload
+   another build of the same version.
+
+With automatic signing, Xcode registers the identifier with Apple for you.
+
+## 3. Create the app record
+
+In App Store Connect: *Apps*, the **+** button, *New App*.
+
+- **Platforms:** tick iOS and macOS. One record, both platforms: a customer who buys it gets both.
+- **Name:** the App Store name you chose.
+- **Primary language:** English (U.S.) or English (U.K.).
+- **Bundle ID:** pick the identifier from step 2.
+- **SKU:** your private label.
+- **User access:** Full Access.
+
+## 4. App information
+
+Under *General → App Information*:
+
+- **Subtitle:** up to 30 characters. See the listing file.
+- **Category:** Games, with the subcategories Board and Card (or Board alone).
+- **Content rights:** the app does not contain or show third-party content.
+- **Age rating:** fill in the questionnaire. Answer "none" throughout, except *simulated
+  gambling*, which is **infrequent**: the game is played for points, and some rule sets talk of
+  stakes and a pot. There is no real-money gambling, no loot boxes, no purchases inside the app,
+  no web access and no user-generated content. That gives 13+. Apple added questions on
+  16 November 2026; answer those as they are worded.
+- **Privacy policy URL:** `https://irendi.com/mahjong/privacy.html`. Required.
+
+## 5. Price and where it is sold
+
+Under *Monetization → Pricing and Availability*:
+
+- **Price:** choose United States $1.99 as the base price. Apple works out the equivalent in every
+  other currency; you can adjust individual countries if you wish. One price covers iPhone, iPad
+  and Mac.
+- **Availability:** all countries and regions, then untick **China mainland**. Apple requires
+  games sold there to hold a government approval number. Untick the EU countries too if that is
+  how you decided the trader question.
+
+There are no in-app purchases or subscriptions to set up.
+
+## 6. App privacy
+
+Under *Trust & Safety → App Privacy* (or *App Privacy* in the sidebar):
+
+- **Data collection:** choose "No, we do not collect data from this app". The product page will
+  then show "Data Not Collected".
+
+This is true because the app has no network access at all. If a later version adds analytics,
+crash reporting or online play, this answer and the privacy policy both have to change.
+
+## 7. The version page, once for each platform
+
+Open *iOS App → 1.0 Prepare for Submission*, and later the same under *macOS App*. Most text
+carries over from one platform to the other, but the description, the promotional text and the
+screenshots are entered separately for each.
+
+**Screenshots.** PNG or JPEG, with no transparency, up to ten for each size. As listed by Apple in
+November 2026:
+
+| For | Size in pixels (portrait; landscape is the reverse) |
+| --- | --- |
+| iPhone, 6.9-inch | 1320 × 2868, 1290 × 2796 or 1260 × 2736 |
+| iPad, 13-inch | 2064 × 2752 or 2048 × 2732 |
+| Mac | 1280 × 800, 1440 × 900, 2560 × 1600 or 2880 × 1800 |
+
+Smaller iPhone and iPad sizes are scaled down from these by Apple. Screenshots must show the app
+in use. Claude can produce a set at these sizes from the simulators and the Mac build.
+
+**Text.** Promotional text, description and keywords: see the listing file.
+
+**URLs.**
+- Support URL: `https://irendi.com/mahjong/support.html`
+- Marketing URL (optional): `https://irendi.com/mahjong/`
+
+**Copyright:** `2026 Michael Sharpe`
+
+**App Review information.** Your name, phone number and email address, so that the reviewer can
+reach you; these are not published. No sign-in is needed, so leave the demo account empty. Put the
+notes from the listing file in the *Notes* box.
+
+**Version release:** choose *Manually release this version*, so that passing review does not put
+it on sale before you have looked at the product page.
+
+## 8. Build and upload
+
+Do this once for each platform.
+
+1. In Xcode, choose the scheme **Mahjong iOS** and the destination *Any iOS Device (arm64)*.
+2. *Product → Archive*. When it finishes, the Organizer window opens.
+3. Select the archive, *Distribute App*, *App Store Connect*, *Upload*, and accept the defaults.
+4. Repeat with the scheme **Mahjong Mac** and the destination *My Mac*.
+
+Each build appears in App Store Connect under *TestFlight* after ten minutes or so of processing;
+Apple emails you if it finds a problem. The export-compliance question is already answered in the
+project (the app uses no encryption of its own), so you should not be asked.
+
+Apple currently requires uploads to be built with Xcode 26 or later. This Mac has Xcode 27.1.
+
+## 9. Test with TestFlight
+
+- **Internal testing** (you, and up to 100 people on your team): available as soon as the build
+  has processed. Install the TestFlight app on your iPhone, iPad and Mac and play the build that
+  will ship. This is the first time the real, signed app runs on real devices, so play at least
+  one hand of each rule set, check the sound, and check that a match is still there after you
+  close and reopen the app.
+- **External testing** (anyone with a link or an invitation, up to 10,000): the first build needs
+  a short review by Apple. Use this to put the less common rule sets in front of people who play
+  them.
+
+## 10. Submit for review
+
+1. On each platform's version page, under *Build*, choose the build you tested.
+2. Check that every section has a tick: screenshots, description, keywords, URLs, age rating,
+   pricing, App Privacy and review information.
+3. *Add for Review*, then *Submit for Review*. Submit the iOS and macOS versions together.
+
+Most reviews finish within a day or two. If the reviewer has a question or rejects the build, it
+appears in the *App Review* section with their message; reply there, or fix the problem, upload a
+new build with a higher build number, and resubmit. A first submission being sent back once is
+common and is not a black mark.
+
+## 11. Release
+
+When the status is *Pending Developer Release*, look over the product page preview, then press
+*Release This Version*. It reaches the App Store within a few hours.
+
+Afterwards:
+
+- On the website, replace the "Coming soon" button in `site/index.html` with the App Store link.
+  Apple's "Download on the App Store" badge and its rules are at
+  <https://developer.apple.com/app-store/marketing/guidelines/>.
+- Tag the release in git: `git tag v1.0`.
+- Watch the GitHub issues and the reviews in App Store Connect.
+
+## 12. Later versions
+
+- Raise the version (1.0 → 1.1) in both targets and put the build number back to 1, or keep
+  counting upwards; either works as long as no version-and-build pair is used twice.
+- In App Store Connect, press **+** beside the platform to add the new version, fill in *What's
+  New*, upload, and submit as before.
+- If a version changes what the app does with data (anything that uses the network), update the
+  privacy manifests in `Apps/iOS` and `Apps/macOS`, the App Privacy answers, and the privacy
+  policy in both `docs/privacy-policy.md` and `site/privacy.html`.

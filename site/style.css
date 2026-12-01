@@ -1,0 +1,116 @@
+/* The site for the Mahjong app. No scripts, no web fonts, no third-party anything. */
+
+:root {
+  --felt-deep: #123d2e;
+  --felt: #1c5a43;
+  --felt-light: #2a7458;
+  --panel: rgba(8, 34, 25, 0.55);
+  --line: rgba(244, 239, 225, 0.16);
+  --ivory: #f4efe1;
+  --ivory-dim: #c9d3c6;
+  --gold: #f2c14e;
+  --ink: #142a22;
+  --measure: 68ch;
+  --rounded: ui-rounded, "SF Pro Rounded", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  --body: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html { -webkit-text-size-adjust: 100%; }
+
+body {
+  margin: 0;
+  font-family: var(--body);
+  font-size: 1.0625rem;
+  line-height: 1.6;
+  color: var(--ivory);
+  background:
+    radial-gradient(120% 80% at 50% 0%, var(--felt-light) 0%, var(--felt) 45%, var(--felt-deep) 100%) fixed,
+    var(--felt-deep);
+}
+
+a { color: var(--gold); text-underline-offset: 0.18em; }
+a:hover { color: #ffd978; }
+a:focus-visible, .button:focus-visible { outline: 3px solid var(--gold); outline-offset: 3px; border-radius: 6px; }
+
+img { max-width: 100%; height: auto; display: block; }
+
+.wrap { width: min(1080px, 100% - 2.5rem); margin-inline: auto; }
+
+/* Top bar */
+
+.top { display: flex; align-items: center; justify-content: space-between; gap: 1rem; padding: 1.1rem 0; }
+.brand { display: flex; align-items: center; gap: 0.7rem; color: var(--ivory); text-decoration: none; font-family: var(--rounded); font-weight: 800; font-size: 1.15rem; }
+.brand img { width: 40px; height: 40px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35); }
+.top nav { display: flex; gap: 1.2rem; flex-wrap: wrap; }
+.top nav a { color: var(--ivory-dim); text-decoration: none; font-weight: 600; font-size: 0.95rem; }
+.top nav a:hover, .top nav a[aria-current="page"] { color: var(--ivory); }
+
+/* Hero */
+
+.hero { text-align: center; padding: 3rem 0 2rem; }
+.hero .icon { width: 112px; height: 112px; border-radius: 26px; margin: 0 auto 1.4rem; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.4); }
+h1, h2, h3 { font-family: var(--rounded); line-height: 1.15; margin: 0; text-wrap: balance; }
+.hero h1 { font-size: clamp(2.3rem, 6vw, 4rem); font-weight: 800; letter-spacing: -0.01em; }
+.hero .lede { max-width: 40ch; margin: 1rem auto 0; font-size: clamp(1.1rem, 2.4vw, 1.35rem); color: var(--ivory-dim); text-wrap: balance; }
+.promises { display: flex; flex-wrap: wrap; justify-content: center; gap: 0.6rem; margin: 1.6rem 0 0; padding: 0; list-style: none; }
+.promises li { padding: 0.35rem 0.9rem; border: 1px solid var(--line); border-radius: 999px; background: var(--panel); font-weight: 600; font-size: 0.95rem; }
+.cta { margin-top: 1.8rem; display: flex; flex-direction: column; align-items: center; gap: 0.6rem; }
+.button { display: inline-block; padding: 0.8rem 1.5rem; border-radius: 999px; background: var(--gold); color: var(--ink); font-family: var(--rounded); font-weight: 800; font-size: 1.05rem; text-decoration: none; }
+.button:hover { background: #ffd978; color: var(--ink); }
+.button.soon { background: transparent; color: var(--ivory); border: 2px solid var(--gold); }
+.cta small { color: var(--ivory-dim); }
+
+.shot { margin: 2.6rem auto 0; border-radius: 18px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 24px 60px rgba(0, 0, 0, 0.45); }
+
+/* Sections */
+
+section { padding: 3.2rem 0; }
+section > .wrap > h2 { font-size: clamp(1.6rem, 3.6vw, 2.2rem); font-weight: 800; }
+section > .wrap > .intro { max-width: var(--measure); color: var(--ivory-dim); margin: 0.7rem 0 0; }
+
+.cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(250px, 100%), 1fr)); gap: 1rem; margin-top: 1.6rem; padding: 0; list-style: none; }
+.cards.three { grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); }
+.cards li { padding: 1.1rem 1.2rem; border: 1px solid var(--line); border-radius: 16px; background: var(--panel); }
+.cards h3 { font-size: 1.12rem; font-weight: 800; }
+.cards p { margin: 0.35rem 0 0; color: var(--ivory-dim); font-size: 0.98rem; line-height: 1.5; }
+
+.split { display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 2.5rem; align-items: center; margin-top: 1.6rem; }
+.split .phone { border-radius: 28px; overflow: hidden; border: 1px solid var(--line); box-shadow: 0 20px 50px rgba(0, 0, 0, 0.45); }
+.ticks { margin: 0; padding: 0; list-style: none; display: grid; gap: 0.9rem; }
+.ticks li { padding-left: 1.9rem; position: relative; }
+.ticks li::before { content: ""; position: absolute; left: 0.2rem; top: 0.5em; width: 0.9rem; height: 0.9rem; border-radius: 50%; background: var(--gold); box-shadow: inset 0 0 0 3px var(--felt); outline: 2px solid var(--gold); }
+.ticks strong { font-family: var(--rounded); }
+.ticks span { display: block; color: var(--ivory-dim); font-size: 0.98rem; }
+
+.price { text-align: center; }
+.price .figure { font-family: var(--rounded); font-weight: 800; font-size: clamp(2rem, 5vw, 3rem); margin-top: 0.6rem; }
+.price p { max-width: 52ch; margin: 0.6rem auto 0; color: var(--ivory-dim); }
+
+/* Text pages */
+
+.page { padding: 2rem 0 3.5rem; }
+.page .sheet { max-width: 46rem; margin-inline: auto; padding: clamp(1.3rem, 4vw, 2.6rem); border: 1px solid var(--line); border-radius: 20px; background: var(--panel); }
+.page h1 { font-size: clamp(1.9rem, 5vw, 2.6rem); font-weight: 800; }
+.page h2 { font-size: 1.3rem; font-weight: 800; margin-top: 2rem; }
+.page h3 { font-size: 1.08rem; font-weight: 800; margin-top: 1.3rem; }
+.page h2 + h3 { margin-top: 0.8rem; }
+.page p, .page li { max-width: var(--measure); }
+.page ul { padding-left: 1.2rem; }
+.page li { margin: 0.35rem 0; }
+.page .meta { color: var(--ivory-dim); margin-top: 0.4rem; }
+.page .summary { margin-top: 1.4rem; padding: 1rem 1.2rem; border-left: 4px solid var(--gold); background: rgba(0, 0, 0, 0.18); border-radius: 0 12px 12px 0; font-size: 1.1rem; }
+
+/* Footer */
+
+footer { border-top: 1px solid var(--line); padding: 1.6rem 0 2.4rem; color: var(--ivory-dim); font-size: 0.93rem; }
+footer .wrap { display: flex; flex-wrap: wrap; gap: 0.6rem 1.4rem; justify-content: space-between; }
+footer nav { display: flex; flex-wrap: wrap; gap: 1.2rem; }
+footer a { color: var(--ivory-dim); }
+
+@media (max-width: 720px) {
+  .split { grid-template-columns: 1fr; }
+  .split .phone { max-width: 280px; margin-inline: auto; }
+  section { padding: 2.4rem 0; }
+}

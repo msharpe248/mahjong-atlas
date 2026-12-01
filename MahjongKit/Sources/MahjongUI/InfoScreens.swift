@@ -489,6 +489,13 @@ public enum AppInfo {
     /// Also shown in the Mac's About window, from the same wording in the project settings.
     public static let copyright = "Copyright © 2026 Michael Sharpe"
 
+    /// The app's own pages. The site lives under one address so that everything else can sit below it.
+    public static let website = URL(string: "https://irendi.com/mahjong/")!
+    public static let privacyPolicy = URL(string: "https://irendi.com/mahjong/privacy.html")!
+    /// Where the source is published, and where problems are reported.
+    public static let source = URL(string: "https://github.com/msharpe248/mahjong")!
+    public static let issues = URL(string: "https://github.com/msharpe248/mahjong/issues")!
+
     /// "Version 1.0 (1)", from the app's own bundle.
     public static var version: String {
         let info = Bundle.main.infoDictionary
@@ -500,9 +507,6 @@ public enum AppInfo {
 
 public struct SettingsView: View {
     @Environment(AppModel.self) private var app
-    @State private var importing = false
-    @State private var packURL = ""
-    @State private var packMessage: String?
 
     /// The wall is only ever drawn on a Mac or an iPad, so a phone does not offer the option.
     private static var hasRoomForWall: Bool {
@@ -585,58 +589,24 @@ public struct SettingsView: View {
                 Toggle("Haptics", isOn: $settings.haptics)
                 #endif
             }
-            Section {
-                Button("Add a pack from a file…") { importing = true }
-                HStack {
-                    TextField("https://…/pack.json", text: $packURL)
-                        .textFieldStyle(.roundedBorder)
-                        .autocorrectionDisabled()
-                    Button("Download") { download() }
-                        .disabled(URL(string: packURL)?.scheme?.hasPrefix("http") != true)
-                }
-                if !app.themes.packNames.isEmpty {
-                    Text("Installed: " + app.themes.packNames.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary)
-                    Button("Remove added packs", role: .destructive) {
-                        app.themes.removeAllPacks()
-                        packMessage = "Added packs removed."
-                    }
-                }
-                if let packMessage { Text(packMessage).font(.footnote).foregroundStyle(.secondary) }
-            } header: {
-                Text("Theme and tile packs")
-            } footer: {
-                Text("A pack is a small file that adds table themes and tile sets.")
-            }
             Section("Statistics") {
                 Button("Reset all-time statistics", role: .destructive) { app.settings.resetStats() }
             }
-            Section("About") {
+            Section {
                 LabeledContent("Mahjong", value: AppInfo.version)
+                Link("Report a problem or a rules mistake", destination: AppInfo.issues)
+                Link("Website", destination: AppInfo.website)
+                Link("Privacy policy", destination: AppInfo.privacyPolicy)
+                Link("Source code and licence", destination: AppInfo.source)
                 Text(AppInfo.copyright).font(.footnote).foregroundStyle(.secondary)
                     .accessibilityIdentifier("copyright")
+            } header: {
+                Text("About")
+            } footer: {
+                Text("This app collects nothing about you. Problems are reported on GitHub, in public.")
             }
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")
-        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
-            guard case .success(let url) = result else { return }
-            install(url)
-        }
-    }
-
-    private func download() {
-        guard let url = URL(string: packURL) else { return }
-        install(url)
-    }
-
-    private func install(_ url: URL) {
-        Task {
-            do {
-                let name = try await app.themes.install(from: url)
-                packMessage = "Added \u{201C}\(name)\u{201D}."
-            } catch {
-                packMessage = "That file is not a theme pack."
-            }
-        }
     }
 }

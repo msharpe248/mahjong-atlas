@@ -33,4 +33,11 @@ import Testing
             }
         }
     }
+
+    @Test func theAppsOwnLinksPointAtTheSiteAndTheIssueTracker() {
+        #expect(AppInfo.website.absoluteString == "https://irendi.com/mahjong/")
+        #expect(AppInfo.privacyPolicy.absoluteString == "https://irendi.com/mahjong/privacy.html")
+        #expect(AppInfo.issues.absoluteString == AppInfo.source.absoluteString + "/issues")
+        #expect([AppInfo.website, AppInfo.privacyPolicy, AppInfo.source, AppInfo.issues].allSatisfy { $0.scheme == "https" })
+    }
 }
