@@ -13,7 +13,9 @@ public struct GameView: View {
 
     public var body: some View {
         let look = TableLook(theme: app.theme, tiles: app.tileStyle, showIndex: app.settings.showIndices,
-                             american: session.isAmerican, discards: app.settings.discardStyle,
+                             american: session.isAmerican,
+                             // Riichi is played reading who threw what, so its discards are always by player.
+                             discards: session.rules == .riichi ? .byPlayer : app.settings.discardStyle,
                              showWall: app.settings.showWall, namespace: tileSpace)
         GeometryReader { geo in
             let tall = geo.size.width < 640 && geo.size.height > geo.size.width
@@ -169,8 +171,13 @@ private struct TableCenter: View {
             DiscardZone(session: session, seat: 3, columns: down, rows: downRows, width: d)
             VStack(spacing: d * 0.2) {
                 DiscardZone(session: session, seat: 2, columns: across, rows: acrossRows, width: d)
-                Compass(session: session, size: h * 1.15)
-                    .frame(height: h * 1.25)
+                HStack(spacing: d * 0.5) {
+                    Compass(session: session, size: h * 1.15)
+                        .fixedSize()
+                    DoraStrip(session: session, tile: (h * 0.62).rounded())
+                        .fixedSize()
+                }
+                .frame(height: h * 1.25)
                 DiscardZone(session: session, seat: 0, columns: across, rows: acrossRows, width: d)
             }
             DiscardZone(session: session, seat: 1, columns: down, rows: downRows, width: d)
@@ -189,8 +196,11 @@ private struct TableCenter: View {
             DiscardZone(session: session, seat: 2, columns: across, rows: acrossRows, width: d)
             HStack(alignment: .center, spacing: d * 0.3) {
                 DiscardZone(session: session, seat: 3, columns: down, rows: downRows, width: d)
-                Compass(session: session, size: d * 1.7)
-                    .frame(width: d * middle)
+                VStack(spacing: d * 0.2) {
+                    Compass(session: session, size: d * 1.7)
+                    DoraStrip(session: session, tile: (d * 0.8).rounded())
+                }
+                .frame(width: d * middle)
                 DiscardZone(session: session, seat: 1, columns: down, rows: downRows, width: d)
             }
             DiscardZone(session: session, seat: 0, columns: across, rows: acrossRows, width: d)
@@ -376,7 +386,10 @@ private struct TallTable: View {
                                 zone(3, d)
                                 zone(2, d)
                             }
-                            WallStrip(session: session)
+                            HStack(spacing: 8) {
+                                WallStrip(session: session)
+                                DoraStrip(session: session, tile: 20)
+                            }
                             HStack(alignment: .top, spacing: 10) {
                                 zone(0, d)
                                 zone(1, d)
@@ -594,7 +607,7 @@ private struct HelperStrip: View {
     var session: GameSession
 
     var body: some View {
-        if !session.progress.isEmpty || !session.plans.isEmpty || session.handValue != nil {
+        if !session.progress.isEmpty || !session.plans.isEmpty || session.handValue != nil || session.furiten {
             // Scrolls only when there is too much to show at once.
             ViewThatFits(in: .horizontal) {
                 chips.frame(maxWidth: .infinity, alignment: .leading)
@@ -608,6 +621,14 @@ private struct HelperStrip: View {
 
     private var chips: some View {
         HStack(spacing: 6) {
+            if session.furiten {
+                Text("Furiten: you can only win by drawing")
+                    .font(.system(size: 11, weight: .semibold))
+                    .foregroundStyle(Color(red: 1, green: 0.62, blue: 0.55))
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.black.opacity(0.45), in: Capsule())
+                    .accessibilityIdentifier("furiten")
+            }
             if let value = session.handValue { HandValueChip(value: value, needed: session.game.pointsToGoOut, rules: session.rules) }
             ForEach(session.progress) { p in
                 HStack(spacing: 6) {

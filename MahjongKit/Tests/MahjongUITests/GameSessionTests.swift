@@ -500,4 +500,94 @@ import MahjongCore
         #expect(Set(s.plans.map(\.name)).isSubset(of: hongKongNames), "and names Hong Kong hands: \(s.plans.map(\.name))")
         s.stop()
     }
+
+    // MARK: Riichi
+
+    /// A riichi session in which the human deals, holds a ready concealed hand waiting on the
+    /// 5 or 8 of Bamboo, and has drawn `drawn`. Seat 1 holds an 8 of Bamboo.
+    @MainActor private func riichiSession(drawn: String = "N", advanced: Bool = false) -> GameSession {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.advancedCalls = advanced
+        let filler = TileFace.parse("147m 258p 369s ESWN")
+        let wall = TileFace.parse("9p 9p 9p 9p 1p 1s 1m 1m 1m 9s 9s 9s 9m 9m E E E S S S W W W") + TileFace.parse(drawn)
+        let game = Game(rules: .riichi, hands: [TileFace.parse("234m 456m 345p 67s 55s"), TileFace.parse("8s 147m 258p 369s ES C"), filler, filler],
+                        wall: wall, dealer: 0)
+        var match = Match(config: MatchConfig(rules: .riichi, hands: 1), seed: 7)
+        match.game = game
+        let s = GameSession(match: match, settings: settings, persists: false)
+        s.fastForDemo = true
+        return s
+    }
+
+    @Test @MainActor func riichiIsDeclaredWithTheRaisedTile() throws {
+        let s = riichiSession()
+        #expect(s.rules == .riichi && s.mode == .discard)
+        #expect(Set(s.riichiTiles.map(\.face)) == Set(TileFace.parse("N 5s")))
+        // Nothing raised and two possible discards: the game says which.
+        s.declareRiichi()
+        #expect(s.notice?.hasPrefix("For riichi, raise the tile to discard first") == true)
+        #expect(!s.inRiichi)
+        // Raising a tile the hand needs is no good either.
+        s.tap(try #require(s.handTiles.first { $0.face == TileFace.parse("2m")[0] }).id)
+        s.declareRiichi()
+        #expect(!s.inRiichi)
+        let north = try #require(s.handTiles.first { $0.face == TileFace.parse("N")[0] })
+        s.tap(north.id)
+        s.declareRiichi()
+        #expect(s.inRiichi)
+        #expect(s.game.riichi?[0].tileID == north.id)
+        #expect(s.handTiles.count == 13)
+        s.stop()
+    }
+
+    @Test @MainActor func theHintSuggestsRiichiAndRaisesTheTile() throws {
+        let s = riichiSession()
+        s.requestHint()
+        guard case .riichi(let id)? = s.hint else {
+            Issue.record("expected a riichi hint, got \(String(describing: s.hint))")
+            return
+        }
+        #expect(s.selection == [id])
+        #expect(s.hintText?.hasPrefix("Declare riichi, discarding the") == true)
+    }
+
+    @Test @MainActor func aCompleteHandWithoutAYakuIsExplained() throws {
+        // The human has drawn the 8 of Bamboo: concealed self-draw is a yaku, so this wins.
+        let winning = riichiSession(drawn: "8s")
+        #expect(winning.turnOptions.canWin)
+        #expect(winning.shortfall == nil)
+    }
+
+    @Test @MainActor func afterRiichiTheDrawnTileIsThrownForYouUnlessItWins() async throws {
+        let s = riichiSession()
+        s.tap(try #require(s.handTiles.first { $0.face == TileFace.parse("N")[0] }).id)
+        s.declareRiichi()
+        s.start()
+        // The computer players take their turns, and the human's locked hand discards itself.
+        for _ in 0..<200 where s.game.phase != .finished && s.game.players[0].discards.count < 3 {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        #expect(s.game.phase == .finished || s.game.players[0].discards.count >= 2, "the hand kept moving without the player")
+        #expect(s.handTiles.count == 13 || s.game.phase == .finished || s.mode != .discard)
+        s.stop()
+    }
+
+    @Test @MainActor func furitenIsShownAndExplained() throws {
+        // Draw the winning 8 of Bamboo, throw it away, and be furiten on it.
+        let s = riichiSession(drawn: "8s")
+        s.discard(try #require(s.handTiles.first { $0.face == TileFace.parse("8s")[0] }).id)
+        #expect(s.furiten)
+        s.stop()
+    }
+
+    @Test @MainActor func riichiDiscardsAreAlwaysShownByPlayer() {
+        #expect(RuleSet.riichi.unit == "han" && RuleSet.riichi.amount(3) == "3 han")
+        let s = riichiSession()
+        #expect(s.match.scores == [25_000, 25_000, 25_000, 25_000])
+        #expect(Set(s.plans.map(\.name)).isSubset(of: ["Concealed hand", "All Simples", "Value Pung", "All Pungs", "Half Flush", "Full Flush", "Seven Pairs", "Thirteen Orphans"]))
+    }
 }

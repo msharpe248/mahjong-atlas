@@ -110,10 +110,20 @@ struct PlayerBadge: View {
                 .frame(width: (compact ? 20 : 24) * k, height: (compact ? 20 : 24) * k)
                 .background(wind == .east ? look.theme.accent.color : look.theme.text.opacity(0.16), in: Circle())
             VStack(alignment: .leading, spacing: 0) {
-                Text(session.name(seat))
-                    .font(.system(size: (compact ? 12 : 13) * k, weight: .semibold))
-                    .foregroundStyle(look.theme.text.color)
-                    .lineLimit(1)
+                HStack(spacing: 4) {
+                    Text(session.name(seat))
+                        .font(.system(size: (compact ? 12 : 13) * k, weight: .semibold))
+                        .foregroundStyle(look.theme.text.color)
+                        .lineLimit(1)
+                    if game.hasDeclaredRiichi(seat) {
+                        // The stake on the table, as a mark by the name.
+                        Text("Riichi")
+                            .font(.system(size: (compact ? 9 : 10) * k, weight: .heavy))
+                            .foregroundStyle(look.theme.onAccent.color)
+                            .padding(.horizontal, 5).padding(.vertical, 1)
+                            .background(look.theme.accent.color, in: Capsule())
+                    }
+                }
                 Text("\(session.match.scores[seat])")
                     .font(.system(size: (compact ? 11 : 12) * k, weight: .medium).monospacedDigit())
                     .foregroundStyle(look.theme.secondaryText.color)
@@ -125,7 +135,7 @@ struct PlayerBadge: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(look.theme.accent.color, lineWidth: active ? 2 : 0))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.match.scores[seat]) points\(active ? ", to play" : "")")
+        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.match.scores[seat]) points\(game.hasDeclaredRiichi(seat) ? ", in riichi" : "")\(active ? ", to play" : "")")
     }
 }
 
@@ -166,12 +176,17 @@ struct DiscardZone: View {
         let tiles = session.game.players[seat].discards
         let height = TileView.height(for: width)
         let last = session.game.lastDiscard?.id
+        let riichiTile = session.game.riichi?[seat].tileID
         VStack(alignment: .leading, spacing: 1) {
             ForEach(0..<max(rows, (tiles.count + columns - 1) / columns), id: \.self) { row in
                 HStack(spacing: 1) {
                     ForEach(tiles.dropFirst(row * columns).prefix(columns)) { tile in
+                        // The tile thrown when declaring riichi lies on its side.
+                        let sideways = tile.id == riichiTile
                         Piece(tile: tile, width: width)
                             .lastDiscardHighlight(tile.id == last, width: width)
+                            .rotationEffect(.degrees(sideways ? 90 : 0))
+                            .frame(width: sideways ? height : width, height: height)
                             .zIndex(tile.id == last ? 1 : 0)
                     }
                 }
@@ -286,6 +301,41 @@ struct DiscardDropZone: ViewModifier {
 
 extension View {
     func discardDropZone() -> some View { modifier(DiscardDropZone()) }
+}
+
+/// Riichi: the dora indicators showing, with any counters and unclaimed stakes on the table.
+struct DoraStrip: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+    var tile: CGFloat
+
+    var body: some View {
+        let shown = session.game.doraIndicators
+        if session.rules == .riichi {
+            HStack(spacing: 5) {
+                VStack(alignment: .trailing, spacing: 0) {
+                    Text("Dora").font(.system(size: max(9, tile * 0.42), weight: .semibold))
+                    let honba = session.game.honba ?? 0, sticks = session.game.sticks ?? 0
+                    if honba > 0 || sticks > 0 {
+                        Text([honba > 0 ? "+\(honba * 300)" : nil, sticks > 0 ? "\(sticks) staked" : nil].compactMap { $0 }.joined(separator: " · "))
+                            .font(.system(size: max(8, tile * 0.34)))
+                            .foregroundStyle(look.theme.secondaryText.color)
+                    }
+                }
+                .foregroundStyle(look.theme.text.color)
+                HStack(spacing: 1) {
+                    ForEach(Array(shown.enumerated()), id: \.offset) { _, face in
+                        TileView(face: face, width: tile, style: look.tiles, showIndex: look.showIndex)
+                    }
+                }
+            }
+            .padding(.horizontal, 7).padding(.vertical, 3)
+            .panel(radius: 10)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("Dora indicators: " + shown.map { $0.name() }.joined(separator: ", "))
+            .accessibilityIdentifier("dora")
+        }
+    }
 }
 
 /// The centre of the table: round, hand number and tiles left in the wall.

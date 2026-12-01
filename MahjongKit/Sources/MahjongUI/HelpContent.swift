@@ -22,7 +22,7 @@ struct HelpTopic: Identifiable, Hashable {
     var american = false
     var sections: [Section]
 
-    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, americanPlay, americanScoring, controls]
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, americanPlay, americanScoring, controls]
 
     static let tiles = HelpTopic(
         id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
@@ -192,6 +192,52 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
             Section(heading: "Left out", body: [
                 "Two things from the full game are not played here: winning by collecting seven or eight flowers, and declaring a ready hand in the first turns.",
+            ]),
+        ])
+
+    static let riichi = HelpTopic(
+        id: "riichi", title: "Japanese Riichi", icon: "flag.fill",
+        summary: "A yaku to win, riichi to bet on a ready hand, and dora for extra value.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "Riichi is played with 136 tiles and no flowers. The turn is the same as in the Chinese styles: draw and discard, chow from the player before you, pung and kong from anyone. What changes is what a hand needs, and several rules about discards.",
+            ], bullets: [
+                "A hand needs at least one yaku, a scoring pattern, to win. Four sets and a pair are not enough on their own. The yaku are listed under Winning Hands.",
+                "Each player's discards are kept in front of them, in order, because they matter.",
+                "The last fourteen tiles are a dead wall and are never drawn, except as replacements for kongs.",
+            ]),
+            Section(heading: "Riichi", body: [
+                "When your hand is concealed (nothing called) and one tile from complete, you may declare riichi as you discard. It costs a 1,000-point stake, which the next winner collects.",
+            ], bullets: [
+                "Riichi is a yaku in itself, so a concealed ready hand can always win this way.",
+                "After riichi your hand is locked: each tile you draw either wins or is discarded for you.",
+                "Winning within one turn of declaring, with no call in between, scores Ippatsu as well.",
+                "Your riichi discard is turned sideways, and a Riichi mark appears by your name.",
+            ]),
+            Section(heading: "Dora", bullets: [
+                "One tile of the dead wall is turned face-up as the dora indicator. The next tile after it in sequence is the dora: after a 3 comes the 4, after a 9 the 1, and winds and dragons go round in order.",
+                "Each dora in a winning hand adds one han. Dora are not yaku: a hand still needs one.",
+                "Each kong turns up another indicator.",
+                "A player who wins after riichi also counts the ura dora: the tiles under the indicators, revealed only then.",
+            ]),
+            Section(heading: "Furiten", body: [
+                "If any tile you are waiting for is among your own discards, you are furiten and cannot win on anyone's discard. You can still win by drawing the tile yourself.",
+            ], bullets: [
+                "Letting a winning discard go by also makes you furiten, until your next draw. After riichi it lasts for the rest of the hand.",
+                "The game tells you when you are furiten, and why a discard that completes your hand is not on offer.",
+            ]),
+            Section(heading: "Scoring and payment", body: [
+                "A hand's han (from yaku and dora) and its fu (from its sets, pair and wait) set the points. The table is under Winning Hands.",
+            ], bullets: [
+                "Everyone starts with 25,000 points.",
+                "Win on a discard: the player who threw the tile pays it all.",
+                "Win by self-draw: all three pay, the dealer twice as much as the others.",
+                "The dealer wins and pays half as much again, and keeps the deal after winning.",
+                "If the wall runs out, players with a ready hand collect 3,000 between them from those without. A ready dealer keeps the deal.",
+                "Each time the deal is kept or a hand is drawn, a counter adds 300 to the next win.",
+            ]),
+            Section(heading: "Left out", body: [
+                "Not played here: red fives, a concealed kong after riichi, several players winning on one discard (the nearest in turn wins), the abortive draws, and the rule against discarding a tile that swaps with one just called.",
             ]),
         ])
 

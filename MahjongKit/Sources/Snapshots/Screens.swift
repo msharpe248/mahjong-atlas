@@ -118,6 +118,15 @@ import MahjongUI
             render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/taiwanese-phone-tall.png")
             render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/taiwanese-phone-wide.png")
         }
+        if which == "all" || which == "riichi" {
+            let match = midGame(.riichi, seed: 23, minDiscards: 28)
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/riichi-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/riichi-phone-tall.png")
+            render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/riichi-phone-wide.png")
+            var done = midGame(.riichi, seed: 23, minDiscards: 10_000)
+            done.recordResult()
+            render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/riichi-result-mac.png", scale: 1)
+        }
         if which == "all" || which == "result" {
             var done = midGame(.chinese, seed: 21, minDiscards: 10_000)
             done.recordResult()

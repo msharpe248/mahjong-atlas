@@ -70,6 +70,21 @@ struct ResultView: View {
                 Text(subtitle(result!))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            } else if let ready = result?.readySeats {
+                // Riichi: a drawn hand is settled between those who were ready and those who were not.
+                Text("Exhaustive draw")
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                let names = ready.map { $0 == session.seat ? "You" : session.name($0) }
+                Text(ready.isEmpty ? "The wall ran out and nobody was ready, so no points change hands."
+                     : ready.count == 4 ? "The wall ran out with everyone ready, so no points change hands."
+                     : "The wall ran out. Ready: \(names.joined(separator: ", ")). The others pay 3,000 between them.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+                if result?.sticksLeft ?? 0 > 0 {
+                    Text("Riichi stakes stay on the table for the next winner.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
             } else {
                 Text("Wall game")
                     .font(.system(size: 28, weight: .heavy, design: .rounded))

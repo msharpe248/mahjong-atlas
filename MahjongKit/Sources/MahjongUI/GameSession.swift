@@ -468,7 +468,8 @@ public final class GameSession {
     }
 
     public func discardSelected() {
-        if let id = selection.first { discard(id) }
+        // After riichi there is no choice: it is the tile just drawn.
+        if let must = turnOptions.mustDiscard { discard(must) } else if let id = selection.first { discard(id) }
     }
 
     public func declareWin() { perform(.declareWin) }
@@ -489,7 +490,11 @@ public final class GameSession {
     /// hand ready, says which ones would.
     public func declareRiichi() {
         let ready = riichiTiles
-        guard !ready.isEmpty, mode == .discard else { return }
+        guard mode == .discard else { return }
+        guard !ready.isEmpty else {
+            refuse("Riichi needs a concealed hand that is one tile from complete.")
+            return
+        }
         let hand = game.players[seat].hand
         if let id = selection.first, let face = hand.first(where: { $0.id == id })?.face, ready.contains(where: { $0.face == face }) {
             perform(.riichi(id))

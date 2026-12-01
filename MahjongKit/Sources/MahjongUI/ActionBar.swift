@@ -67,6 +67,7 @@ struct ActionBar: View {
             if let w = game.claimWindow, !w.pending.isEmpty { return "Waiting for calls…" }
             return "\(session.name(game.current)) to play"
         case .discard:
+            if session.inRiichi { return session.turnOptions.canWin ? "Riichi: this tile wins" : "Riichi: waiting to win" }
             return game.lastDrawnID == nil ? "Discard a tile" : "Your turn"
         case .claim:
             guard let w = game.claimWindow else { return nil }
@@ -151,6 +152,9 @@ struct ActionBar: View {
         if o.canWin {
             TableButton("Mahjong", systemImage: "crown.fill", prominent: true, key: "m") { session.declareWin() }
         }
+        if !o.riichiDiscards.isEmpty {
+            TableButton("Riichi", key: "r") { session.declareRiichi() }
+        }
         ForEach(o.concealedKongs, id: \.self) { face in
             TableButton("Kong \(face.name(american: american))", key: "k") { session.kong(face, concealed: true) }
         }
@@ -163,7 +167,7 @@ struct ActionBar: View {
         sortButton(withSort)
         TableButton("Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }
         TableButton("Discard", prominent: !o.canWin, key: .return) { session.discardSelected() }
-            .disabled(session.selection.count != 1)
+            .disabled(session.selection.count != 1 && o.mustDiscard == nil)
     }
 
     @ViewBuilder private var claimButtons: some View {
@@ -208,11 +212,15 @@ struct ActionBar: View {
         } else {
             TableButton("Kong", key: "k") { session.call(.kong) }
         }
+        if session.rules == .riichi && !session.inRiichi {
+            // Always offered, like the other calls, so that it says nothing about the hand.
+            TableButton("Riichi", key: "r") { session.declareRiichi() }
+        }
         sortButton(withSort)
         TableButton(compact ? "" : "Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }
             .accessibilityLabel("Hint")
         TableButton("Discard", prominent: true, key: .return) { session.discardSelected() }
-            .disabled(session.selection.count != 1)
+            .disabled(session.selection.count != 1 && session.turnOptions.mustDiscard == nil)
     }
 
     @ViewBuilder private var advancedClaimButtons: some View {

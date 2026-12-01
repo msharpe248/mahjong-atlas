@@ -208,6 +208,23 @@ final class MahjongUITests: XCTestCase {
         attach(app, "taiwanese-result")
     }
 
+    @MainActor
+    func testARiichiTableShowsDoraAndPlaysThrough() {
+        var app = launch("--demo", "riichi", "--seed", "23")
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+        // The dora indicator is on show, and everyone starts with 25,000.
+        let dora = app.descendants(matching: .any).matching(identifier: "dora").firstMatch
+        XCTAssertTrue(dora.waitForExistence(timeout: 5), "The dora indicator should be shown")
+        XCTAssertTrue(dora.label.hasPrefix("Dora indicators: "))
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "label MATCHES %@", ".*25.?000 points.*")).firstMatch.exists,
+                      "Every player starts with 25,000")
+        attach(app, "riichi-table")
+        app.terminate()
+        app = launch("--demo", "riichi", "--seed", "23", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 120), "The hand should finish and show its result")
+        attach(app, "riichi-result")
+    }
+
     // MARK: - Advanced play
 
     @MainActor

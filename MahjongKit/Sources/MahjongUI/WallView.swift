@@ -107,7 +107,13 @@ struct WallRing: View {
         let w = tile
         do {
             let h = TileView.height(for: w)
-            let slots = layout.slots(wallCount: game.wall.count, replacements: game.replacementsDrawn ?? Self.estimatedReplacements(game))
+            // Riichi's indicator tiles are set aside from the wall array but still stand in the
+            // wall, just behind the replacement tiles, with the dora indicators turned up.
+            let behind = min(game.wall.count, max(0, 4 - (game.replacementsDrawn ?? 0)))
+            let aside = game.indicators ?? []
+            let standing: [Tile] = aside.isEmpty ? game.wall : Array(game.wall.prefix(behind)) + aside + Array(game.wall.dropFirst(behind))
+            let shown = Set(stride(from: 0, to: aside.count, by: 2).prefix(game.doraIndicators.count).map { aside[$0].id })
+            let slots = layout.slots(wallCount: standing.count, replacements: game.replacementsDrawn ?? Self.estimatedReplacements(game))
             let lift = CGSize(width: 0, height: -(w * 0.16).rounded())
             let length = CGFloat(per) * w
             // The centre of the stack at a ring position, and whether it lies across the table.
@@ -132,12 +138,12 @@ struct WallRing: View {
                     }
                 }
                 .frame(width: size.width, height: size.height)
-                ForEach(Array(zip(game.wall, slots)), id: \.0.id) { tile, slot in
+                ForEach(Array(zip(standing, slots)), id: \.0.id) { tile, slot in
                     let (c, across) = place(slot.ring)
-                    Piece(tile: tile, faceUp: false, width: w - 1)
+                    Piece(tile: tile, faceUp: shown.contains(tile.id), width: w - 1)
                         .rotationEffect(.degrees(across ? 90 : 0))
                         .position(x: c.x + (slot.top ? lift.width : 0), y: c.y + (slot.top ? lift.height : 0))
-                        .zIndex(slot.top ? 1 : 0)
+                        .zIndex(shown.contains(tile.id) ? 2 : slot.top ? 1 : 0)
                         .accessibilityHidden(true)
                 }
             }
