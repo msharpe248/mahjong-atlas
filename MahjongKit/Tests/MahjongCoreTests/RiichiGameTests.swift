@@ -405,9 +405,9 @@ import Testing
     @Test func whenTheWallRunsOutReadyPlayersCollectAndAReadyDealerKeepsTheDeal() throws {
         // Too few tiles for a dead wall: four replacements and two live tiles.
         var g = Game(rules: .riichi, hands: [TileFace.parse("234m 456m 345p 67s 55s"), filler, filler, filler],
-                     wall: TileFace.parse("9p 9p 9p 9p W N"), dealer: 0)
+                     wall: TileFace.parse("9p 9p 9p 9p 5p 5m"), dealer: 0)
         #expect(g.turnOptions(for: 0)?.riichiDiscards.isEmpty == true, "too late in the hand for riichi")
-        try g.apply(.discard(try tile(g, 0, "N").id), by: 0)
+        try g.apply(.discard(try tile(g, 0, "5m").id), by: 0)
         try g.apply(.discard(try #require(g.lastDrawnID)), by: 1)
         #expect(g.phase == .finished)
         let r = try #require(g.result)
@@ -416,6 +416,67 @@ import Testing
         #expect(r.payments == [3000, -1000, -1000, -1000])
         #expect(r.dealerKeeps == true)
         #expect(g.wall.count == 4, "the replacement tiles are left")
+    }
+
+    @Test func discardingOnlyTerminalsAndHonorsThroughADrawnHandIsPaidAsAMangan() throws {
+        // The dealer throws a North Wind; seat 1 throws a 5 of Characters; then the wall is spent.
+        var g = Game(rules: .riichi, hands: [TileFace.parse("234m 456m 345p 67s 55s"), filler, filler, filler],
+                     wall: TileFace.parse("9p 9p 9p 9p 5m N"), dealer: 0)
+        try g.apply(.discard(try tile(g, 0, "N").id), by: 0)
+        try g.apply(.discard(try #require(g.lastDrawnID)), by: 1)
+        let r = try #require(g.result)
+        #expect(r.winner == nil && r.headline == "Exhaustive draw")
+        #expect(r.note?.hasPrefix("East discarded only terminals and honors") == true)
+        // A dealer's self-drawn mangan: 4,000 from everyone, in place of the ready-hand payments.
+        #expect(r.payments == [12000, -4000, -4000, -4000])
+    }
+
+    // MARK: Paying for someone else's limit hand
+
+    /// Seat 3 deals and feeds seat 0 all three dragon pungs. Seat 0 is left holding 1-2-3 and
+    /// a single 5 of Characters, waiting on the 5.
+    private func threeDragonsFedBySeatThree() throws -> Game {
+        var g = Game(rules: .riichi,
+                     hands: [TileFace.parse("CC FF PP 123m 5m 99s 8s"), TileFace.parse("5m 147m 258p 369s ESW"), filler,
+                             TileFace.parse("C F P 147m 258p 369s E")],
+                     wall: wall(dora: "9s", live: "5m N N N N N N N N N N"), dealer: 3)
+        for (dragon, junk) in [("C", "9s"), ("F", "9s"), ("P", "8s")] {
+            #expect(g.current == 3 && g.phase == .turn)
+            try g.apply(.discard(try tile(g, 3, dragon).id), by: 3)
+            try g.apply(.claim(.pung), by: 0)
+            try g.apply(.discard(try tile(g, 0, junk).id), by: 0)
+            if dragon != "P" {
+                for seat in 1...2 {
+                    try g.apply(.discard(try #require(g.lastDrawnID)), by: seat)
+                    for other in g.seatsToAct where g.phase == .claims { try g.apply(.claim(.pass), by: other) }
+                }
+            }
+        }
+        #expect(g.players[0].melds.count == 3 && g.current == 1)
+        return g
+    }
+
+    @Test func whoeverFedTheThirdDragonPaysForASelfDrawnBigThreeDragons() throws {
+        var g = try threeDragonsFedBySeatThree()
+        for seat in 1...3 {
+            try g.apply(.discard(try #require(g.lastDrawnID)), by: seat)
+            // Seat 3 has been keeping its North Winds, and lets these go by.
+            for other in g.seatsToAct where g.phase == .claims { try g.apply(.claim(.pass), by: other) }
+        }
+        #expect(g.current == 0 && g.turnOptions(for: 0)?.canWin == true)
+        try g.apply(.declareWin, by: 0)
+        let r = try #require(g.result)
+        #expect(r.lines.contains { $0.name == "Big Three Dragons" })
+        // A yakuman drawn by a non-dealer is 32,000 in all, here from one player.
+        #expect(r.payments == [32000, 0, 0, -32000])
+    }
+
+    @Test func andSharesItWithTheDiscarderWhenAnotherPlayerThrowsTheWinningTile() throws {
+        var g = try threeDragonsFedBySeatThree()
+        try g.apply(.discard(try tile(g, 1, "5m").id), by: 1)
+        try g.apply(.claim(.win), by: 0)
+        for other in g.seatsToAct where g.phase == .claims { try g.apply(.claim(.pass), by: other) }
+        #expect(g.result?.payments == [32000, -16000, 0, -16000])
     }
 
     // MARK: Matches

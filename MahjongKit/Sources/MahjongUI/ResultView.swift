@@ -85,7 +85,7 @@ struct ResultView: View {
                 Text(subtitle(result!))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
-            } else if let note = result?.note {
+            } else if let note = result?.note, result?.readySeats == nil {
                 Text("Abortive draw")
                     .font(.system(size: 28, weight: .heavy, design: .rounded))
                 Text("\(note). The hand is called off: no points change hands, and the dealer keeps the deal.")
@@ -97,9 +97,10 @@ struct ResultView: View {
                 Text("Exhaustive draw")
                     .font(.system(size: 28, weight: .heavy, design: .rounded))
                 let names = ready.map { $0 == session.seat ? "You" : session.name($0) }
-                Text(ready.isEmpty ? "The wall ran out and nobody was ready, so no points change hands."
-                     : ready.count == 4 ? "The wall ran out with everyone ready, so no points change hands."
-                     : "The wall ran out. Ready: \(names.joined(separator: ", ")). The others pay 3,000 between them.")
+                Text(result?.note.map { "The wall ran out. \($0)." }
+                     ?? (ready.isEmpty ? "The wall ran out and nobody was ready, so no points change hands."
+                         : ready.count == 4 ? "The wall ran out with everyone ready, so no points change hands."
+                         : "The wall ran out. Ready: \(names.joined(separator: ", ")). The others pay 3,000 between them."))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)

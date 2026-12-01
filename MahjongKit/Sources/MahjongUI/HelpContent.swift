@@ -255,8 +255,9 @@ struct HelpTopic: Identifiable, Hashable {
                 "Red fives: one five in each suit is red and counts as a dora.",
                 "Abortive draws: a hand is called off, with no payment, if all four players discard the same wind first, all four declare riichi, or four kongs are made between players. A player dealt nine different terminals and honors may also call it off.",
             ]),
-            Section(heading: "Not played", body: [
-                "Two rarer rules are not in the game: a win for discarding only terminals and honors through a drawn hand, and paying for another player's limit hand after feeding its last set.",
+            Section(heading: "Two rarer rules", bullets: [
+                "If the wall runs out and every tile you discarded was a terminal or an honor, with none of them called, you are paid as for a self-drawn mangan.",
+                "If you discard the tile that gives another player their third dragon pung or fourth wind pung, and they go on to win with all three dragons or all four winds, you pay for it: the whole hand if they draw the winning tile, half if someone else discards it.",
             ]),
         ])
 

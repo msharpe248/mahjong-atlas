@@ -848,6 +848,20 @@ public struct Game: Codable, Sendable {
             lines = score.lines
             let basic = RiichiScorer.basicPoints(han: score.total, fu: score.fu, yakuman: score.yakuman)
             payments = RiichiScorer.payments(basic: basic, winner: seat, dealer: dealer, loser: loser, honba: honba ?? 0)
+            // Whoever fed the last set of a big three dragons or big four winds answers for
+            // it: they pay a self-drawn hand alone, and half of one won on another's discard.
+            if let liable = liableSeat(for: seat, score), liable != loser {
+                let total = payments[seat]
+                payments = [0, 0, 0, 0]
+                payments[seat] = total
+                if let loser {
+                    payments[liable] = -(total / 2)
+                    payments[loser] = -(total - total / 2)
+                } else {
+                    payments[liable] = -total
+                }
+                lines.append(ScoreLine(name: "Paid for by \(seatWind(liable).name)", detail: "責任払い", points: 0))
+            }
             // Riichi stakes: each declarer puts in 1,000, and the winner takes everything on
             // the table. A riichi whose own discard is won on never took effect.
             var pot = sticks ?? 0
@@ -979,7 +993,20 @@ public struct Game: Codable, Sendable {
     private mutating func settleExhaustiveDraw() {
         let ready = (0..<4).filter { !waitingFaces(for: $0).isEmpty }
         var payments = [0, 0, 0, 0]
-        if (1...3).contains(ready.count) {
+        // A player whose every discard was a terminal or an honor, none of them called by
+        // anyone, is paid as for a self-drawn mangan. That replaces the ready-hand payments.
+        let outside = (0..<4).filter { s in
+            guard let all = thrown?[s], !all.isEmpty, players[s].discards.count == all.count else { return false }
+            return all.allSatisfy { $0.isHonor || $0.isTerminal }
+        }
+        var note: String?
+        if !outside.isEmpty {
+            for s in outside {
+                let pay = RiichiScorer.payments(basic: 2000, winner: s, dealer: dealer, loser: nil)
+                for i in 0..<4 { payments[i] += pay[i] }
+            }
+            note = outside.map { seatWind($0).name }.joined(separator: " and ") + " discarded only terminals and honors, none of them called, and collects a mangan"
+        } else if (1...3).contains(ready.count) {
             for s in 0..<4 {
                 payments[s] = ready.contains(s) ? 3000 / ready.count : -3000 / (4 - ready.count)
             }
@@ -991,7 +1018,23 @@ public struct Game: Codable, Sendable {
         }
         result = HandResult(winner: nil, loser: nil, selfDrawn: false, winningTile: nil,
                             headline: "Exhaustive draw", lines: [], points: 0, payments: payments, cardHandID: nil,
-                            dealerKeeps: ready.contains(dealer), sticksLeft: pot, readySeats: ready)
+                            dealerKeeps: ready.contains(dealer), sticksLeft: pot, readySeats: ready, note: note)
+    }
+
+    /// Riichi: the player answerable for a big three dragons or big four winds, if all the
+    /// dragon (or wind) sets were called and the last of them completed the hand's value.
+    private func liableSeat(for seat: Seat, _ score: HandScore) -> Seat? {
+        guard score.yakuman > 0 else { return nil }
+        let names = Set(score.lines.map(\.name))
+        let melds = players[seat].melds
+        func feeder(of faces: ClosedRange<Int>, name: RiichiYaku) -> Seat? {
+            guard names.contains(name.name) else { return nil }
+            let sets = melds.filter { faces.contains($0.face.index) && $0.kind != .chow }
+            // Every one of them on the table, and the last one taken from a discard.
+            guard sets.count == faces.count, let last = sets.last else { return nil }
+            return last.from
+        }
+        return feeder(of: 31...33, name: .daisangen) ?? feeder(of: 27...30, name: .daisuushii)
     }
 
     // MARK: Charleston
