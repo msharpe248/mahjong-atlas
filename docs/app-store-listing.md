@@ -15,13 +15,13 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 
 ## Subtitle (30 characters)
 
-- `Ten rule sets. Pay once.` (24)
+- `Eleven rule sets. Pay once.` (27)
 - `The real four-player game` (25)
-- `Four players, ten rule sets` (27)
+- `Four players, 11 rule sets` (26)
 
 ## Promotional text (170 characters; can be changed without a new version)
 
-> The four-player game of mahjong, ten ways. One small payment for iPhone, iPad and Mac. No subscription, no adverts, no account.
+> The four-player game of mahjong, eleven ways. One small payment for iPhone, iPad and Mac. No subscription, no adverts, no account.
 
 ## Description
 
@@ -29,7 +29,7 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 >
 > You pay once. There is no subscription, no adverts, nothing more to buy, and no account to create. The app does not connect to the internet and collects nothing about you. One purchase covers iPhone, iPad and Mac.
 >
-> TEN RULE SETS
+> ELEVEN RULE SETS
 > • Chinese Official: the international competition rules, with all 81 scoring patterns
 > • Hong Kong: simple faan scoring
 > • Taiwanese: sixteen tiles, and a dealer who keeps the deal by winning
@@ -39,6 +39,7 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 > • British: points and doubles, special hands and the goulash
 > • Filipino: winds and dragons are flowers, with an optional joker
 > • Indian: mixed chows, crochets and knit pairs across the suits, with the flowers as jokers
+> • Australian: Western style, with the Basic Hand or a special hand from a sheet of 48, and points for fishing
 > • American: the Charleston, jokers and a card of hands (the app's own card)
 >
 > Each rule set has its own scoring table and its own help. Where tables differ, the app tells you which reading it uses, and common variations can be switched on when you start a game.
@@ -67,7 +68,7 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 ## Keywords (100 characters, comma-separated, no spaces needed)
 
 ```
-riichi,hong kong,taiwanese,sichuan,american,british,filipino,indian,tiles,offline,mah jongg,jokers
+riichi,hong kong,taiwanese,sichuan,american,british,filipino,indian,australian,offline,mah jongg
 ```
 
 Do not repeat words that are already in the name or subtitle; Apple indexes those anyway.

@@ -1,6 +1,6 @@
 # Mahjong Atlas
 
-The four-player game of mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan, Singaporean, British, Filipino, Indian and American rules, scoring,
+The four-player game of mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan, Singaporean, British, Filipino, Indian, Australian and American rules, scoring,
 and one human against three computer players. Swift and SwiftUI only; no third-party code.
 
 ## Layout
@@ -39,12 +39,12 @@ Both app targets use the bundle identifier `com.irendi.mahjong-atlas`, so the Ap
 as one purchase. Set your development team on both targets before archiving; the steps are in
 `docs/app-store-release.md`.
 
-Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|british|filipino|indian|american` deals immediately,
+Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|british|filipino|indian|australian|american` deals immediately,
 `--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,
 `--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
 `--sheet newGame|help|reference|tiles|scores|settings` opens a screen, `--rule <option>` switches on
 one of the rule set's options for the demo (for example `--rule filipinoJoker`; it can be repeated),
-`--goulash` deals a British goulash, `--joker-on-table` opens an Indian hand at a turn where a joker
+`--goulash` deals a British or Australian goulash, `--joker-on-table` opens an Indian hand at a turn where a joker
 can be taken back from the table (`DemoScenes`), and `--pause-at <n>` stops `--autoplay` at your turn once
 that many tiles have been discarded. A `--demo` match is never saved and does not count
 towards the statistics.
@@ -100,6 +100,15 @@ ways up.
   computer players, and both know that a joker (a flower or season here: `Game.isWild`) fits one
   to a set and never a kong or the pair. A joker on the table can be taken back
   (`Action.recoverJoker`), and a player one tile away is marked as fishing (`Game.calling`).
+- `AustralianScorer` reads hands against a sheet: the Basic Hand and 47 special hands
+  (`AustralianScorer.hands`). Each hand is written as parts (a pung of any wind, a chow in the first
+  suit, a run mixed between the suits) and each part as the tile groups that would fill it. One
+  search matches a player's tiles to the parts; allowed to leave parts unfinished, the same search
+  counts how far away a hand is, for the computer players and the helper. A hand says what may be
+  claimed on the way to it (`AustralianHand.Exposure`), and a claim that would leave nothing on
+  the sheet is not offered. Points go on each player's own score, for Mahjong, for fishing
+  (`Game.calling`) and for flowers and kongs; a hand won is crossed off the winner's sheet for the
+  rest of the match (`Match.crossedOff`).
 - `RiichiScorer` scores yaku in han with fu and the points table. Riichi's extra rules live in
   `Game` beside the shared path: the dead wall and dora indicators, riichi declarations
   (`Action.riichi`, `RiichiState`), furiten, counters and stakes, and drawn-hand payments. The rule sets other than American ("classic" ones,

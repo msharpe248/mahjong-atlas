@@ -18,6 +18,8 @@ struct ChineseGoal: Sendable {
         case sevenPairs
         case thirteenOrphans
         case honorsAndKnitted(mask: [Bool])
+        /// Australian: a hand on the sheet, by its number.
+        case sheet(Int)
     }
 
     var name: String
@@ -244,6 +246,9 @@ struct ChineseBrain {
     let unseen: [Int]
     let discarded: [Int]
     let goals: [ChineseGoal]
+    /// Answers already worked out during this decision.
+    final class Memo { var distances: [[Int]: Int?] = [:] }
+    private let memo = Memo()
 
     init(level: BotLevel, game: Game, seat: Seat) {
         self.level = level
@@ -269,6 +274,13 @@ struct ChineseBrain {
         case .british: all = ChineseGoal.british
         case .filipino: all = ChineseGoal.filipino
         case .indian: all = ChineseGoal.indian
+        case .australian:
+            // Every hand on the sheet this player has not crossed off. They are all worth the
+            // same, so the nearest is the one to play for.
+            let crossed = game.crossed(seat)
+            all = AustralianScorer.hands.filter { !crossed.contains($0.id) }
+                .map { ChineseGoal(name: $0.name, value: 8, kind: .sheet($0.id), basic: true) }
+            if all.isEmpty { all = [ChineseGoal(name: "Any complete hand", value: 1, kind: .plain, basic: true)] }
         default: all = ChineseGoal.all
         }
         if game.plays(.sevenPairs) || game.plays(.singaporeSevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }
@@ -292,6 +304,14 @@ struct ChineseBrain {
         // is made with the jokers in it.
         if game.rules == .indian {
             return IndianScorer.distance(s.counts, need: game.rules.setsInHand - s.melds.count, jokers: s.jokers)
+        }
+        if case .sheet(let id) = goal.kind {
+            // The same hands are weighed against the same tiles several times in one decision.
+            let key = [id, s.melds.count] + s.counts
+            if let known = memo.distances[key] { return known }
+            let d = AustralianScorer.distance(AustralianScorer.hands[id], counts: s.counts, melds: s.melds)
+            memo.distances[key] = d
+            return d
         }
         guard s.jokers > 0 else { return naturalDistance(goal, s) }
         // Thirteen different tiles leave no room for a wild one to be a second copy, but the
@@ -348,6 +368,8 @@ struct ChineseBrain {
         case .honorsAndKnitted(let mask):
             guard s.melds.isEmpty else { return nil }
             return 14 - (0..<34).reduce(0) { $0 + (mask[$1] && s.counts[$1] > 0 ? 1 : 0) }
+        case .sheet:
+            return nil
         }
     }
 
@@ -374,7 +396,7 @@ struct ChineseBrain {
     /// Tiles that would complete the hand for at least 8 points, weighted by how many are left.
     func validOuts(_ s: State) -> Int {
         var outs = 0
-        for w in game.winningFaces(s.counts, melds: s.melds.count, chows: s.melds.filter { $0.kind == .chow }.count, jokers: s.jokers) where unseen[w] > 0 {
+        for w in game.winningFaces(s.counts, melds: s.melds.count, chows: s.melds.filter { $0.kind == .chow }.count, jokers: s.jokers, sets: s.melds, seat: seat) where unseen[w] > 0 {
             // Where there is no minimum a complete shape is enough (and scoring one with wild
             // tiles in it is slow).
             if game.pointsToGoOut <= 0 {
@@ -406,7 +428,9 @@ struct ChineseBrain {
     }
 
     /// The goals worth considering for this hand, most promising first.
-    func shortlist(_ s: State, limit: Int = 10) -> [ChineseGoal] {
+    func shortlist(_ s: State, limit requested: Int = 10) -> [ChineseGoal] {
+        // Australian: every hand is worth the same, so only the nearest few matter.
+        let limit = game.rules == .australian ? min(requested, 6) : requested
         let scored = goals.compactMap { g in distance(g, s).map { (g, utility(g, $0)) } }
             .sorted { $0.1 > $1.1 }
         var out = Array(scored.prefix(limit).map(\.0))
@@ -425,7 +449,7 @@ struct ChineseBrain {
         if c[f] >= 2 { v += 0.4 }
         if pos > 0 && c[f - 1] > 0 { v += 0.3 }
         if pos < 8 && c[f + 1] > 0 { v += 0.3 }
-        if game.rules == .indian {
+        if game.rules == .indian || game.rules == .australian {
             // The other suits count too: the same number for a crochet, a neighbour for a mixed chow.
             for suit in 0..<3 where suit != f / 9 {
                 let g = suit * 9 + pos

@@ -305,6 +305,24 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testAnAustralianHandIsPlayedFromTheSheet() {
+        var app = launch("--demo", "australian", "--seed", "8")
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+        let count = handTiles(app).count
+        XCTAssertTrue(count == 13 || count == 14, "An Australian hand is thirteen tiles, or fourteen on your turn; found \(count)")
+        attach(app, "australian-table")
+        app.terminate()
+        // The sheet: what scores, and then the hands, starting with the Basic Hand.
+        app = launch("--demo", "australian", "--seed", "8", "--sheet", "reference")
+        XCTAssertTrue(app.staticTexts["Picked from the wall"].waitForExistence(timeout: 10), "Winning Hands should open on the Australian sheet")
+        attach(app, "australian-sheet")
+        app.terminate()
+        app = launch("--demo", "australian", "--seed", "8", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        attach(app, "australian-result")
+    }
+
+    @MainActor
     func testAnIndianHandKeepsItsFlowersAsJokersAndPlaysThrough() {
         var app = launch("--demo", "indian", "--seed", "8")
         XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))

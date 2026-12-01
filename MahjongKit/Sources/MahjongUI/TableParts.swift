@@ -151,7 +151,7 @@ struct PlayerBadge: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(look.theme.accent.color, lineWidth: active ? 2 : 0))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.runningScore(seat)) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(game.calling?[seat] == true ? (session.rules == .indian ? ", fishing" : ", calling") : "")\(active ? ", to play" : "")")
+        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.runningScore(seat)) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(game.calling?[seat] == true ? (session.fishes ? ", fishing" : ", calling") : "")\(active ? ", to play" : "")")
     }
 
     /// The marks that go with a name: gone out, the suit given up, calling or fishing, ready.
@@ -170,7 +170,7 @@ struct PlayerBadge: View {
         }
         if game.calling?[seat] == true && game.phase != .finished {
             // British: one tile from going out, which has to be said. Indian: fishing.
-            mark(session.rules == .indian ? "Fishing" : "Calling", k)
+            mark(session.fishes ? "Fishing" : "Calling", k)
         }
         // The stake on the table, as a mark by the name.
         if game.hasDeclaredRiichi(seat) { mark(session.readyTitle, k) }

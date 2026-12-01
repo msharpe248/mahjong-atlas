@@ -19,6 +19,7 @@ struct ResultView: View {
                         details(result)
                         sidePayments(result)
                         handScores(result)
+                        australianNotes(result)
                     }
                     .frame(maxWidth: .infinity)
                     VStack(spacing: 12) {
@@ -37,6 +38,7 @@ struct ResultView: View {
                     details(result)
                     sidePayments(result)
                     handScores(result)
+                    australianNotes(result)
                     payments(result)
                     penaltyNote
                     jaiAlaiNote
@@ -56,7 +58,14 @@ struct ResultView: View {
         if let result, let winner = result.winner {
             let content = VStack(spacing: 12) {
                 winningHand(session.game.players[winner], result: result)
-                if let id = result.cardHandID {
+                if let id = result.cardHandID, session.rules == .australian {
+                    // What the sheet asks for, under the tiles that made it.
+                    Text(AustralianScorer.hands[id].text)
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                } else if let id = result.cardHandID {
                     CardPatternText(hand: Game.card.hand(id), size: 16)
                 }
                 scoreLines(result)
@@ -96,6 +105,13 @@ struct ResultView: View {
                 Text(title)
                     .font(.system(size: 28, weight: .heavy, design: .rounded))
                 Text("The wall ran out before anyone went out. " + (result?.note.map { "\(session.naming($0))." } ?? "Nothing was owed."))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            } else if session.rules == .australian {
+                Text("Wall game")
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                Text("The wall ran out before anyone went out. Fishing, flowers and bouquets still score.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
@@ -197,7 +213,7 @@ struct ResultView: View {
                 Divider()
             }
             HStack {
-                Text(session.rules == .indian ? "Hand won" : "Hand value").font(.system(size: 15, weight: .bold))
+                Text(session.rules == .indian ? "Hand won" : session.rules == .australian ? "Points" : "Hand value").font(.system(size: 15, weight: .bold))
                 Spacer()
                 Text("\(result.points)").font(.system(size: 17, weight: .heavy).monospacedDigit())
             }
@@ -214,6 +230,33 @@ struct ResultView: View {
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
+        }
+    }
+
+    /// Australian: what the players who did not go out scored, and why.
+    @ViewBuilder private func australianNotes(_ result: HandResult?) -> some View {
+        if session.rules == .australian, let result {
+            let notes: [String] = (0..<4).compactMap { s in
+                guard s != result.winner else { return nil }
+                var parts = result.readySeats?.contains(s) == true ? ["fishing \(AustralianScorer.fishing)"] : []
+                parts += session.game.australianLines(for: s).map { "\($0.name.prefix(1).lowercased() + $0.name.dropFirst()) \($0.points)" }
+                return parts.isEmpty ? nil : "\(s == session.seat ? "You" : session.name(s)): \(parts.joined(separator: ", "))"
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(result.winner == nil ? "What was scored" : "The other players").font(.system(size: 13, weight: .bold))
+                Text(notes.isEmpty ? "Nobody was fishing, and nobody had a flower of their own seat." : notes.joined(separator: " · "))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let winner = result.winner, !session.config.activeHouseRules.contains(.australianRepeats) {
+                    Text("\(result.headline) is crossed off \(winner == session.seat ? "your" : session.name(winner) + "'s") sheet for the rest of the match.")
+                        .font(.system(size: 13))
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .combine)

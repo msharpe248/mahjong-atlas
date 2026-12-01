@@ -82,6 +82,12 @@ struct ReferenceView: View {
 
     init(rules: RuleSet) { _rules = State(initialValue: rules) }
 
+    /// Australian: the hands you have gone out with in the match being played.
+    private var crossedOff: Set<Int> {
+        guard let session = app.session, session.rules == .australian else { return [] }
+        return Set(session.match.crossedOff?[session.seat] ?? [])
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Picker("Rules", selection: $rules) {
@@ -176,6 +182,13 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
+            case .australian: ScoringTable(rows: ScoringRow.australian(crossed: crossedOff), search: search, intro: "The game is played from a sheet. You go out with the Basic Hand or with one of the special hands, and nothing else counts. Points go on your own score: nobody pays anybody. Each hand is marked Concealed (every tile from the wall, though the last may be a discard), Pungs open (pungs and kongs may be claimed) or Open (pungs, kongs and one chow may be claimed).") {
+                Section("Crossing off") {
+                    Text("Once you have gone out with a hand it is crossed off your sheet for the rest of the match, and you need a different one next time. The option \"Hands can be won again\" turns this off.")
+                    Text("A mixed chow is three numbers in a row with one tile from each suit. A knitted triple is the same number in all three suits, and a knitted pair the same number in two.")
+                }
+                .font(.subheadline)
+            }
             case .american: CardList(search: search)
             }
         }
@@ -200,6 +213,30 @@ struct ScoringRow: Identifiable {
 
     init(_ name: String, _ worth: String, group: String, _ summary: String) {
         (id, self.name, localName, value, self.group, self.summary, valueText) = (group + name, name, "", 0, group, summary, worth)
+    }
+
+    /// The Australian sheet: what scores, and then every hand.
+    static func australian(crossed: Set<Int>) -> [ScoringRow] {
+        let points = "Points"
+        var rows = [
+            ScoringRow("Mahjong", "\(AustralianScorer.mahjong)", group: points, "Going out with any hand on the sheet. Every hand is worth the same."),
+            ScoringRow("Picked from the wall", "\(AustralianScorer.selfPicked)", group: points, "Added when you drew the last tile yourself."),
+            ScoringRow("Fishing", "\(AustralianScorer.fishing)", group: points, "For being one tile from a hand on the sheet when the hand ends, whether somebody else went out or the wall ran out. You score for Mahjong or for fishing, never both."),
+            ScoringRow("Kong", "\(AustralianScorer.kong)", group: points, "For each kong, but only if you went out or were fishing."),
+            ScoringRow("Own flower", "\(AustralianScorer.ownFlower)", group: points, "For each flower or season with your seat's number: 1 East, 2 South, 3 West, 4 North. Scored whatever else happens."),
+            ScoringRow("Bouquet", "\(AustralianScorer.bouquet)", group: points, "All four flowers, or all four seasons. Scored whatever else happens, on top of the point for your own."),
+        ]
+        for hand in AustralianScorer.hands {
+            let worth = switch hand.exposure {
+            case .concealed: "Concealed"
+            case .pungs: "Pungs open"
+            case .basic: "Open"
+            }
+            let done = crossed.contains(hand.id)
+            rows.append(ScoringRow(hand.name, done ? "Crossed off" : worth, group: hand.section,
+                                   done ? hand.text + " You have gone out with this hand in this match, so it is crossed off." : hand.text))
+        }
+        return rows
     }
 
     /// The British scoring table: points, doubles and the special hands.

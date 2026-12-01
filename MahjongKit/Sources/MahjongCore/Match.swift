@@ -84,6 +84,8 @@ public struct Match: Codable, Sendable {
     public private(set) var dealerStreak: Int?
     /// Filipino jai alai: markers each player holds toward the pot, and each pot won so far.
     public private(set) var markers: [Int]?
+    /// Australian: the hands on the sheet each seat has gone out with, which are crossed off.
+    public private(set) var crossedOff: [[Int]]?
     public private(set) var pots: [Pot]?
     /// A jai alai pot: `seat` reached five markers in hand `hand` and collected `each` from everyone.
     public struct Pot: Codable, Sendable, Equatable {
@@ -133,6 +135,13 @@ public struct Match: Codable, Sendable {
             }
             markers = held
         }
+        if config.rules == .australian, !config.activeHouseRules.contains(.australianRepeats),
+           let winner = result.winner, let hand = result.cardHandID {
+            // The hand is crossed off the winner's sheet: they need a different one next time.
+            var sheet = crossedOff ?? [[], [], [], []]
+            sheet[winner].append(hand)
+            crossedOff = sheet
+        }
         history.append(HandRecord(number: handNumber, dealer: game.dealer, prevalentWind: game.prevalentWind,
                                   result: result, scoresAfter: scores))
     }
@@ -160,12 +169,16 @@ public struct Match: Codable, Sendable {
         // Sichuan: whoever won first deals next, and the deal stays put after a drawn hand.
         let dealer = lastResult?.nextDealer ?? (firstDealer + passes) % 4
         // British: a drawn hand is followed by a goulash, where that is played.
-        let goulash = config.rules == .british && config.activeHouseRules.contains(.goulash) && lastResult?.winner == nil
+        // Australian: the same, as an exchange of tiles before play.
+        let goulash = lastResult?.winner == nil
+            && ((config.rules == .british && config.activeHouseRules.contains(.goulash))
+                || (config.rules == .australian && config.activeHouseRules.contains(.australianGoulash)))
         game = Game(rules: config.rules, dealer: dealer, prevalentWind: Wind(rawValue: (passes / 4) % 4)!,
                     seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston, houseRules: config.activeHouseRules,
                     goulash: goulash)
         game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         game.dealerStreak = dealerStreak
+        game.crossedOff = crossedOff
         if config.rules == .riichi {
             // A counter is added whenever the deal is kept or the hand was drawn, and the
             // counters are cleared when another player wins.

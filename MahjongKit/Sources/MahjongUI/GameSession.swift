@@ -106,6 +106,8 @@ public final class GameSession {
     /// there is more than one: which tile to give, and which set to put down with the joker.
     public private(set) var jokerChoices: [TurnOptions.JokerExchange] = []
     /// Indian, with the flowers in play: jokers can be taken back from sets on the table.
+    /// Indian and Australian players one tile away are "fishing"; British ones are "calling".
+    public var fishes: Bool { rules == .indian || rules == .australian }
     public var jokersCanBeTaken: Bool { rules == .indian && !config.activeHouseRules.contains(.indianNoJokers) }
     /// The window for calling the current discard: when it opened and how long it stays open.
     public private(set) var callWindow: (start: Date, duration: TimeInterval)?
@@ -235,7 +237,9 @@ public final class GameSession {
         if freshDeal {
             freshDeal = false
             play(.deal)
-            if game.isGoulash { say("Goulash: jokers are wild, and there are no chows") }
+            if game.isGoulash {
+                say(rules == .australian ? "Goulash: three exchanges of three tiles before play" : "Goulash: jokers are wild, and there are no chows")
+            }
             if let wild = game.wildFace { say("The joker this hand is the \(wild.name())") }
             if let dice = game.dice, game.payoutMultiplier == 2 { say("Double \(dice[0])s rolled: every payment is doubled this hand") }
             // Singaporean: a pair of bonus tiles in the deal has already been paid for.
@@ -345,7 +349,11 @@ public final class GameSession {
             if options.contains(.win) { claim(.win) } else { refuse(whyNotMahjong(on: w.tile), falseCall: call) }
         case .pung:
             let gone = game.hasGoneBy(w.tile.face, for: seat) && handTiles.filter { $0.face == w.tile.face }.count >= 2
-            choose(options.filter { $0 == .pung }, otherwise: gone
+            let noHand = rules == .australian && handTiles.filter { $0.face == w.tile.face }.count >= 2
+                && !game.australianLeavesAHand(.pung, w.tile.face, for: seat)
+            choose(options.filter { $0 == .pung }, otherwise: noHand
+                   ? "A pung of the \(tile) on the table fits none of the hands still open to you."
+                   : gone
                    ? "A \(tile) has already gone by since your last turn, so you cannot pung one until you have drawn."
                    : jokersCanBeTaken ? "To pung the \(tile) you need two of them in your hand, or one and a joker."
                    : "To pung the \(tile) you need two of them in your hand.")
@@ -353,8 +361,10 @@ public final class GameSession {
             choose(options.filter { $0 == .kong }, otherwise: "To kong the \(tile) you need three of them in your hand.")
         case .chow:
             let before = (seat + 3) % 4
-            let reason = game.isGoulash ? "There are no chows in a goulash."
-                : rules == .british && game.players[seat].melds.contains { $0.kind == .chow } ? "A hand may hold only one chow, and you have made yours."
+            let reason = game.isGoulash && rules == .british ? "There are no chows in a goulash."
+                : (rules == .british || rules == .australian) && game.players[seat].melds.contains { $0.kind == .chow } ? "A hand may hold only one chow, and you have made yours."
+                : rules == .australian && w.from == before && !game.australianLeavesAHand(.chow, w.tile.face, for: seat)
+                ? "Only the Basic Hand has a chow that can be claimed, and that hand is no longer open to you."
                 : w.from == before && game.threwLast(w.tile.face, seat: seat)
                 ? "You threw a \(tile) yourself last turn, so you cannot chow it back."
                 : w.from == before
@@ -432,6 +442,12 @@ public final class GameSession {
         if let score = game.handScore(for: seat, claimed: claimed, robbing: game.phase == .robKong), !game.canGoOut(score) {
             return "That hand is worth only \(rules.amount(score.points)). You need \(game.pointsToGoOut) to go out."
         }
+        if rules == .australian {
+            if let hand = game.australianHandHeld(by: seat, with: claimed), game.crossed(seat).contains(hand.id) {
+                return "That would be \(hand.name), which you have already gone out with in this match. It is crossed off your sheet."
+            }
+            return claimed == nil ? "Your tiles do not make a hand on the sheet." : "\(with) a hand on the sheet."
+        }
         return claimed == nil ? "\(with) a complete hand." : "\(with) your hand."
     }
 
@@ -442,7 +458,8 @@ public final class GameSession {
         var text = reason
         if let falseCall, settings.falseCallPenalty {
             // Indian: a hand won counts one, so a wrong Mahjong costs one and nothing else is charged.
-            let each = rules == .indian ? (falseCall == .mahjong ? 1 : 0)
+            // Australian: points only ever go on a player's own score, so nothing is charged.
+            let each = rules == .australian ? 0 : rules == .indian ? (falseCall == .mahjong ? 1 : 0)
                 : falseCall == .mahjong ? Self.falseMahjongPenalty : Self.falseCallPenalty
             // One penalty for each tile or turn the call was wrongly made on.
             let key = "\(match.handNumber)-\(game.claimWindow?.tile.id ?? -1)-\(game.lastDrawnID ?? -1)-\(falseCall)"
@@ -701,6 +718,14 @@ public final class GameSession {
         guard !isAmerican, game.phase != .finished else { return nil }
         func points(_ n: Int) -> String { rules.amount(n) }
         let needed = game.pointsToGoOut
+        if rules == .australian, mode == .claim || mode == .discard {
+            // A complete hand that is crossed off: say so, since there is no Mahjong button.
+            let claimed = mode == .claim ? game.claimWindow?.tile : nil
+            let canWin = mode == .claim ? claimOptions.contains(.win) : turnOptions.canWin
+            if !canWin, let hand = game.australianHandHeld(by: seat, with: claimed), game.crossed(seat).contains(hand.id) {
+                return "\(claimed.map { "The \($0.face.name()) would make" } ?? "Your tiles make") \(hand.name), but you have already gone out with it in this match, so it is crossed off your sheet."
+            }
+        }
         switch mode {
         case .claim:
             guard let w = game.claimWindow else { return nil }
@@ -1054,8 +1079,8 @@ public final class AppModel {
             let options = zip(args, args.dropFirst()).filter { $0.0 == "--rule" }.compactMap { HouseRule(rawValue: $0.1) }
             var match = Match(config: MatchConfig(rules: rules, hands: 2, houseRules: options.isEmpty ? nil : options), seed: seed)
             // `--goulash` deals the British hand that follows a drawn one.
-            if rules == .british && args.contains("--goulash") {
-                match.game = Game(rules: .british, dealer: match.game.dealer, seed: seed, goulash: true)
+            if (rules == .british || rules == .australian) && args.contains("--goulash") {
+                match.game = Game(rules: rules, dealer: match.game.dealer, seed: seed, goulash: true)
             }
             // `--joker-on-table` opens an Indian hand at a turn where a joker can be taken back.
             if rules == .indian && args.contains("--joker-on-table"), let scene = DemoScenes.indianJoker() {

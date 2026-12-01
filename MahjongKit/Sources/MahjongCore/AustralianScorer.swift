@@ -1,0 +1,647 @@
+import Foundation
+
+/// One line of the Australian sheet: a hand a player can go out with.
+public struct AustralianHand: Sendable, Identifiable {
+    /// What a player may take from the discards on the way to the hand. The last tile, the one
+    /// that completes it, may always be a discard.
+    public enum Exposure: Sendable {
+        /// Every other tile comes from the wall.
+        case concealed
+        /// Pungs and kongs may be claimed.
+        case pungs
+        /// Pungs, kongs and the one chow may be claimed (the Basic Hand).
+        case basic
+
+        public var label: String {
+            switch self {
+            case .concealed: "Concealed"
+            case .pungs: "Pungs may be claimed"
+            case .basic: "Pungs and one chow may be claimed"
+            }
+        }
+    }
+
+    public let id: Int
+    public let name: String
+    public let section: String
+    public let text: String
+    public let exposure: Exposure
+    let variants: [AustralianScorer.Variant]
+    /// Every tile that some reading of the hand can use, as bits.
+    let mask: UInt64
+}
+
+/// Reads hands for the Australian game, which is played from a sheet: the Basic Hand, or one of
+/// the special hands. There is no adding up of sets. A hand on the sheet is made or it is not,
+/// and points go on each player's own score for Mahjong, for fishing, and for flowers and kongs.
+///
+/// Each hand is described as parts (a pung of any wind, a chow in the first suit, a pair of
+/// dragons), and a part as the tile groups that would do for it. Matching a player's tiles is a
+/// search for one group per part; the same search, allowed to leave parts unfinished, counts how
+/// far away a hand is.
+public enum AustralianScorer {
+    public static let mahjong = 6
+    public static let selfPicked = 2
+    public static let fishing = 3
+    public static let kong = 1
+    public static let ownFlower = 1
+    public static let bouquet = 4
+
+    // MARK: Parts
+
+    struct Part: Sendable {
+        enum Kind: Sendable { case loose, pung, chow }
+        var kind: Kind
+        /// The tile groups that would fill this part, as face indices.
+        var options: [[Int]]
+        /// Parts with the same non-zero number are interchangeable and sit side by side; they
+        /// take their options in order, so the same reading is not tried twice.
+        var group = 0
+        /// Two parts of the group may take the same option (two identical chows).
+        var repeats = false
+        var size: Int { options[0].count }
+    }
+
+    struct Variant: Sendable {
+        var parts: [Part]
+        /// Numbers that run across the suits, with no two neighbours in the same suit.
+        var run: [Int]
+        var mask: UInt64
+        /// The most copies of each tile any reading could use.
+        var most: [Int]
+
+        init(_ parts: [Part], run: [Int] = []) {
+            self.parts = parts
+            self.run = run
+            var most = [Int](repeating: 0, count: 34)
+            for p in parts {
+                var here = [Int](repeating: 0, count: 34)
+                for o in p.options {
+                    var i = 0
+                    while i < o.count {
+                        var j = i
+                        while j < o.count && o[j] == o[i] { j += 1 }
+                        here[o[i]] = max(here[o[i]], j - i)
+                        i = j
+                    }
+                }
+                for t in 0..<34 { most[t] += here[t] }
+            }
+            for s in 0..<3 { for r in Set(run) { most[s * 9 + r - 1] += 1 } }
+            var m: UInt64 = 0
+            for t in 0..<34 {
+                most[t] = min(most[t], 4)
+                if most[t] > 0 { m |= 1 << UInt64(t) }
+            }
+            mask = m
+            self.most = most
+        }
+
+        /// No reading of this can use more of these tiles than this.
+        func ceiling(_ counts: [Int]) -> Int {
+            var n = 0
+            for t in 0..<34 where counts[t] > 0 { n += min(counts[t], most[t]) }
+            return min(n, 14)
+        }
+
+        var size: Int { parts.reduce(run.count) { $0 + $1.size } }
+    }
+
+    private struct Search {
+        var rem: [Int]
+        var need: [Int]
+        var left: Int
+        let parts: [Part]
+        let run: [Int]
+        let exact: Bool
+        var budget: Int
+        var tail: [Int] = []
+        var best = -1
+        var path: [[Int]] = []
+        var bestPath: [[Int]] = []
+
+        static let blank = Int.max
+
+        mutating func solve() -> Int {
+            tail = [Int](repeating: run.count, count: parts.count + 1)
+            for i in stride(from: parts.count - 1, through: 0, by: -1) { tail[i] = tail[i + 1] + parts[i].size }
+            go(0, 0, -1, 0)
+            return best
+        }
+
+        /// `last` is the option the part before took, and `used` the options already taken by
+        /// the parts of this part's group.
+        private mutating func go(_ i: Int, _ matched: Int, _ last: Int, _ used: UInt64) {
+            guard budget > 0 else { return }
+            budget -= 1
+            if matched + min(tail[i], left) <= best { return }
+            if i == parts.count {
+                var total = matched
+                if !run.isEmpty {
+                    let gain = runGain()
+                    if exact && gain < run.count { return }
+                    total += gain
+                }
+                if total > best {
+                    best = total
+                    if exact { bestPath = path }
+                }
+                return
+            }
+            let p = parts[i]
+            var start = 0
+            let grouped = i > 0 && p.group != 0 && parts[i - 1].group == p.group
+            if grouped {
+                // Reading a finished hand, a group takes its options in order, so that no
+                // reading is tried twice. Counting how far away a hand is, the best fits go
+                // first in any order, and only a part left empty has to come last.
+                if last == Search.blank {
+                    start = p.options.count
+                } else if exact, last >= 0 {
+                    start = p.repeats ? last : last + 1
+                }
+            }
+            let taken = grouped ? used : 0
+            let tracks = !exact && !p.repeats && p.group != 0 && p.options.count <= 64
+            // The options that take most from the hand are tried first, so that a good reading
+            // turns up early and rules out the rest.
+            let size = p.size
+            var lowest = exact ? size : 1
+            var gots = [UInt8](repeating: 0, count: p.options.count)
+            var top = 0
+            if start < p.options.count {
+                for j in start..<p.options.count {
+                    let got = overlap(p.options[j])
+                    gots[j] = UInt8(got)
+                    top = max(top, got)
+                }
+            }
+            // Anything much worse than the best fit here is not worth following.
+            if !exact { lowest = max(1, top - 1) }
+            var want = top
+            while want >= lowest {
+                var j = start
+                while j < p.options.count {
+                    let o = p.options[j]
+                    if Int(gots[j]) == want && !(tracks && taken & (1 << UInt64(j)) != 0) {
+                        var took: UInt16 = 0
+                        var fits = true
+                        for (k, t) in o.enumerated() {
+                            need[t] += 1
+                            if need[t] > 4 { fits = false }
+                            if rem[t] > 0 {
+                                rem[t] -= 1
+                                took |= 1 << UInt16(k)
+                            }
+                        }
+                        if fits {
+                            left -= want
+                            if exact { path.append(o) }
+                            go(i + 1, matched + want, j, tracks ? taken | (1 << UInt64(j)) : taken)
+                            if exact { path.removeLast() }
+                            left += want
+                        }
+                        for (k, t) in o.enumerated() {
+                            need[t] -= 1
+                            if took & (1 << UInt16(k)) != 0 { rem[t] += 1 }
+                        }
+                    }
+                    j += 1
+                }
+                want -= 1
+            }
+            // None of this part is in hand yet.
+            if !exact { go(i + 1, matched, Search.blank, taken) }
+        }
+
+        /// How many tiles of `o` the tiles left in hand would supply.
+        private func overlap(_ o: [Int]) -> Int {
+            var got = 0
+            var i = 0
+            while i < o.count {
+                var j = i
+                while j < o.count && o[j] == o[i] { j += 1 }
+                got += min(rem[o[i]], j - i)
+                i = j
+            }
+            return got
+        }
+
+        /// The most tiles of the mixed run the tiles left over can supply.
+        private func runGain() -> Int {
+            var dp = [0, 0, 0]
+            for (i, r) in run.enumerated() {
+                var next = [0, 0, 0]
+                for s in 0..<3 {
+                    let have = rem[s * 9 + r - 1] > 0 ? 1 : 0
+                    let before = i == 0 ? 0 : max(dp[(s + 1) % 3], dp[(s + 2) % 3])
+                    next[s] = before + have
+                }
+                dp = next
+            }
+            return dp.max() ?? 0
+        }
+    }
+
+    /// The most tiles of one reading the player already has, sets on the table included at
+    /// three each. Nil if the sets on the table cannot be part of it.
+    private static func matched(_ v: Variant, counts: [Int], melds: [ChineseMeld], exact: Bool, budget: Int, floor: Int = -1, path: inout [[Int]]) -> Int? {
+        var best: Int?
+        var bestPath: [[Int]] = []
+        func place(_ m: Int, _ parts: [Part], _ need: [Int]) {
+            if m == melds.count {
+                var search = Search(rem: counts, need: need, left: counts.reduce(0, +), parts: parts, run: v.run, exact: exact, budget: budget)
+                // Only a reading better than one already found is of any interest.
+                search.best = max(floor, best ?? -1) - 3 * melds.count
+                let got = search.solve()
+                if got == search.best && !exact { if best == nil { best = got + 3 * melds.count }; return }
+                guard got >= 0 else { return }
+                if got + 3 * melds.count > (best ?? -1) {
+                    best = got + 3 * melds.count
+                    bestPath = search.bestPath
+                }
+                return
+            }
+            let meld = melds[m]
+            let f = meld.face.index
+            let tiles = meld.kind == .chow ? [f, f + 1, f + 2] : [f, f, f]
+            var tried = Set<Int>()
+            for (i, p) in parts.enumerated() where p.kind == (meld.kind == .chow ? .chow : .pung) {
+                if p.group != 0 && !tried.insert(p.group).inserted { continue }
+                guard p.options.contains(tiles) else { continue }
+                var rest = parts
+                rest.remove(at: i)
+                var n = need
+                // A kong uses all four, so none is left for anything else.
+                if meld.kind == .kong { n[f] += 4 } else { for t in tiles { n[t] += 1 } }
+                guard n[f] <= 4 else { continue }
+                place(m + 1, rest, n)
+            }
+        }
+        place(0, v.parts, [Int](repeating: 0, count: 34))
+        path = bestPath
+        return best
+    }
+
+    private static func allows(_ hand: AustralianHand, _ melds: [ChineseMeld]) -> Bool {
+        switch hand.exposure {
+        case .concealed: melds.allSatisfy { $0.kind == .kong && $0.concealed }
+        case .pungs: melds.allSatisfy { $0.kind != .chow }
+        case .basic: true
+        }
+    }
+
+    private static func bits(_ counts: [Int], _ melds: [ChineseMeld]) -> UInt64 {
+        var m: UInt64 = 0
+        for t in 0..<34 where counts[t] > 0 { m |= 1 << UInt64(t) }
+        for meld in melds {
+            let f = meld.face.index
+            for t in meld.kind == .chow ? [f, f + 1, f + 2] : [f] { m |= 1 << UInt64(t) }
+        }
+        return m
+    }
+
+    // MARK: Reading hands
+
+    /// Whether these concealed tiles, with the sets on the table, are exactly `hand`. Returns
+    /// the concealed tiles part by part if so.
+    public static func reading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld]) -> [[Int]]? {
+        guard counts.reduce(0, +) + 3 * melds.count == 14 else { return nil }
+        return reading(hand, counts: counts, melds: melds, have: bits(counts, melds))
+    }
+
+    private static func reading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], have: UInt64) -> [[Int]]? {
+        guard have & ~hand.mask == 0, allows(hand, melds) else { return nil }
+        for v in hand.variants where have & ~v.mask == 0 {
+            var path: [[Int]] = []
+            if matched(v, counts: counts, melds: melds, exact: true, budget: 200_000, path: &path) == 14 {
+                // Whatever the parts did not take is the run across the suits.
+                var rest = counts
+                for group in path { for t in group { rest[t] -= 1 } }
+                let run = (0..<34).filter { rest[$0] > 0 }.sorted { ($0 % 9, $0) < ($1 % 9, $1) }
+                return path + (run.isEmpty ? [] : [run])
+            }
+        }
+        return nil
+    }
+
+    /// The hand on the sheet that these tiles make. `crossed` are the hands this player has
+    /// already won with, which cannot be used again. When the tiles make more than one hand,
+    /// a special hand is counted before the Basic Hand, which is the easiest to make again.
+    public static func made(_ counts: [Int], melds: [ChineseMeld], crossed: Set<Int> = []) -> AustralianHand? {
+        guard counts.reduce(0, +) + 3 * melds.count == 14 else { return nil }
+        var basic: AustralianHand?
+        let have = bits(counts, melds)
+        for hand in hands where have & ~hand.mask == 0 && !crossed.contains(hand.id) {
+            guard reading(hand, counts: counts, melds: melds, have: have) != nil else { continue }
+            if hand.exposure == .basic { basic = hand } else { return hand }
+        }
+        return basic
+    }
+
+    public static func isWinningShape(_ counts: [Int], melds: [ChineseMeld], crossed: Set<Int> = []) -> Bool {
+        made(counts, melds: melds, crossed: crossed) != nil
+    }
+
+    /// Tiles `hand` still needs, or nil if the sets on the table have ruled it out.
+    public static func distance(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld]) -> Int? {
+        guard allows(hand, melds) else { return nil }
+        let have = bits(counts, melds)
+        guard have & hand.mask != 0 || melds.isEmpty else { return nil }
+        var best: Int?
+        var path: [[Int]] = []
+        // The readings that could use most of the hand first; the rest are then ruled out
+        // without being searched.
+        let order = hand.variants.indices.map { (ceiling: hand.variants[$0].ceiling(counts) + 3 * melds.count, index: $0) }
+            .sorted { $0.ceiling > $1.ceiling }
+        for (ceiling, index) in order {
+            if let b = best, ceiling <= b { break }
+            if let got = matched(hand.variants[index], counts: counts, melds: melds, exact: false, budget: 250, floor: best ?? -1, path: &path),
+               got > (best ?? -1) {
+                best = got
+            }
+        }
+        return best.map { 14 - $0 }
+    }
+
+    /// Whether any hand not yet crossed off could still be made with these sets on the table.
+    public static func canStillMake(_ melds: [ChineseMeld], crossed: Set<Int> = []) -> Bool {
+        let none = [Int](repeating: 0, count: 34)
+        return hands.contains { !crossed.contains($0.id) && distance($0, counts: none, melds: melds) != nil }
+    }
+
+    /// The hands nearest to these tiles, nearest first.
+    public static func nearest(_ counts: [Int], melds: [ChineseMeld], crossed: Set<Int> = [], limit: Int = 5) -> [(hand: AustralianHand, away: Int)] {
+        hands.filter { !crossed.contains($0.id) }
+            .compactMap { hand in distance(hand, counts: counts, melds: melds).map { (hand: hand, away: $0) } }
+            .sorted { ($0.away, $0.hand.id) < ($1.away, $1.hand.id) }
+            .prefix(limit).map { $0 }
+    }
+
+    // MARK: Points
+
+    /// The points a player has for the flowers and seasons beside them, whether or not they go
+    /// out: one for each that carries their own seat's number, and four for a whole bouquet.
+    public static func bonusLines(flowers: [TileFace], seat: Wind) -> [ScoreLine] {
+        var lines: [ScoreLine] = []
+        let own = flowers.filter { $0.flowerNumber == seat.rawValue + 1 }.count
+        if own > 0 {
+            lines.append(ScoreLine(name: own > 1 ? "Own flowers ×\(own)" : "Own flower", detail: "the flower or season of your seat", points: own * ownFlower))
+        }
+        for (name, range) in [("Bouquet of flowers", 34...37), ("Bouquet of seasons", 38...41)] {
+            if flowers.filter({ range.contains($0.index) }).count == 4 {
+                lines.append(ScoreLine(name: name, detail: "all four", points: bouquet))
+            }
+        }
+        return lines
+    }
+
+    public static func kongLines(_ melds: [ChineseMeld]) -> [ScoreLine] {
+        let kongs = melds.filter { $0.kind == .kong }.count
+        return kongs == 0 ? [] : [ScoreLine(name: kongs > 1 ? "Kongs ×\(kongs)" : "Kong", detail: "one point each", points: kongs * kong)]
+    }
+
+    public static func score(_ win: ChineseWin) -> HandScore? {
+        guard let hand = made(win.concealed.counts34, melds: win.melds, crossed: win.crossedOff) else { return nil }
+        var lines = [ScoreLine(name: hand.name, detail: "Mahjong", points: mahjong)]
+        if win.selfDrawn { lines.append(ScoreLine(name: "Picked from the wall", detail: "the last tile was your own draw", points: selfPicked)) }
+        lines += kongLines(win.melds)
+        lines += bonusLines(flowers: win.flowerTiles, seat: win.seatWind)
+        return HandScore(lines: lines, points: lines.reduce(0) { $0 + $1.points })
+    }
+
+    // MARK: The sheet
+
+    private static func tile(_ suit: Int, _ rank: Int) -> Int { suit * 9 + rank - 1 }
+    private static func suit(_ s: Int, _ ranks: ClosedRange<Int> = 1...9) -> [Int] { ranks.map { tile(s, $0) } }
+    private static let winds = Array(27...30)
+    private static let dragons = Array(31...33)
+    private static let honours = Array(27...33)
+    private static let numbers = Array(0..<27)
+    private static let everything = Array(0..<34)
+
+    private static func pung(_ tiles: [Int], _ group: Int = 0) -> Part { Part(kind: .pung, options: tiles.map { [$0, $0, $0] }, group: group) }
+    private static func pair(_ tiles: [Int], _ group: Int = 0) -> Part { Part(kind: .loose, options: tiles.map { [$0, $0] }, group: group) }
+    private static func one(_ tiles: [Int]) -> Part { Part(kind: .loose, options: tiles.map { [$0] }) }
+    private static func fixed(_ tiles: [Int]) -> Part { Part(kind: .loose, options: [tiles.sorted()]) }
+    private static func chow(_ suits: [Int], _ group: Int = 0) -> Part {
+        Part(kind: .chow, options: suits.flatMap { s in (1...7).map { [tile(s, $0), tile(s, $0 + 1), tile(s, $0 + 2)] } }, group: group, repeats: true)
+    }
+    private static let suitOrders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+    /// Three numbers in a row, one from each suit.
+    private static func mixedChow(_ group: Int = 0) -> Part {
+        Part(kind: .loose, options: (1...7).flatMap { n in suitOrders.map { [tile($0[0], n), tile($0[1], n + 1), tile($0[2], n + 2)] } }, group: group, repeats: true)
+    }
+    /// The same number in all three suits.
+    private static func knitTriple(_ group: Int = 0) -> Part {
+        Part(kind: .loose, options: (1...9).map { [tile(0, $0), tile(1, $0), tile(2, $0)] }, group: group, repeats: true)
+    }
+    /// The same number in two suits.
+    private static func knitPair(_ pairs: [(Int, Int)] = [(0, 1), (0, 2), (1, 2)], _ group: Int = 0) -> Part {
+        Part(kind: .loose, options: (1...9).flatMap { n in pairs.map { [tile($0.0, n), tile($0.1, n)] } }, group: group, repeats: true)
+    }
+    /// Every way to deal these numbers out among the suits with no two neighbours alike.
+    private static func across(_ ranks: [Int]) -> Part {
+        var out: [[Int]] = []
+        func extend(_ tiles: [Int], _ last: Int) {
+            if tiles.count == ranks.count { out.append(tiles); return }
+            for s in 0..<3 where s != last { extend(tiles + [tile(s, ranks[tiles.count])], s) }
+        }
+        extend([], -1)
+        return Part(kind: .loose, options: out)
+    }
+    private static func choose(_ tiles: [Int], _ k: Int) -> [[Int]] {
+        if k == 0 { return [[]] }
+        guard tiles.count >= k else { return [] }
+        return choose(Array(tiles.dropFirst()), k - 1).map { [tiles[0]] + $0 } + choose(Array(tiles.dropFirst()), k)
+    }
+    private static func times(_ n: Int, _ part: Part) -> [Part] { [Part](repeating: part, count: n) }
+
+    static let green = [19, 20, 21, 23, 25]
+    static let redBamboo = [18, 22, 24, 26]
+    static let terminals = [0, 8, 9, 17, 18, 26]
+
+    /// The sheet, in the order it is shown. The Basic Hand comes first.
+    public static let hands: [AustralianHand] = {
+        var out: [AustralianHand] = []
+        func add(_ name: String, _ section: String, _ exposure: AustralianHand.Exposure, _ text: String, _ variants: [Variant]) {
+            out.append(AustralianHand(id: out.count, name: name, section: section, text: text, exposure: exposure,
+                                      variants: variants, mask: variants.reduce(0) { $0 | $1.mask }))
+        }
+        let suits = [0, 1, 2]
+        let suitPairs = [(0, 1), (0, 2), (1, 2)]
+
+        add("Basic Hand", "The Basic Hand", .basic,
+            "Four sets and a pair in one suit, with winds and dragons if you like. Only one of the sets may be a chow.",
+            suits.flatMap { s -> [Variant] in
+                let tiles = suit(s) + honours
+                return [Variant(times(4, pung(tiles, 1)) + [pair(tiles)]),
+                        Variant(times(3, pung(tiles, 1)) + [chow([s]), pair(tiles)])]
+            })
+
+        // Runs
+        add("Wriggly Snake", "Runs", .concealed,
+            "A run from 1 to 9 in one suit, with one of each wind and one wind paired.",
+            suits.map { Variant([fixed(suit($0) + winds), one(winds)]) })
+        add("Run, Pung and a Pair", "Runs", .concealed,
+            "A run from 1 to 9, a pung and a pair, all in one suit.",
+            suits.map { Variant([fixed(suit($0)), pung(suit($0)), pair(suit($0))]) })
+        add("Dragon's Tail", "Runs", .concealed,
+            "A run from 1 to 9 in one suit, with a pung of winds and a pair of dragons, or a pung of dragons and a pair of winds.",
+            suits.flatMap { [Variant([fixed(suit($0)), pung(winds), pair(dragons)]), Variant([fixed(suit($0)), pung(dragons), pair(winds)])] })
+        add("Gates of Heaven", "Runs", .concealed,
+            "In one suit: a pung of 1s, a pung of 9s, and a run from 2 to 8 with one of its tiles paired.",
+            suits.map { Variant([pung([tile($0, 1)]), pung([tile($0, 9)]), fixed(suit($0, 2...8)), one(suit($0, 2...8))]) })
+        add("Confused Gates", "Runs", .concealed,
+            "A pung of 1s in one suit, a pung of 9s in a second, and in the third a run from 2 to 8 with one of its tiles paired.",
+            suitOrders.map { Variant([pung([tile($0[0], 1)]), pung([tile($0[1], 9)]), fixed(suit($0[2], 2...8)), one(suit($0[2], 2...8))]) })
+        add("Gertie's Garter", "Runs", .concealed,
+            "A run from 1 to 7 in one suit and a run from 1 to 7 in another.",
+            suitPairs.map { Variant([fixed(suit($0.0, 1...7) + suit($0.1, 1...7))]) })
+        add("Greta's Garden", "Runs", .concealed,
+            "A run from 1 to 7 in one suit, one of each wind and one of each dragon.",
+            suits.map { Variant([fixed(suit($0, 1...7) + honours)]) })
+        add("Five Odd Honours", "Runs", .concealed,
+            "A run from 1 to 9 in one suit and five different winds and dragons.",
+            suits.map { Variant([fixed(suit($0)), Part(kind: .loose, options: choose(honours, 5))]) })
+        add("Dragon Pairs", "Runs", .concealed,
+            "A run from 1 to 8 in one suit and a pair of each dragon.",
+            suits.map { Variant([fixed(suit($0, 1...8) + dragons + dragons)]) })
+        add("Chinese Lantern", "Runs", .concealed,
+            "A run from 1 to 7 in one suit with one of its tiles paired, a pung of dragons and a pung of winds.",
+            suits.map { Variant([fixed(suit($0, 1...7)), one(suit($0, 1...7)), pung(dragons), pung(winds)]) })
+
+        // Across the suits
+        add("Scrambled Eggs", "Across the suits", .concealed,
+            "Two runs from 1 to 7, each one mixed between the suits so that no two neighbours in a run are in the same suit.",
+            [Variant([across(Array(1...7))], run: Array(1...7))])
+        add("Silk Road", "Across the suits", .concealed,
+            "A run from 1 to 9 mixed between the suits, with no two neighbours in the same suit, and a pung and a pair in one suit.",
+            suits.map { Variant([pung(suit($0)), pair(suit($0))], run: Array(1...9)) })
+        add("Knitting", "Across the suits", .concealed,
+            "Seven knitted pairs: each pair is the same number in two suits, and all seven use the same two suits.",
+            suitPairs.map { Variant(times(7, knitPair([$0], 1))) })
+        add("Triple Knitting", "Across the suits", .concealed,
+            "Four knitted triples, each the same number in all three suits, and a knitted pair, the same number in two suits.",
+            [Variant(times(4, knitTriple(1)) + [knitPair()])])
+        add("Potpourri", "Across the suits", .concealed,
+            "One of each: a pung, a chow, a knitted triple, a mixed chow and a knitted pair. No winds or dragons.",
+            [Variant([pung(numbers), chow(suits), knitTriple(), mixedChow(), knitPair()])])
+        add("Great Southern Land", "Across the suits", .pungs,
+            "The numbers 1, 7, 8, 8 and 1, 9, 9, 3, each four mixed between the suits with no two neighbours in the same suit, a pung of South Winds and a pung of Red Dragons.",
+            [Variant([across([1, 7, 8, 8]), across([1, 9, 9, 3]), pung([28]), pung([31])])])
+
+        // Chows
+        add("Windy Chows", "Chows", .concealed,
+            "A chow in each suit, with one of each wind and one wind paired.",
+            [Variant([chow([0]), chow([1]), chow([2]), fixed(winds), one(winds)])])
+        add("Anything", "Chows", .concealed,
+            "A chow in each suit, a mixed chow (three numbers in a row, one from each suit) and a pair of anything.",
+            [Variant([chow([0]), chow([1]), chow([2]), mixedChow(), pair(everything)])])
+        add("Panda in the Bamboo Grove", "Chows", .concealed,
+            "Four chows and a pair, all in Bamboo.",
+            [Variant(times(4, chow([2], 1)) + [pair(suit(2))])])
+        add("Windy Seas", "Chows", .concealed,
+            "Two chows in one suit, two mixed chows and a pair of winds.",
+            suits.map { Variant(times(2, chow([$0], 1)) + times(2, mixedChow(2)) + [pair(winds)]) })
+        add("White Poplar", "Chows", .concealed,
+            "Three mixed chows, a pung of Green Dragons and a pair of White Dragons.",
+            [Variant(times(3, mixedChow(1)) + [pung([32]), pair([33])])])
+        add("Apple Blossom", "Chows", .concealed,
+            "Three mixed chows, a pung of White Dragons and a pair of Green Dragons.",
+            [Variant(times(3, mixedChow(1)) + [pung([33]), pair([32])])])
+        add("Running Hot", "Chows", .concealed,
+            "Four mixed chows and a pair of Red Dragons.",
+            [Variant(times(4, mixedChow(1)) + [pair([31])])])
+        add("Running Cold", "Chows", .concealed,
+            "Four mixed chows and a pair of White Dragons.",
+            [Variant(times(4, mixedChow(1)) + [pair([33])])])
+        add("Running Irish", "Chows", .concealed,
+            "Four mixed chows and a pair of Green Dragons.",
+            [Variant(times(4, mixedChow(1)) + [pair([32])])])
+        add("Teachers", "Chows", .concealed,
+            "Three mixed chows and five different winds and dragons.",
+            [Variant(times(3, mixedChow(1)) + [Part(kind: .loose, options: choose(honours, 5))])])
+
+        // Pungs
+        add("Western Command", "Pungs", .concealed,
+            "Three pungs or kongs of anything, a chow in any suit and a pair in any suit.",
+            [Variant(times(3, pung(everything, 1)) + [chow(suits), pair(numbers)])])
+        add("All Shook Up", "Pungs", .pungs,
+            "Two pungs or kongs in one suit, two chows in a second suit, one wind and one dragon.",
+            suits.flatMap { a in suits.filter { $0 != a }.map { b in
+                Variant(times(2, pung(suit(a), 1)) + times(2, chow([b], 2)) + [one(winds), one(dragons)])
+            } })
+        add("Crackerjack", "Pungs", .concealed,
+            "A pung or kong in each suit, a pung or kong of winds and a pair of dragons.",
+            [Variant([pung(suit(0)), pung(suit(1)), pung(suit(2)), pung(winds), pair(dragons)])])
+        add("Feng Shui", "Pungs", .concealed,
+            "A pung or kong in each suit, one of each dragon and a pair of winds.",
+            [Variant([pung(suit(0)), pung(suit(1)), pung(suit(2)), fixed(dragons), pair(winds)])])
+        add("Numbers Racket", "Pungs", .pungs,
+            "Pungs or kongs of the same number in all three suits, with a pung and a pair of winds and dragons. No 1s or 9s.",
+            (2...8).map { n in Variant([pung([tile(0, n)]), pung([tile(1, n)]), pung([tile(2, n)]), pung(honours), pair(honours)]) })
+        add("Double Numbers", "Pungs", .pungs,
+            "Two pungs or kongs in one suit, pungs or kongs of the same two numbers in a second suit, and a pair of winds or dragons.",
+            suitPairs.flatMap { p in (1...8).flatMap { a in ((a + 1)...9).map { b in
+                Variant([pung([tile(p.0, a)]), pung([tile(p.0, b)]), pung([tile(p.1, a)]), pung([tile(p.1, b)]), pair(honours)])
+            } } })
+        add("Chinese Odds", "Pungs", .pungs,
+            "Four pungs or kongs and a pair of the odd numbers 1, 3, 5, 7 and 9, in one suit.",
+            suits.map { s in
+                let odd = [1, 3, 5, 7, 9].map { tile(s, $0) }
+                return Variant(times(4, pung(odd, 1)) + [pair(odd)])
+            })
+        add("Heads and Tails", "Pungs", .pungs,
+            "Four pungs or kongs and a pair, all 1s and 9s.",
+            [Variant(times(4, pung(terminals, 1)) + [pair(terminals)])])
+        add("Imperial Jade", "Pungs", .pungs,
+            "Four pungs or kongs and a pair of green tiles: the Green Dragon and the 2, 3, 4, 6 and 8 of Bamboo.",
+            [Variant(times(4, pung(green + [32], 1)) + [pair(green + [32])])])
+        add("Royal Ruby", "Pungs", .pungs,
+            "A pung or kong of Red Dragons, with three pungs or kongs and a pair of the red Bamboo tiles: 1, 5, 7 and 9.",
+            [Variant([pung([31])] + times(3, pung(redBamboo, 1)) + [pair(redBamboo)])])
+        add("Ruby Jade", "Pungs", .pungs,
+            "Pungs or kongs of Red Dragons and Green Dragons, a pung or kong of red Bamboo (1, 5, 7, 9), one of green Bamboo (2, 3, 4, 6, 8), and a pair of any Bamboo.",
+            [Variant([pung([31]), pung([32]), pung(redBamboo), pung(green), pair(suit(2))])])
+
+        // Winds and dragons
+        add("Winds and Dragons", "Winds and dragons", .pungs,
+            "Four pungs or kongs and a pair, all winds and dragons.",
+            [Variant(times(4, pung(honours, 1)) + [pair(honours)])])
+        add("Four Blessings", "Winds and dragons", .pungs,
+            "A pung or kong of each of the four winds, and a pair of anything.",
+            [Variant(winds.map { pung([$0]) } + [pair(everything)])])
+        add("Three Great Scholars", "Winds and dragons", .pungs,
+            "A pung or kong of each of the three dragons, another pung or kong of anything, and a pair of anything.",
+            [Variant(dragons.map { pung([$0]) } + [pung(numbers + winds), pair(everything)])])
+        add("Windy Dragons", "Winds and dragons", .pungs,
+            "A pair of each of the four winds and two pungs or kongs of dragons.",
+            [Variant([fixed(winds + winds)] + times(2, pung(dragons, 1)))])
+        add("Unique Wonder", "Winds and dragons", .concealed,
+            "One of each 1 and 9, one of each wind and one of each dragon, with any one of them paired.",
+            [Variant([fixed(terminals + honours), one(terminals + honours)])])
+        add("Seven Odd Honours", "Winds and dragons", .concealed,
+            "One of each wind and each dragon with any one of them paired, and three pairs, one in each suit, with no 1s or 9s.",
+            [Variant([pair(suit(0, 2...8)), pair(suit(1, 2...8)), pair(suit(2, 2...8)), fixed(honours), one(honours)])])
+
+        // Pairs
+        add("All Pair Honours", "Pairs", .concealed,
+            "Seven different pairs of 1s, 9s, winds and dragons.",
+            [Variant(times(7, pair(terminals + honours, 1)))])
+        add("Heavenly Twins", "Pairs", .concealed,
+            "Seven different pairs in one suit.",
+            suits.map { Variant(times(7, pair(suit($0), 1))) })
+        add("Wheels of Heaven", "Pairs", .concealed,
+            "All in Dots: four 1s, counted as two pairs, and five different pairs of the other numbers.",
+            [Variant([fixed([9, 9, 9, 9])] + times(5, pair(suit(1, 2...9), 1)))])
+        add("Windfall", "Pairs", .concealed,
+            "One of each wind and five different pairs in one suit, with no 1s or 9s.",
+            suits.map { Variant([fixed(winds)] + times(5, pair(suit($0, 2...8), 1))) })
+        return out
+    }()
+
+    /// The section headings of the sheet, in order.
+    public static let sections: [String] = hands.reduce(into: []) { if !$0.contains($1.section) { $0.append($1.section) } }
+    public static var basic: AustralianHand { hands[0] }
+}

@@ -1,4 +1,5 @@
 import Foundation
+import MahjongCore
 
 /// The written rules shown in the How to Play screens.
 struct HelpTopic: Identifiable, Hashable {
@@ -22,7 +23,7 @@ struct HelpTopic: Identifiable, Hashable {
     var american = false
     var sections: [Section]
 
-    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, british, filipino, indian, americanPlay, americanScoring, controls]
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, british, filipino, indian, australian, americanPlay, americanScoring, controls]
 
     static let tiles = HelpTopic(
         id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
@@ -614,6 +615,85 @@ struct HelpTopic: Identifiable, Hashable {
                 "A drawn hand counts for nobody. The winds of the seats and of the round have no effect.",
                 "In advanced play with False Calls Cost Points on, a wrong Mahjong costs 1 to each of the other players and other wrong calls cost nothing, since a whole hand is worth only 1.",
                 "Not included: the club games played in India from a list of special hands, with a different rule for each round, a goulash, a kitty and bought discards. This game plays the one form described here.",
+            ]),
+        ])
+
+    static let australian = HelpTopic(
+        id: "australian", title: "Australian", icon: "list.bullet.rectangle",
+        summary: "Western style: the Basic Hand or a special hand from the sheet, with points for fishing.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "This is the Western style of the game as Australian clubs play it. You do not go out with any four sets and a pair. You go out with a hand from the sheet: the Basic Hand, or one of the special hands. Winning Hands shows the whole sheet, and the strip above your tiles shows the hands you are nearest to.",
+                "Nobody pays anybody. Points go on your own score, for going out, for fishing, and for flowers and kongs.",
+            ], bullets: [
+                "144 tiles. Flowers and seasons are set aside as you draw them and replaced from the back of the wall. The suit this game calls Dots is the one Australian players call Circles.",
+                "You hold thirteen tiles and go out on the fourteenth.",
+                "The Basic Hand is four sets and a pair in one suit, with winds and dragons if you like. Only one of the four sets may be a chow.",
+                "The special hands are fixed patterns. Many run across the suits, which the Basic Hand never does.",
+            ], tiles: [
+                Example(caption: "A Basic Hand: one suit, winds and dragons, one chow", notation: "111m 345m 999m EEE CC"),
+                Example(caption: "Not a Basic Hand: two chows", notation: "123m 456m 999m EEE CC"),
+            ]),
+            Section(heading: "Words on the sheet", bullets: [
+                "A run is single tiles in order, such as 1 to 7 in one suit.",
+                "A mixed chow is three numbers in a row with one tile from each suit.",
+                "A knitted triple is the same number in all three suits. A knitted pair is the same number in two suits.",
+                "A run mixed between the suits has no two neighbours in the same suit: the tile after a Bamboo is never a Bamboo.",
+                "Where the sheet says pung, a kong will do.",
+            ], tiles: [
+                Example(caption: "Mixed chow", notation: "2s 3p 4m"),
+                Example(caption: "Knitted triple, and a knitted pair", notation: "6m 6p 6s 8m 8s"),
+                Example(caption: "Gertie's Garter: 1 to 7 in two suits", notation: "1234567m 1234567s"),
+                Example(caption: "Silk Road: 1 to 9 mixed between the suits, with a pung and a pair in one suit", notation: "1m 2p 3s 4m 5p 6s 7m 8p 9s 222m 55m"),
+            ]),
+            Section(heading: "Claiming a discard", body: [
+                "Each hand on the sheet says what may be claimed on the way to it.",
+            ], bullets: [
+                "Concealed: every tile comes from the wall, except that the tile which completes the hand may be a discard.",
+                "Pungs open: pungs and kongs may be claimed from any player.",
+                "Open, which is the Basic Hand alone: pungs and kongs from any player, and its one chow from the player before you.",
+                "So a claimed chow commits you to the Basic Hand, and a claimed pung rules out every concealed hand.",
+                "Mahjong may be called on any discard that completes a hand open to you. Mahjong comes before a pung or kong, and those before a chow.",
+                "After a kong you draw a tile from the back of the wall. Four tiles drawn from the wall and set down as a kong still count as concealed.",
+                "Play goes on to the last tile of the wall.",
+            ]),
+            Section(heading: "Fishing", body: [
+                "A player one tile from a hand on the sheet is fishing. The game marks it beside the player's name when a discard leaves their hand one tile away, and takes the mark off if that changes.",
+                "Fishing scores. If the hand ends while you are fishing, because somebody else went out or because the wall ran out, you score the fishing points. You may be fishing even when every copy of the tile you need is already on the table.",
+            ]),
+            Section(heading: "Points", bullets: [
+                "Mahjong: \(AustralianScorer.mahjong), whichever hand it is.",
+                "The last tile picked from the wall yourself: \(AustralianScorer.selfPicked) more.",
+                "Fishing when the hand ends: \(AustralianScorer.fishing). You score for Mahjong or for fishing, never both.",
+                "Each kong: \(AustralianScorer.kong), but only if you went out or were fishing.",
+                "Each flower or season with your seat's number (1 East, 2 South, 3 West, 4 North): \(AustralianScorer.ownFlower), whatever else happens.",
+                "A bouquet, all four flowers or all four seasons: \(AustralianScorer.bouquet), whatever else happens.",
+                "East passes to the next player after every hand, whoever won, and scores nothing extra.",
+            ]),
+            Section(heading: "Crossing off", body: [
+                "When you go out, that hand is crossed off your sheet for the rest of the match: you need a different one next time. That includes the Basic Hand. Each player has their own sheet, and Winning Hands marks what you have crossed off. Being one tile from a crossed-off hand is not fishing.",
+            ]),
+            Section(heading: "Options", bullets: [
+                "Goulash after a drawn hand: when nobody goes out, the next hand opens with three exchanges of three tiles, with the player opposite, then the player on your right, then the player on your left. Play then goes on as usual.",
+                "Hands can be won again: nothing is crossed off, so you may go out with the same hand as often as you can make it.",
+            ]),
+            Section(heading: "How this game reads the rules", body: [
+                "There is no one rule book for this game. Clubs agree on a book or write their own sheet of hands, and the sheets differ. The play and the points here follow the published rules of Mahjong WA for the Perth Mahjong Festival. The sheet is this game's own, in its own words: 48 hands gathered from Australian club lists and from the long-standing hands of the Western game.",
+            ], bullets: [
+                "Every hand scores the same for Mahjong. Hands are not ranked as limit or half limit.",
+                "Whether a hand is Concealed or Pungs open follows the list it came from where that list says, and otherwise the usual custom: hands of pungs may be claimed, hands of runs, chows and pairs may not.",
+                "The game marks fishing for you. Clubs make you declare it and show a fish token, and a player who forgets scores nothing; here you cannot forget.",
+                "If your tiles make more than one hand, the first of them on the sheet is counted and crossed off, except that the Basic Hand is counted only when nothing else fits.",
+                "A claim that would leave you with no hand on your sheet still to play for is not offered. In advanced play, calling for one is refused.",
+                "A hand may hold one chow that is claimed. Chows drawn from the wall are limited only by the hand you are making.",
+                "In hands of seven pairs the pairs are all different, except where the sheet says otherwise. Knitted pairs and knitted triples may repeat a number.",
+                "A tile added to a pung on the table may be taken by a player who goes out on it. A kong set down from the hand cannot be robbed.",
+                "Only one player goes out on a discard: the nearest in turn after the player who threw it. You may go out on a tile you discarded or let pass earlier.",
+                "A bouquet scores its 4 as well as the 1 for the flower in it that is your own.",
+                "Nothing is held back as a kong box: replacements come from the back of the wall, and the hand is drawn when the wall is gone.",
+                "The goulash here is the exchange of tiles alone. No tiles are added and no kitty is kept.",
+                "In advanced play, wrong calls cost nothing, since points here only ever go on a player's own score.",
+                "Not included: scoring by points and doubles with limit and half-limit hands, as in the books clubs use (the British rules in this game score that way); jokers, which some clubs add and on which they differ; a kitty; hands tied to a date or named for a person or a club; and timed sessions.",
             ]),
         ])
 

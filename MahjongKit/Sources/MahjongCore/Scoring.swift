@@ -54,6 +54,10 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
     case filipinoJoker
     /// Indian: the flowers and seasons are left out, so there are no jokers.
     case indianNoJokers
+    /// Australian: a drawn hand is followed by a goulash, an exchange of tiles before play.
+    case australianGoulash
+    /// Australian: a hand on the sheet may be won with more than once in a match.
+    case australianRepeats
 
     public var id: String { rawValue }
 
@@ -65,6 +69,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .goulash: .british
         case .jaiAlai, .doubleDice, .filipinoJoker: .filipino
         case .indianNoJokers: .indian
+        case .australianGoulash, .australianRepeats: .australian
         }
     }
 
@@ -80,6 +85,8 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .doubleDice: "Doubles double the hand"
         case .filipinoJoker: "Joker"
         case .indianNoJokers: "Play without jokers"
+        case .australianGoulash: "Goulash after a drawn hand"
+        case .australianRepeats: "Hands can be won again"
         }
     }
 
@@ -92,6 +99,8 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .jaiAlai: "Every hand won earns a marker, or two if the winning tile was drawn. The first player to five markers collects a full stake from each of the others."
         case .filipinoJoker: "After the deal a tile is turned up from the back of the wall. For that hand, every tile like it is a joker and can stand for any suit tile. Holding all four wins at once."
         case .indianNoJokers: "The eight flowers and seasons are left out, which leaves 136 tiles and no jokers. Every set has to be made of real tiles."
+        case .australianGoulash: "When nobody goes out, the next hand opens with a goulash: before play, everyone exchanges three tiles with the player opposite, then with the player on the right, then with the player on the left."
+        case .australianRepeats: "Normally each hand on the sheet is crossed off once you have gone out with it, and you need a different one next time. With this on, nothing is crossed off."
         case .doubleDice: "Two dice are rolled for each hand. If they show the same number, every payment in that hand is doubled."
         case .goulash: "When nobody goes out, the next hand is a goulash: four jokers that stand for any tile join the set, everyone exchanges three tiles across, right and left before play, and no chows are allowed."
         case .abortiveDraws: "A hand is called off, with no payment, on four identical first wind discards, four riichi, or four kongs between players; and a player dealt nine different terminals and honors may call it off."
@@ -123,7 +132,7 @@ extension RuleSet {
         case .hongKong: HongKongScorer.minimumFaan
         case .riichi: 1
         case .singaporean: SingaporeScorer.minimumTai
-        case .taiwanese, .sichuan, .british, .filipino, .indian, .american: 0
+        case .taiwanese, .sichuan, .british, .filipino, .indian, .australian, .american: 0
         }
     }
 

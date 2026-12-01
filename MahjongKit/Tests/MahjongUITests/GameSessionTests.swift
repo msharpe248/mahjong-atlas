@@ -758,4 +758,69 @@ import MahjongCore
         #expect(s.notice?.contains("you pay 1 point to each player") == true)
         s.stop()
     }
+
+    // MARK: Australian: the sheet
+
+    @MainActor private func australianSession(falseCallsCost: Bool = false) -> GameSession {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.showHelper = true
+        settings.falseCallPenalty = falseCallsCost
+        var match = Match(config: MatchConfig(rules: .australian, hands: 4), seed: 7)
+        // The player is East, one wind short of a Wriggly Snake with a tile to throw.
+        match.game = Game(rules: .australian, hands: [
+            TileFace.parse("12345678m ESWN 1p"),
+            TileFace.parse("2468s 2468p EE WW C"),
+            TileFace.parse("1234567m 123456s"),
+            TileFace.parse("13579s 13579p 99m N"),
+        ], wall: TileFace.parse("5s 5s 5s 7s 9m"), dealer: 0)
+        return GameSession(match: match, settings: settings, persists: false)
+    }
+
+    @Test @MainActor func theHelperNamesTheNearestHandsOnTheSheet() throws {
+        let s = australianSession()
+        #expect(s.mode == .discard && s.fishes && !s.jokersCanBeTaken)
+        let first = try #require(s.plans.first)
+        #expect(first.name == "Wriggly Snake" && first.tilesAway == 1)
+        let sheet = Set(AustralianScorer.hands.map(\.name))
+        #expect(!s.plans.isEmpty && s.plans.allSatisfy { sheet.contains($0.name) })
+        #expect(s.plans.map(\.tilesAway) == s.plans.map(\.tilesAway).sorted(), "nearest first")
+        s.stop()
+    }
+
+    @Test @MainActor func aWrongCallCostsNothingInAustralianPlay() {
+        let s = australianSession(falseCallsCost: true)
+        s.advancedOverride = true
+        s.call(.mahjong)
+        #expect(s.notice != nil, "the call is refused, with the reason")
+        #expect(s.match.scores == [0, 0, 0, 0], "but points only ever go on, so nothing is charged")
+        #expect(s.match.penalties == nil)
+        s.stop()
+    }
+
+    @Test @MainActor func aCrossedOffHandIsExplainedRatherThanOffered() throws {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        var match = Match(config: MatchConfig(rules: .australian, hands: 4), seed: 7)
+        // East draws the wind that completes a Wriggly Snake, having gone out with one already.
+        var game = Game(rules: .australian, hands: [
+            TileFace.parse("123456789m ESWN"),
+            TileFace.parse("2468s 2468p EE WW C"),
+            TileFace.parse("1234567m 123456s"),
+            TileFace.parse("13579s 13579p 99m 1p"),
+        ], wall: TileFace.parse("5s 5s 5s 7s N"), dealer: 0)
+        let snake = try #require(AustralianScorer.hands.first { $0.name == "Wriggly Snake" })
+        game.crossedOff = [[snake.id], [], [], []]
+        match.game = game
+        let s = GameSession(match: match, settings: settings, persists: false)
+        #expect(!s.turnOptions.canWin)
+        #expect(s.shortfall?.contains("Wriggly Snake") == true && s.shortfall?.contains("crossed off") == true)
+        s.stop()
+    }
 }

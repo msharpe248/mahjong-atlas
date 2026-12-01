@@ -199,6 +199,23 @@ import MahjongUI
             done.recordResult()
             render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/filipino-result-mac.png", scale: 1)
         }
+        if which == "all" || which == "australian" {
+            // Hands are short here: a dozen discards is well into one.
+            var match = midGame(.australian, seed: 8, minDiscards: 12)
+            for seed in 8...40 where match.game.phase == .finished { match = midGame(.australian, seed: UInt64(seed), minDiscards: 12) }
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/australian-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/australian-phone-tall.png")
+            render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/australian-phone-wide.png")
+            // A finished hand, preferably a special hand with somebody fishing.
+            var done = midGame(.australian, seed: 8, minDiscards: 10_000)
+            for seed in 8...80 {
+                done = midGame(.australian, seed: UInt64(seed), minDiscards: 10_000)
+                if let r = done.game.result, r.winner != nil, r.cardHandID != 0, r.readySeats?.isEmpty == false { break }
+            }
+            done.recordResult()
+            render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/australian-result-mac.png", scale: 1)
+            render(table(app, done, size: CGSize(width: 393, height: 780), result: true), to: out + "/australian-result-phone.png")
+        }
         if which == "all" || which == "indian" {
             let match = midGame(.indian, seed: 8, minDiscards: 30)
             render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/indian-mac.png", scale: 1)
