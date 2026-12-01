@@ -9,6 +9,9 @@ public struct HandScore: Sendable, Hashable {
     public var points: Int
     /// Paid as well, but not counted toward the minimum (flowers, in Chinese Official).
     public var extra: Int
+    /// Riichi: the hand's fu, and how many yakuman it holds.
+    public var fu = 0
+    public var yakuman = 0
 
     public var total: Int { points + extra }
 

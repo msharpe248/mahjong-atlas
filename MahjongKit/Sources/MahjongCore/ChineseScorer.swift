@@ -47,6 +47,13 @@ public struct ChineseWin: Sendable {
     public var isDealer = false
     /// Hands in a row the dealer has kept the deal before this one.
     public var dealerStreak = 0
+    /// Riichi: the winner had declared riichi; on the first turn; and won within a turn of it.
+    public var isRiichi = false
+    public var isDoubleRiichi = false
+    public var isIppatsu = false
+    /// Riichi: how many dora, and ura dora, the hand holds.
+    public var dora = 0
+    public var uraDora = 0
 
     public init(concealed: [TileFace], melds: [ChineseMeld] = [], winningTile: TileFace, selfDrawn: Bool,
                 seatWind: Wind = .east, prevalentWind: Wind = .east, flowers: Int = 0,
