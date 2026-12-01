@@ -135,8 +135,11 @@ public struct Match: Codable, Sendable {
         let n = handNumber - 1
         // Sichuan: whoever won first deals next, and the deal stays put after a drawn hand.
         let dealer = lastResult?.nextDealer ?? (firstDealer + passes) % 4
+        // British: a drawn hand is followed by a goulash, where that is played.
+        let goulash = config.rules == .british && config.activeHouseRules.contains(.goulash) && lastResult?.winner == nil
         game = Game(rules: config.rules, dealer: dealer, prevalentWind: Wind(rawValue: (passes / 4) % 4)!,
-                    seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston, houseRules: config.activeHouseRules)
+                    seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston, houseRules: config.activeHouseRules,
+                    goulash: goulash)
         game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         game.dealerStreak = dealerStreak
         if config.rules == .riichi {

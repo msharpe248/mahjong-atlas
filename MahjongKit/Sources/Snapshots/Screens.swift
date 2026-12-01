@@ -163,6 +163,20 @@ import MahjongUI
         if which == "all" || which == "british" {
             let match = midGame(.british, seed: 4, minDiscards: 44)
             render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/british-mac.png", scale: 1)
+            // A goulash: the exchange before play, and a hand under way with jokers in it.
+            var goulash = Match(config: MatchConfig(rules: .british, hands: 4), seed: 4)
+            goulash.game = Game(rules: .british, dealer: goulash.game.dealer, seed: 6, goulash: true)
+            render(table(app, goulash, size: CGSize(width: 1240, height: 820)), to: out + "/goulash-exchange-mac.png", scale: 1)
+            var rng = SeededRNG(seed: 6)
+            var steps = 0
+            while goulash.game.phase != .finished && steps < 400 {
+                steps += 1
+                let discards = goulash.game.players.reduce(0) { $0 + $1.discards.count }
+                if goulash.game.phase == .turn && goulash.game.seatsToAct == [0] && discards >= 24 { break }
+                guard let seat = goulash.game.seatsToAct.first else { break }
+                _ = try? goulash.game.apply(Bot(level: .expert).decide(goulash.game, seat: seat, rng: &rng), by: seat)
+            }
+            render(table(app, goulash, size: CGSize(width: 1240, height: 820)), to: out + "/goulash-mac.png", scale: 1)
             var done = midGame(.british, seed: 4, minDiscards: 10_000)
             done.recordResult()
             render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/british-result-mac.png", scale: 1)

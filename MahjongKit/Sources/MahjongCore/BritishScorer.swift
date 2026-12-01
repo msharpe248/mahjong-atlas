@@ -127,6 +127,75 @@ public enum BritishScorer {
         return false
     }
 
+    /// Exactly `need` pungs and a pair with `jokers` wild tiles to help, and no chows: the
+    /// ordinary hand in a goulash.
+    static func canFormWild(_ counts: [Int], need: Int, jokers: Int) -> Bool {
+        // What each tile costs in jokers to turn into pungs, and how many pungs that makes. Four
+        // of a tile are a pung and a single, and the single needs two jokers to be a pung too.
+        func pungs(_ n: Int) -> (cost: Int, sets: Int) { [(0, 0), (2, 1), (1, 1), (0, 1), (2, 2)][min(n, 4)] }
+        var cost = 0, sets = 0
+        for n in counts.prefix(34) {
+            let p = pungs(n)
+            cost += p.cost
+            sets += p.sets
+        }
+        // The pair made of two jokers.
+        if cost + 2 <= jokers && sets <= need { return true }
+        // The pair made from one of the tiles held.
+        for n in counts.prefix(34) where n > 0 {
+            let whole = pungs(n)
+            let asPair: (cost: Int, sets: Int) = [(0, 0), (1, 0), (0, 0), (2, 1), (1, 1)][min(n, 4)]
+            if cost - whole.cost + asPair.cost <= jokers && sets - whole.sets + asPair.sets <= need { return true }
+        }
+        return false
+    }
+
+    /// The special hand, if any, that the concealed tiles make by shape alone, with `jokers`
+    /// wild tiles standing for whatever is missing.
+    static func specialShape(_ c: [Int], jokers: Int) -> BritishHand? {
+        guard jokers > 0 else { return specialShape(c) }
+        guard c.prefix(34).reduce(0, +) + jokers == 14 else { return nil }
+        let honors = (27..<34).reduce(0) { $0 + c[$1] }
+        let suits = (0..<3).map { s in Array(c[(s * 9)..<(s * 9 + 9)]) }
+        let used = (0..<3).filter { suits[$0].contains { $0 > 0 } }
+        let majors = ChineseScorer.orphans
+        let onlyMajors = (0..<34).allSatisfy { c[$0] == 0 || isMajor($0) }
+        // The tile count already guarantees there are exactly enough jokers to fill each shape,
+        // so it is enough that the tiles held fit inside it.
+        if onlyMajors, majors.allSatisfy({ c[$0] <= 2 }), majors.filter({ c[$0] == 2 }).count <= 1 { return .thirteenWonders }
+        if used.count == 1 {
+            let s = suits[used[0]]
+            let gates = [3, 1, 1, 1, 1, 1, 1, 1, 3]
+            if honors == 0, (0..<9).reduce(0, { $0 + max(0, s[$1] - gates[$1]) }) <= 1 { return .gatesOfHeaven }
+            let snake = [2, 1, 1, 1, 1, 1, 1, 1, 1]
+            if (0..<9).allSatisfy({ s[$0] <= snake[$0] }), (27...30).allSatisfy({ c[$0] <= 1 }), (31...33).allSatisfy({ c[$0] == 0 }) {
+                return .wrigglingSnake
+            }
+        }
+        if onlyMajors, (0..<34).filter({ c[$0] % 2 == 1 }).count <= jokers { return .allPairHonours }
+        guard honors == 0 else { return nil }
+        for (a, b) in [(0, 1), (0, 2), (1, 2)] where suits[3 - a - b].allSatisfy({ $0 == 0 }) {
+            if (0..<9).reduce(0, { $0 + abs(suits[a][$1] - suits[b][$1]) }) <= jokers { return .knitting }
+        }
+        for r in 0..<9 {
+            for (a, b) in [(0, 1), (0, 2), (1, 2)] {
+                var rest = suits
+                var cost = 0
+                for x in [a, b] {
+                    if rest[x][r] > 0 { rest[x][r] -= 1 } else { cost += 1 }
+                }
+                var triples = 0
+                for n in 0..<9 {
+                    let most = max(rest[0][n], rest[1][n], rest[2][n])
+                    triples += most
+                    cost += 3 * most - rest[0][n] - rest[1][n] - rest[2][n]
+                }
+                if triples <= 4 && cost <= jokers { return .tripleKnitting }
+            }
+        }
+        return nil
+    }
+
     /// The special hand, if any, that fourteen concealed tiles make by shape alone.
     static func specialShape(_ c: [Int]) -> BritishHand? {
         guard c.prefix(34).reduce(0, +) == 14 else { return nil }
@@ -157,8 +226,11 @@ public enum BritishScorer {
 
     /// Whether concealed tiles with these counts, beside `melds` sets already made (`chows`
     /// of them chows), are a complete hand. In a goulash an ordinary hand may hold no chow.
-    public static func isWinningShape(_ counts: [Int], melds: Int, chows: Int = 0, noChows: Bool = false) -> Bool {
-        canForm(counts, need: 4 - melds, chows: noChows ? 0 : max(0, 1 - chows)) || (melds == 0 && specialShape(counts) != nil)
+    public static func isWinningShape(_ counts: [Int], melds: Int, chows: Int = 0, noChows: Bool = false, jokers: Int = 0) -> Bool {
+        if jokers > 0 {
+            return canFormWild(counts, need: 4 - melds, jokers: jokers) || (melds == 0 && specialShape(counts, jokers: jokers) != nil)
+        }
+        return canForm(counts, need: 4 - melds, chows: noChows ? 0 : max(0, 1 - chows)) || (melds == 0 && specialShape(counts) != nil)
     }
 
     // MARK: Scoring
@@ -247,7 +319,47 @@ public enum BritishScorer {
     /// Returns nil when the tiles do not make a hand.
     public static func score(_ win: ChineseWin) -> HandScore? { best(win)?.score() }
 
+    /// The best reading of the hand. Jokers (in a goulash) stand for whichever tiles score most.
     static func best(_ win: ChineseWin) -> Tally? {
+        let jokers = win.concealed.filter(\.isJoker).count
+        guard jokers > 0 else { return bestNatural(win) }
+        let naturals = win.concealed.filter { !$0.isJoker }
+        let held = naturals.counts34
+        var best: Tally?
+        if win.melds.isEmpty, let hand = specialShape(held, jokers: jokers) {
+            var tally = Tally()
+            tally.hand = hand
+            tally.fixed = hand.value(concealed: true)
+            addFlowers(win.flowerTiles, seat: win.seatWind, to: &tally)
+            best = tally
+        }
+        // For an ordinary hand a joker is only ever worth using as a tile already held, or as
+        // a dragon or a scoring wind.
+        var options = Set(naturals.map(\.index))
+        options.formUnion([31, 32, 33, 27 + win.seatWind.rawValue, 27 + win.prevalentWind.rawValue])
+        let choices = options.sorted()
+        // A joker cannot be a fifth copy of a tile: count the ones in the player's own sets too.
+        var used = held
+        for m in win.melds where m.kind != .chow { used[m.face.index] += m.kind == .kong ? 4 : 3 }
+        var chosen: [Int] = []
+        func assign(_ from: Int) {
+            if chosen.count == jokers {
+                var w = win
+                w.concealed = naturals + chosen.map(TileFace.init(index:))
+                if let tally = bestNatural(w), best == nil || tally.total > best!.total { best = tally }
+                return
+            }
+            for i in from..<choices.count where used[choices[i]] + chosen.filter({ $0 == choices[i] }).count < 4 {
+                chosen.append(choices[i])
+                assign(i)
+                chosen.removeLast()
+            }
+        }
+        assign(0)
+        return best
+    }
+
+    static func bestNatural(_ win: ChineseWin) -> Tally? {
         let counts = win.concealed.counts34
         let t = win.winningTile.index
         let concealedHand = win.melds.allSatisfy { $0.kind == .kong && $0.concealed }
@@ -335,7 +447,13 @@ public enum BritishScorer {
     /// ("fishing") scores two fifths of it instead, if that is more.
     public static func loserScore(concealed: [TileFace], melds: [ChineseMeld], flowers: [TileFace], seat: Wind, round: Wind,
                                   noChows: Bool = false) -> HandScore {
-        let counts = concealed.counts34
+        var counts = concealed.counts34
+        // A loser's jokers (in a goulash) each turn a pair into a pung, the best pairs first.
+        var jokers = concealed.filter(\.isJoker).count
+        for f in (0..<34).sorted(by: { (isMajor($0) ? 1 : 0, $0) > (isMajor($1) ? 1 : 0, $1) }) where jokers > 0 && counts[f] == 2 {
+            counts[f] = 3
+            jokers -= 1
+        }
         var sets = exposedSets(melds)
         var pairs: [Int] = []
         for f in 0..<34 {
@@ -368,9 +486,23 @@ public enum BritishScorer {
         return best.score()
     }
 
+    /// Whether any one tile would complete the hand: a quick check before the slower search.
+    private static func isWinningShapeNear(_ concealed: [TileFace], melds: [ChineseMeld], noChows: Bool) -> Bool {
+        var counts = concealed.counts34
+        let jokers = concealed.filter(\.isJoker).count
+        let chows = melds.filter { $0.kind == .chow }.count
+        for f in 0..<34 where counts[f] < 4 {
+            counts[f] += 1
+            defer { counts[f] -= 1 }
+            if isWinningShape(counts, melds: melds.count, chows: chows, noChows: noChows, jokers: jokers) { return true }
+        }
+        return false
+    }
+
     /// The best special hand that one more tile would complete, if any.
     public static func fishing(concealed: [TileFace], melds: [ChineseMeld], seat: Wind, round: Wind, noChows: Bool = false) -> BritishHand? {
         let counts = concealed.counts34
+        guard isWinningShapeNear(concealed, melds: melds, noChows: noChows) else { return nil }
         var found: (hand: BritishHand, worth: Int)?
         for f in 0..<34 where counts[f] < 4 {
             let face = TileFace(index: f)

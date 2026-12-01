@@ -117,6 +117,14 @@ public struct Charleston: Codable, Sendable, Equatable {
     }
 
     public var step: Step = .firstRight
+    /// British: the three exchanges before a goulash (across, right, left), not a Charleston.
+    public var goulash: Bool?
+    /// Whether tiles may be forwarded unseen on this pass.
+    public var allowsBlind: Bool { goulash != true && step.allowsBlind }
+    public var title: String {
+        guard goulash == true else { return step.title }
+        return "Goulash: pass 3 \(step.offset == 2 ? "across" : step.offset == 1 ? "right" : "left")"
+    }
     public var selections: [[Int]?] = [nil, nil, nil, nil]
     public var votes: [Bool?] = [nil, nil, nil, nil]
     public var offers: [Int?] = [nil, nil, nil, nil]

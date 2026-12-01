@@ -407,6 +407,17 @@ struct HelpTopic: Identifiable, Hashable {
                 "East keeps the deal by going out, up to three times running. When anyone else goes out, the deal passes to the right.",
                 "After a drawn hand East deals again.",
             ]),
+            Section(heading: "The goulash", body: [
+                "Switch this on when you start a match and a drawn hand is followed by a goulash, dealt by the same East.",
+            ], bullets: [
+                "Four jokers join the set. A joker stands for any tile you like, in your hand or in a set you put down.",
+                "Before play, everyone exchanges three tiles with the player opposite, then with the player to the right, then with the player to the left. Jokers cannot be passed.",
+                "No chows are allowed, except inside a special hand.",
+                "A discarded joker is dead: nobody may take it.",
+                "The hand is scored as usual, with each joker counted as the tile that scores you most. There is no double for having no chows, since nobody could have one.",
+            ], tiles: [
+                Example(caption: "Two jokers finish this hand: one makes the pung of fives, one pairs the dragon", notation: "222m 55m 777p EEE C JJ"),
+            ]),
         ])
 
     static let americanPlay = HelpTopic(

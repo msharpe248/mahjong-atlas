@@ -383,3 +383,186 @@ import Testing
         #expect(wins >= 28)
     }
 }
+
+@Suite struct GoulashTests {
+    private func faces(_ s: String) -> [TileFace] { TileFace.parse(s) }
+    private func pung(_ tile: String) -> ChineseMeld { ChineseMeld(.pung, TileFace.parse(tile)[0]) }
+
+    // MARK: Wild tiles
+
+    @Test func jokersCompleteAHandOfPungsButNeverAChow() {
+        // Two pungs made, and eight tiles in hand. Three jokers: one makes the fives a pung
+        // and two are the pair.
+        #expect(BritishScorer.isWinningShape(faces("222m 55m").counts34, melds: 2, noChows: true, jokers: 3))
+        // Two jokers: a third five, and a second nine for the pair.
+        #expect(BritishScorer.isWinningShape(faces("222m 55m 9s").counts34, melds: 2, noChows: true, jokers: 2))
+        // Three loose tiles are too many for two jokers.
+        #expect(!BritishScorer.isWinningShape(faces("222m 5m 9s 8s").counts34, melds: 2, noChows: true, jokers: 2))
+        #expect(BritishScorer.canFormWild(faces("222m 55m 777p 9s").counts34, need: 3, jokers: 2), "a third five and a second nine")
+        #expect(!BritishScorer.canFormWild(faces("222m 55m 777p 9s 8s").counts34, need: 3, jokers: 1))
+        // A run is no use, joker or not.
+        #expect(!BritishScorer.canFormWild(faces("222m 55m 777p 123s").counts34, need: 4, jokers: 0))
+        #expect(!BritishScorer.canFormWild(faces("222m 55m 777p 12s").counts34, need: 4, jokers: 1))
+        // Four of a tile are a pung and a single, and the single can be paired with a joker.
+        #expect(BritishScorer.canFormWild(faces("2222m 555m 777p 999s").counts34, need: 4, jokers: 1))
+    }
+
+    @Test func jokersFillInASpecialHand() {
+        #expect(BritishScorer.specialShape(faces("19m 19p 19s ESWN CF").counts34, jokers: 2) == .thirteenWonders)
+        #expect(BritishScorer.specialShape(faces("19m 19p 19s ESWN CF 2m").counts34, jokers: 1) == nil)
+        #expect(BritishScorer.specialShape(faces("1234567m 123456p").counts34, jokers: 1) == .knitting)
+        #expect(BritishScorer.specialShape(faces("123456789m ESW").counts34, jokers: 2) == .wrigglingSnake)
+        #expect(BritishScorer.specialShape(faces("111234567899m").counts34, jokers: 2) == .gatesOfHeaven)
+        #expect(BritishScorer.specialShape(faces("11m 99m 11p 99s EE CC P").counts34, jokers: 1) == .allPairHonours)
+        #expect(BritishScorer.specialShape(faces("1234m 1234p 123s 5m 5p").counts34, jokers: 1) == .tripleKnitting)
+        #expect(BritishScorer.specialShape(faces("1234m 1234p 12s 5m 5p 9s").counts34, jokers: 1) == nil)
+    }
+
+    @Test func aJokerCountsAsTheTileThatScoresMost() throws {
+        // East, with a pung of East down: three jokers are best as a pung of dragons, leaving
+        // the fives as the pair.
+        var w = ChineseWin(concealed: faces("222m 55m 777p JJJ"), melds: [pung("E")], winningTile: faces("7p")[0], selfDrawn: true,
+                           seatWind: .east, prevalentWind: .east, flowers: 0)
+        w.noChows = true
+        let score = try #require(BritishScorer.score(w))
+        #expect(score.points == (20 + 4 + 4 + 4 + 8 + 2) * 8)
+        #expect(score.lines.contains { $0.name.hasSuffix("Dragons") && $0.doubles == 1 })
+        #expect(!score.lines.contains { $0.name == "No chows" }, "nobody could have a chow, so there is no double for it")
+        // A special hand finished with jokers scores its fixed amount.
+        let wonders = ChineseWin(concealed: faces("19m 19p 19s ESWN CF JJ"), melds: [], winningTile: faces("F")[0], selfDrawn: false,
+                                 seatWind: .south, prevalentWind: .east, flowers: 0)
+        #expect(BritishScorer.score(wonders)?.points == 1000)
+    }
+
+    // MARK: Play
+
+    private let idle = "147m 147p 147s ESWN"
+
+    private func game(_ hands: [String], draws: String) -> Game {
+        let box = [TileFace](repeating: TileFace.parse("2s")[0], count: BritishScorer.kongBox)
+        return Game(rules: .british, hands: hands.map(TileFace.parse), wall: box + TileFace.parse(draws).reversed(), goulash: true)
+    }
+
+    private func tile(_ g: Game, _ seat: Seat, _ face: String) throws -> Tile {
+        try #require(g.players[seat].hand.first { $0.face == TileFace.parse(face)[0] })
+    }
+
+    /// Everyone passes their first three tiles that are not jokers.
+    private func passAll(_ g: inout Game) throws {
+        for seat in 0..<4 {
+            let ids = g.players[seat].hand.filter { !$0.face.isJoker }.prefix(3).map(\.id)
+            try g.apply(.charlestonPass(Array(ids)), by: seat)
+        }
+    }
+
+    @Test func threeTilesAreExchangedAcrossThenRightThenLeftBeforePlay() throws {
+        var g = game(["123m 456m 789m 1234p", "123p 456p 789p 1234s", "123s 456s 789s EESS", "EESS WWNN CCFFP"], draws: "9s 8s 8s 8s")
+        #expect(g.phase == .charleston && g.charleston?.title == "Goulash: pass 3 across")
+        #expect(g.charleston?.allowsBlind == false)
+        #expect(g.seatsToAct == [0, 1, 2, 3])
+        // Three tiles exactly, and never a joker.
+        #expect(throws: GameError.self) { try g.apply(.charlestonPass(Array(g.players[0].hand.prefix(2).map(\.id))), by: 0) }
+        let mine = g.players[0].hand.prefix(3).map(\.id)
+        try passAll(&g)
+        #expect(g.players[2].hand.filter { mine.contains($0.id) }.count == 3, "the player opposite has them")
+        #expect(g.charleston?.title == "Goulash: pass 3 right")
+        let second = g.players[0].hand.prefix(3).map(\.id)
+        try passAll(&g)
+        #expect(g.players[1].hand.filter { second.contains($0.id) }.count == 3)
+        #expect(g.charleston?.title == "Goulash: pass 3 left")
+        let third = g.players[0].hand.prefix(3).map(\.id)
+        try passAll(&g)
+        #expect(g.players[3].hand.filter { third.contains($0.id) }.count == 3)
+        #expect(g.phase == .turn && g.current == 0 && g.charleston == nil)
+        #expect(g.players.map(\.hand.count) == [14, 13, 13, 13])
+        // East can play on, whatever became of the tile first drawn.
+        try g.apply(.discard(g.players[0].hand[0].id), by: 0)
+        #expect(g.players[0].discards.count == 1)
+    }
+
+    @Test func aJokerCannotBePassed() throws {
+        var g = game(["J 147m 147p 147s ESW", idle, idle, idle], draws: "9s 8s 8s 8s")
+        let joker = try tile(g, 0, "J")
+        let others = g.players[0].hand.filter { !$0.face.isJoker }.prefix(2).map(\.id)
+        #expect(throws: GameError.self) { try g.apply(.charlestonPass([joker.id] + others), by: 0) }
+    }
+
+    @Test func aJokerHelpsToPungThereAreNoChowsAndADiscardedJokerIsDead() throws {
+        // The player after East holds a 5 of Dots and a joker, and 2-3 of Characters. Everyone
+        // holds three winds, which are what gets passed round in the exchanges.
+        let others = "147m 258p 369s 9m ESW"
+        var g = game(["5p 1m J 147p 147s 9m ESW", "5p J 23m 289p 258s ESW", others, others],
+                     draws: "9p 6s 6s 6s 6s 6s 6s 6s 6s 6s 6s 6s")
+        for _ in 0..<3 {
+            for seat in 0..<4 {
+                try g.apply(.charlestonPass(g.players[seat].hand.filter { $0.face.wind != nil }.map(\.id)), by: seat)
+            }
+        }
+        #expect(g.phase == .turn && g.current == 0)
+        // A 1 of Characters would make 1-2-3: not in a goulash.
+        try g.apply(.discard(try tile(g, 0, "1m").id), by: 0)
+        #expect(g.phase == .turn && g.current == 1, "no chow is offered")
+        for seat in 1...3 { try g.apply(.discard(try #require(g.lastDrawnID)), by: seat) }
+        // A discarded joker cannot be taken by anyone.
+        try g.apply(.discard(try tile(g, 0, "J").id), by: 0)
+        #expect(g.phase == .turn && g.current == 1)
+        for seat in 1...3 { try g.apply(.discard(try #require(g.lastDrawnID)), by: seat) }
+        // The 5 of Dots: one in hand and a joker make the pung.
+        try g.apply(.discard(try tile(g, 0, "5p").id), by: 0)
+        #expect(g.claimOptions(for: 1) == [.pung])
+        try g.apply(.claim(.pung), by: 1)
+        let meld = try #require(g.players[1].melds.first)
+        #expect(meld.kind == .pung && meld.face == TileFace.parse("5p")[0])
+        #expect(meld.tiles.filter { $0.face.isJoker }.count == 1)
+    }
+
+    @Test func aDrawnHandIsFollowedByAGoulashWhereThatIsPlayed() throws {
+        func drawn(_ rules: [HouseRule]) throws -> Match {
+            var match = Match(config: MatchConfig(rules: .british, hands: 4, houseRules: rules), seed: 3)
+            let box = [TileFace](repeating: TileFace.parse("2s")[0], count: BritishScorer.kongBox)
+            match.game = Game(rules: .british, hands: [String](repeating: idle, count: 4).map(TileFace.parse),
+                              wall: box + TileFace.parse("8s 8s"), dealer: match.game.dealer)
+            while match.game.phase != .finished {
+                let seat = try #require(match.game.seatsToAct.first)
+                try match.game.apply(.discard(try #require(match.game.lastDrawnID)), by: seat)
+            }
+            #expect(match.game.result?.winner == nil)
+            match.recordResult()
+            return match
+        }
+        var with = try drawn([.goulash])
+        let dealer = with.game.dealer
+        with.startNextHand()
+        #expect(with.game.isGoulash && with.game.tileCount == 148 && with.game.phase == .charleston)
+        #expect(with.game.dealer == dealer, "the same East deals the goulash")
+        var without = try drawn([])
+        without.startNextHand()
+        #expect(!without.game.isGoulash && without.game.tileCount == 144 && without.game.phase == .turn)
+    }
+
+    @Test func computerPlayersPlayAGoulashThrough() throws {
+        var wins = 0, drawn = 0, jokersUsed = 0
+        for seed in 1...30 {
+            var game = Game(rules: .british, seed: UInt64(seed), goulash: true)
+            #expect(game.tileCount == 148 && game.phase == .charleston)
+            var rng = SeededRNG(seed: UInt64(seed))
+            var steps = 0
+            while game.phase != .finished {
+                steps += 1
+                #expect(steps < 3000)
+                let seat = try #require(game.seatsToAct.first)
+                _ = try game.apply(Bot(level: .expert).decide(game, seat: seat, rng: &rng), by: seat)
+            }
+            let r = try #require(game.result)
+            #expect(r.payments.reduce(0, +) == 0)
+            #expect(!game.players.contains { $0.melds.contains { $0.kind == .chow } }, "no chows in a goulash")
+            if let winner = r.winner {
+                wins += 1
+                jokersUsed += game.players[winner].hand.filter { $0.face.isJoker }.count
+                    + game.players[winner].melds.reduce(0) { $0 + $1.tiles.filter { $0.face.isJoker }.count }
+            } else { drawn += 1 }
+        }
+        print("GOULASH wins \(wins) drawn \(drawn) jokers in winning hands \(jokersUsed)")
+        #expect(wins >= 20)
+    }
+}

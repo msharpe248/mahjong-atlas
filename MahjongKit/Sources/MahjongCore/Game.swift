@@ -88,6 +88,10 @@ public struct Game: Codable, Sendable {
 
     // British. All optional again.
 
+    /// The hand is a goulash: four jokers stand for any tile, three tiles are exchanged
+    /// across, right and left before play, and there are no chows.
+    public private(set) var goulash: Bool?
+    public var isGoulash: Bool { goulash == true }
     /// The seats that are one tile from going out, which they have to say.
     public private(set) var calling: [Bool]?
     /// Ready since the first discard and unchanged since: the original call.
@@ -137,14 +141,16 @@ public struct Game: Codable, Sendable {
     public static var card: AmericanCard { .standard }
 
     public init(rules: RuleSet, dealer: Seat = 0, prevalentWind: Wind = .east, seed: UInt64, charleston: Bool = true,
-                houseRules: [HouseRule] = []) {
+                houseRules: [HouseRule] = [], goulash: Bool = false) {
         self.rules = rules
+        self.goulash = goulash && rules == .british ? true : nil
         self.houseRules = houseRules.isEmpty ? nil : houseRules
         self.dealer = dealer
         self.prevalentWind = prevalentWind
         self.current = dealer
         var rng = SeededRNG(seed: seed)
         var tiles = rules.makeTiles(redFives: rules == .riichi && houseRules.contains(.redFives))
+        if goulash && rules == .british { tiles += (0..<4).map { Tile(id: tiles.count + $0, face: .joker) } }
         tiles.shuffle(using: &rng)
         var players = [PlayerState](repeating: PlayerState(), count: 4)
         for _ in 0..<rules.handSize {
@@ -159,8 +165,9 @@ public struct Game: Codable, Sendable {
     /// Builds a hand from explicit tiles, for tests and puzzles. `hands` are in seat order and the
     /// dealer's hand should hold 13 tiles (Chinese) or 14 (American).
     public init(rules: RuleSet, hands: [[TileFace]], wall: [TileFace], dealer: Seat = 0,
-                prevalentWind: Wind = .east, charleston: Bool = false, houseRules: [HouseRule] = []) {
+                prevalentWind: Wind = .east, charleston: Bool = false, houseRules: [HouseRule] = [], goulash: Bool = false) {
         self.rules = rules
+        self.goulash = goulash && rules == .british ? true : nil
         self.houseRules = houseRules.isEmpty ? nil : houseRules
         self.dealer = dealer
         self.prevalentWind = prevalentWind
@@ -231,6 +238,11 @@ public struct Game: Codable, Sendable {
             draw(dealer, replacement: false, &events)
             // Before anything is played, everyone names the suit they will do without.
             if rules == .sichuan && phase == .turn { phase = .voiding }
+            // A goulash starts with three exchanges of three tiles.
+            if isGoulash && phase == .turn {
+                phase = .charleston
+                self.charleston = Charleston(step: .firstAcross, goulash: true)
+            }
         case .american:
             if !dealerHasExtraTile { players[dealer].hand.append(wall.removeLast()) }
             if charleston {
@@ -322,7 +334,17 @@ public struct Game: Codable, Sendable {
     public func waitingFaces(for seat: Seat) -> [TileFace] {
         let p = players[seat]
         guard p.hand.count % 3 == 1 else { return [] }
-        return winningFaces(p.hand.map(\.face).counts34, melds: p.melds.count, chows: chows(of: seat)).map(TileFace.init(index:))
+        return winningFaces(p.hand.map(\.face).counts34, melds: p.melds.count, chows: chows(of: seat), jokers: jokers(of: seat))
+            .map(TileFace.init(index:))
+    }
+
+    /// The wild tiles in `seat`'s hand (a British goulash).
+    func jokers(of seat: Seat) -> Int { isGoulash ? players[seat].hand.filter { $0.face.isJoker }.count : 0 }
+
+    /// The tiles `seat` could put with a claimed `face`: that tile, then jokers in a goulash.
+    private func matching(_ face: TileFace, in seat: Seat) -> [Tile] {
+        let hand = players[seat].hand
+        return hand.filter { $0.face == face } + (isGoulash ? hand.filter { $0.face.isJoker } : [])
     }
 
     /// How many of `seat`'s sets on the table are chows. British rules allow one in a hand.
@@ -373,6 +395,7 @@ public struct Game: Codable, Sendable {
         w.dealerStreak = dealerStreak ?? 0
         w.allowsSevenPairs = plays(.sevenPairs) || plays(.singaporeSevenPairs)
         w.isOriginalCall = steady?[seat] == true
+        w.noChows = isGoulash
         w.voidSuit = voided?[seat] ?? nil
         if rules == .riichi {
             let all = concealed + p.melds.flatMap { $0.tiles.map(\.face) }
@@ -404,9 +427,9 @@ public struct Game: Codable, Sendable {
 
     /// Whether concealed tiles with these counts, beside `melds` sets already made, are a
     /// complete hand in shape, whatever it would score.
-    func isCompleteShape(_ counts: [Int], melds: Int, chows: Int = 0) -> Bool {
+    func isCompleteShape(_ counts: [Int], melds: Int, chows: Int = 0, jokers: Int = 0) -> Bool {
         switch rules {
-        case .british: BritishScorer.isWinningShape(counts, melds: melds, chows: chows)
+        case .british: BritishScorer.isWinningShape(counts, melds: melds, chows: chows, noChows: isGoulash, jokers: jokers)
         case .chinese: ChineseScorer.isWinningShape(counts, melds: melds)
         case .hongKong: HongKongScorer.isWinningShape(counts, melds: melds, sevenPairs: plays(.sevenPairs))
         case .taiwanese: TaiwaneseScorer.isWinningShape(counts, melds: melds)
@@ -418,12 +441,12 @@ public struct Game: Codable, Sendable {
     }
 
     /// The face indices that would complete a hand of `3n + 1` concealed tiles.
-    func winningFaces(_ counts: [Int], melds: Int, chows: Int = 0) -> [Int] {
+    func winningFaces(_ counts: [Int], melds: Int, chows: Int = 0, jokers: Int = 0) -> [Int] {
         var c = counts
         var out: [Int] = []
         for t in 0..<TileFace.playableCount where c[t] < 4 {
             c[t] += 1
-            if isCompleteShape(c, melds: melds, chows: chows) { out.append(t) }
+            if isCompleteShape(c, melds: melds, chows: chows, jokers: jokers) { out.append(t) }
             c[t] -= 1
         }
         return out
@@ -450,7 +473,7 @@ public struct Game: Codable, Sendable {
         let faces = p.hand.filter { $0.id != id }.map(\.face)
         guard faces.count % 3 == 1, !faces.contains(where: { $0.isBonus }) else { return [] }
         let counts = faces.counts34
-        return winningFaces(counts, melds: p.melds.count, chows: chows(of: seat)).compactMap { index in
+        return winningFaces(counts, melds: p.melds.count, chows: chows(of: seat), jokers: faces.filter(\.isJoker).count).compactMap { index in
             let face = TileFace(index: index)
             let seen = visibleCount(of: face)
             func points(selfDrawn: Bool) -> Int? {
@@ -606,6 +629,8 @@ public struct Game: Codable, Sendable {
         switch rules {
         case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british:
             if hasWon(seat) { return out }
+            // A discarded joker is dead: nobody may take it.
+            if tile.face.isJoker { return out }
             // Singaporean: a tile that has gone by since the player last drew or called (their
             // own discard included) cannot be won or punged until they have moved again.
             let goneBy = !rob && (letGo?[seat].contains(tile.face.index) ?? false)
@@ -613,13 +638,14 @@ public struct Game: Codable, Sendable {
             if rob || wallIsSpent || hasDeclaredRiichi(seat) { return out }
             // Sichuan: a tile of the suit given up is no use, and there are no chows.
             if let gone = voided?[seat] ?? nil, tile.face.suit == gone { return out }
-            let same = hand.filter { $0.face == tile.face }.count
+            // In a goulash a joker can stand in for either of the tiles needed.
+            let same = hand.filter { $0.face == tile.face }.count + jokers(of: seat)
             if same >= 2 && !goneBy { out.append(.pung) }
             if same >= 3 && !(rules == .riichi && kongsMade >= 4) { out.append(.kong) }
             // Nor may a player chow the tile they themselves threw last.
             let ownLast = (lastThrown?[seat] ?? nil) == tile.face.index
             // British: a hand may hold one chow and no more.
-            let chowUsed = rules == .british && chows(of: seat) > 0
+            let chowUsed = rules == .british && (chows(of: seat) > 0 || isGoulash)
             if rules != .sichuan, !ownLast, !chowUsed, seat == (from + 1) % 4, let rank = tile.face.rank, let suit = tile.face.suit {
                 for (a, b) in [(rank - 2, rank - 1), (rank - 1, rank + 1), (rank + 1, rank + 2)] where a >= 1 && b <= 9 {
                     if let ta = hand.first(where: { $0.face == .suited(suit, a) }),
@@ -842,8 +868,9 @@ public struct Game: Codable, Sendable {
         let handIDs: [Int]
         switch claim {
         case .chow(let ids), .expose(let ids): handIDs = ids
-        case .pung: handIDs = players[seat].hand.filter { $0.face == w.tile.face }.prefix(2).map(\.id)
-        default: handIDs = players[seat].hand.filter { $0.face == w.tile.face }.prefix(3).map(\.id)
+        // The player's own tiles first, then jokers (in a goulash) for any that are missing.
+        case .pung: handIDs = matching(w.tile.face, in: seat).prefix(2).map(\.id)
+        default: handIDs = matching(w.tile.face, in: seat).prefix(3).map(\.id)
         }
         players[w.from].discards.removeAll { $0.id == w.tile.id }
         discardOrder?.removeAll { $0 == w.tile.id }
@@ -1610,7 +1637,7 @@ public struct Game: Codable, Sendable {
                 throw illegal("jokers and tiles you do not hold cannot be passed")
             }
             let required = step == .courtesyPass ? c.agreed[seat] : 3
-            guard ids.count == required || (step.allowsBlind && ids.count < 3) else {
+            guard ids.count == required || (c.allowsBlind && ids.count < 3) else {
                 throw illegal("pass exactly \(required) tiles")
             }
             c.selections[seat] = ids
@@ -1636,7 +1663,7 @@ public struct Game: Codable, Sendable {
             return tiles
         }
         var received = [[Tile]](repeating: [], count: 4)
-        if step.allowsBlind {
+        if c.allowsBlind {
             // A blind pass forwards tiles from the incoming pass unseen. Someone has to put three
             // real tiles down first; if nobody did, the fullest pass is topped up at random.
             if !own.contains(where: { $0.count == 3 }) {
@@ -1662,6 +1689,19 @@ public struct Game: Codable, Sendable {
         }
         for s in 0..<4 { players[s].hand += received[s] }
         ev.append(.charlestonPassed(step))
+        if c.goulash == true {
+            // Across, then right, then left, and play begins.
+            switch step {
+            case .firstAcross: c.step = .firstRight
+            case .firstRight: c.step = .firstLeft
+            default:
+                endCharleston(&ev)
+                return
+            }
+            c.selections = [nil, nil, nil, nil]
+            charleston = c
+            return
+        }
         switch step {
         case .secondRight:
             c.step = .courtesyOffer
@@ -1680,6 +1720,8 @@ public struct Game: Codable, Sendable {
         phase = .turn
         current = dealer
         canDeclare = true
+        // East's fourteenth tile may have been passed on; any tile now stands for it.
+        if isGoulash { lastDrawnID = players[dealer].hand.last?.id }
         ev.append(.charlestonEnded)
     }
 }

@@ -369,7 +369,8 @@ struct Compass: View {
     var body: some View {
         let game = session.game
         // Rules without winds have no round to name.
-        let round = session.isAmerican || session.rules == .sichuan ? "Hand \(session.match.handNumber)" : "\(game.prevalentWind.name) round"
+        let round = session.isAmerican || session.rules == .sichuan ? "Hand \(session.match.handNumber)"
+            : game.isGoulash ? "Goulash" : "\(game.prevalentWind.name) round"
         Group {
             if size < 56 {
                 // Tight on space: one line.

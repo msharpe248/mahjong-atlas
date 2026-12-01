@@ -77,7 +77,7 @@ struct ActionBar: View {
             guard let c = game.charleston else { return nil }
             if c.step == .courtesyPass { return "Courtesy pass: choose \(count) for \(session.name((session.seat + 2) % 4))" }
             let target = session.name((session.seat + c.step.offset) % 4)
-            return "\(c.step.title) (to \(target))" + (blind ? " — fewer is a blind pass" : "")
+            return "\(c.title) (to \(target))" + (blind ? " — fewer is a blind pass" : "")
         case .voidSuit: return "Choose a suit to give up for this hand"
         case .vote: return "Do a second Charleston?"
         case .courtesyOffer: return "Courtesy pass: how many tiles will you trade across?"

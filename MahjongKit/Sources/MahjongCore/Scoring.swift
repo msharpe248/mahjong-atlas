@@ -44,6 +44,8 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
     case singaporeSevenPairs
     /// Singaporean: setting down pungs of all three dragons, or of all four winds, wins at once.
     case instantSets
+    /// British: a drawn hand is followed by a goulash, with wild tiles and no chows.
+    case goulash
 
     public var id: String { rawValue }
 
@@ -52,6 +54,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .sevenPairs: .hongKong
         case .redFives, .abortiveDraws: .riichi
         case .singaporeSevenPairs, .instantSets: .singaporean
+        case .goulash: .british
         }
     }
 
@@ -62,6 +65,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .abortiveDraws: "Abortive draws"
         case .singaporeSevenPairs: "Seven pairs win"
         case .instantSets: "Dragon and wind sets win at once"
+        case .goulash: "Goulash after a drawn hand"
         }
     }
 
@@ -71,6 +75,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .redFives: "One five in each suit is red, and each red five in a winning hand is a dora."
         case .singaporeSevenPairs: "Seven pairs count as a complete hand. They score nothing themselves, so the tai must come from bonus tiles or a one-suit hand."
         case .instantSets: "Setting down pungs or kongs of all three dragons, or of all four winds, wins the hand on the spot, whatever the other tiles are. Otherwise the player who feeds the last of them pays for everyone."
+        case .goulash: "When nobody goes out, the next hand is a goulash: four jokers that stand for any tile join the set, everyone exchanges three tiles across, right and left before play, and no chows are allowed."
         case .abortiveDraws: "A hand is called off, with no payment, on four identical first wind discards, four riichi, or four kongs between players; and a player dealt nine different terminals and honors may call it off."
         }
     }

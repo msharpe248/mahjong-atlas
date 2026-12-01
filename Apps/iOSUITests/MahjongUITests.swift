@@ -268,6 +268,19 @@ final class MahjongUITests: XCTestCase {
         }
     }
 
+    @MainActor
+    func testAGoulashStartsWithAnExchangeAndPlaysThrough() {
+        var app = launch("--demo", "british", "--goulash", "--seed", "6")
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+        let hint = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Goulash: pass 3 across'")).firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "A goulash should start by asking for three tiles to pass across")
+        attach(app, "goulash-exchange")
+        app.terminate()
+        app = launch("--demo", "british", "--goulash", "--seed", "6", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The goulash should play to a result")
+        attach(app, "goulash-result")
+    }
+
     // MARK: - Advanced play
 
     @MainActor

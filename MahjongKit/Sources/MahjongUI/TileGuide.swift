@@ -63,7 +63,7 @@ struct TileGuideEntry: Identifiable, Hashable {
               note: "Singaporean sets only, one of each. They are bonus tiles like the flowers. The cat catches the mouse and the rooster eats the centipede: holding either pair is paid at once.",
               entries: honors(43, [("貓", "māo", nil), ("鼠", "shǔ", nil), ("雞", "jī", nil), ("蜈蚣", "wú gōng", nil)])),
         Group(title: "Joker",
-              note: "American sets only: eight jokers that can stand in for any tile in a group of three or more.",
+              note: "American sets have eight jokers, which can stand in for any tile in a group of three or more. A British goulash adds four, which can stand for any tile at all.",
               entries: [TileGuideEntry(face: .joker, english: "Joker", chinese: "百搭", pinyin: "bǎi dā", american: nil)]),
     ]
 }

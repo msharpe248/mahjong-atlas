@@ -161,7 +161,7 @@ public final class GameSession {
             case .vote: return .vote
             case .courtesyOffer: return .courtesyOffer
             case .courtesyPass: return .charlestonPass(count: c.agreed[seat], blind: false)
-            default: return .charlestonPass(count: 3, blind: c.step.allowsBlind)
+            default: return .charlestonPass(count: 3, blind: c.allowsBlind)
             }
         case .finished: return .finished
         }
@@ -224,6 +224,7 @@ public final class GameSession {
         if freshDeal {
             freshDeal = false
             play(.deal)
+            if game.isGoulash { say("Goulash: jokers are wild, and there are no chows") }
             // Singaporean: a pair of bonus tiles in the deal has already been paid for.
             if let paid = game.sidePaid?.first {
                 say("\(collects(paid.seat)) \(3 * paid.each): \(paid.reason.prefix(1).lowercased() + paid.reason.dropFirst())")
@@ -338,7 +339,9 @@ public final class GameSession {
             choose(options.filter { $0 == .kong }, otherwise: "To kong the \(tile) you need three of them in your hand.")
         case .chow:
             let before = (seat + 3) % 4
-            let reason = w.from == before && game.threwLast(w.tile.face, seat: seat)
+            let reason = game.isGoulash ? "There are no chows in a goulash."
+                : rules == .british && game.players[seat].melds.contains { $0.kind == .chow } ? "A hand may hold only one chow, and you have made yours."
+                : w.from == before && game.threwLast(w.tile.face, seat: seat)
                 ? "You threw a \(tile) yourself last turn, so you cannot chow it back."
                 : w.from == before
                 ? "You have no two tiles that make a run with the \(tile)."
@@ -958,7 +961,12 @@ public final class AppModel {
         guard args.contains(where: { $0.hasPrefix("--") }) else { return }
         if args.contains("--mute") { SoundPlayer.silent = true }
         if let rules = value("--demo").flatMap(RuleSet.init(rawValue:)) {
-            let match = Match(config: MatchConfig(rules: rules, hands: 2), seed: UInt64(value("--seed") ?? "") ?? 42)
+            let seed = UInt64(value("--seed") ?? "") ?? 42
+            var match = Match(config: MatchConfig(rules: rules, hands: 2), seed: seed)
+            // `--goulash` deals the British hand that follows a drawn one.
+            if rules == .british && args.contains("--goulash") {
+                match.game = Game(rules: .british, dealer: match.game.dealer, seed: seed, goulash: true)
+            }
             // A demo never touches the player's saved match or statistics.
             let demo = GameSession(match: match, settings: settings, persists: false)
             demo.autoplay = args.contains("--autoplay")

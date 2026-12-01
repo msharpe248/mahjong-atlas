@@ -214,6 +214,8 @@ struct ChineseBrain {
     struct State {
         var counts: [Int]
         var melds: [ChineseMeld]
+        /// Wild tiles held (a British goulash). Each one stands for a tile still needed.
+        var jokers = 0
     }
 
     let level: BotLevel
@@ -231,8 +233,9 @@ struct ChineseBrain {
         var seen = [Int](repeating: 0, count: 34)
         var discarded = [Int](repeating: 0, count: 34)
         for (s, p) in game.players.enumerated() {
-            for t in p.discards { seen[t.face.index] += 1; discarded[t.face.index] += 1 }
-            for m in p.melds where !m.concealed || s == seat { for t in m.tiles { seen[t.face.index] += 1 } }
+            // Jokers (a British goulash) are not one of the 34 tiles being counted.
+            for t in p.discards where t.face.index < 34 { seen[t.face.index] += 1; discarded[t.face.index] += 1 }
+            for m in p.melds where !m.concealed || s == seat { for t in m.tiles where t.face.index < 34 { seen[t.face.index] += 1 } }
         }
         for t in game.players[seat].hand where t.face.index < 34 { seen[t.face.index] += 1 }
         self.unseen = seen.map { max(0, 4 - $0) }
@@ -257,13 +260,20 @@ struct ChineseBrain {
         let gone = game.voided?[seat] ?? nil
         return State(counts: p.hand.map(\.face).filter { gone == nil || $0.suit != gone }.counts34, melds: p.melds.map {
             ChineseMeld($0.kind == .chow ? .chow : $0.kind == .pung ? .pung : .kong, $0.face, concealed: $0.concealed)
-        })
+        }, jokers: game.jokers(of: seat))
     }
 
     // MARK: Evaluation
 
     /// Tiles still needed to finish `goal`, or nil if it is out of reach.
     func distance(_ goal: ChineseGoal, _ s: State) -> Int? {
+        guard s.jokers > 0 else { return naturalDistance(goal, s) }
+        // Thirteen different tiles leave no room for a wild one to be a second copy, but the
+        // estimate is close enough: each joker is one tile fewer to find.
+        return naturalDistance(goal, s).map { max(0, $0 - s.jokers) }
+    }
+
+    private func naturalDistance(_ goal: ChineseGoal, _ s: State) -> Int? {
         let careful = level == .expert
         if goal.closedOnly && s.melds.contains(where: { !$0.concealed }) { return nil }
         switch goal.kind {
@@ -318,7 +328,7 @@ struct ChineseBrain {
     /// How many more chows the hand may hold. British rules allow one in all.
     func runsLeft(_ s: State) -> Int {
         guard game.rules == .british else { return .max }
-        return s.melds.contains { $0.kind == .chow } ? 0 : 1
+        return game.isGoulash || s.melds.contains { $0.kind == .chow } ? 0 : 1
     }
 
     /// Relaxed scoring: any complete hand can go out, so a plain hand is worth chasing.
@@ -338,9 +348,13 @@ struct ChineseBrain {
     /// Tiles that would complete the hand for at least 8 points, weighted by how many are left.
     func validOuts(_ s: State) -> Int {
         var outs = 0
-        for w in game.winningFaces(s.counts, melds: s.melds.count, chows: s.melds.filter { $0.kind == .chow }.count) where unseen[w] > 0 {
-            if let score = game.score(completing: s.counts, melds: s.melds, with: TileFace(index: w), for: seat),
-               game.canGoOut(score) {
+        for w in game.winningFaces(s.counts, melds: s.melds.count, chows: s.melds.filter { $0.kind == .chow }.count, jokers: s.jokers) where unseen[w] > 0 {
+            // British hands need no minimum, so a complete shape is enough (and scoring one
+            // with wild tiles in it is slow).
+            if game.rules == .british {
+                outs += unseen[w]
+            } else if let score = game.score(completing: s.counts, melds: s.melds, with: TileFace(index: w), for: seat),
+                      game.canGoOut(score) {
                 outs += unseen[w]
             }
         }
@@ -429,6 +443,22 @@ struct ChineseBrain {
                 return (x.count, Set(x).count) < (y.count, Set(y).count)
             }
             return .voidSuit(suit ?? .characters)
+        case .charleston:
+            // A goulash exchange: give away the three tiles the hand would soonest throw.
+            var s = state
+            var faces: [Int] = []
+            for _ in 0..<3 {
+                guard let worst = rankDiscards(s, rng: &rng).first?.face else { break }
+                faces.append(worst)
+                s.counts[worst] -= 1
+            }
+            var ids: [Int] = []
+            for f in faces {
+                if let t = game.players[seat].hand.first(where: { $0.face.index == f && !ids.contains($0.id) }) { ids.append(t.id) }
+            }
+            // Anything will do to make up three, short of a joker.
+            for t in game.players[seat].hand where ids.count < 3 && !t.face.isJoker && !ids.contains(t.id) { ids.append(t.id) }
+            return .charlestonPass(ids)
         default: return .claim(.pass)
         }
     }
@@ -491,12 +521,13 @@ struct ChineseBrain {
             var next = s
             let f = tile.face.index
             switch option {
-            case .pung:
-                next.counts[f] -= 2
-                next.melds.append(ChineseMeld(.pung, tile.face))
-            case .kong:
-                next.counts[f] -= 3
-                next.melds.append(ChineseMeld(.kong, tile.face))
+            case .pung, .kong:
+                // The player's own tiles first, then jokers for any that are missing.
+                let want = option == .pung ? 2 : 3
+                let own = min(want, next.counts[f])
+                next.counts[f] -= own
+                next.jokers -= want - own
+                next.melds.append(ChineseMeld(option == .pung ? .pung : .kong, tile.face))
             case .chow(let ids):
                 let faces = game.players[seat].hand.filter { ids.contains($0.id) }.map(\.face)
                 for x in faces { next.counts[x.index] -= 1 }

@@ -69,7 +69,9 @@ the last ten loose, earlier ones in a chart with counts), one loose pile, or by 
 - `BritishScorer` scores points and doubles to a limit of 1,000, with nineteen special hands,
   and scores the losers' hands as well: every player settles with every other, East double.
   The kong box (`Game.reserve`) shrinks as it is used, a hand may hold one chow, and a ready
-  hand is called for the player (`Game.calling`).
+  hand is called for the player (`Game.calling`). The optional goulash after a drawn hand
+  (`Game.isGoulash`) adds four wild jokers, reuses the Charleston machinery for its three
+  exchanges, and allows no chows.
 - `RiichiScorer` scores yaku in han with fu and the points table. Riichi's extra rules live in
   `Game` beside the shared path: the dead wall and dora indicators, riichi declarations
   (`Action.riichi`, `RiichiState`), furiten, counters and stakes, and drawn-hand payments. The rule sets other than American ("classic" ones,

@@ -671,4 +671,23 @@ import MahjongCore
         #expect(s.notice == "A 5 Dots has already gone by since your last turn, so you cannot pung one until you have drawn.")
         s.stop()
     }
+
+    // MARK: British
+
+    @Test @MainActor func aGoulashAsksForThreeTilesToPassAndSuggestsWhich() throws {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        var match = Match(config: MatchConfig(rules: .british, hands: 1, houseRules: [.goulash]), seed: 7)
+        match.game = Game(rules: .british, dealer: match.game.dealer, seed: 6, goulash: true)
+        let s = GameSession(match: match, settings: settings, persists: false)
+        #expect(s.mode == .charlestonPass(count: 3, blind: false))
+        s.requestHint()
+        guard case .charlestonPass(let ids) = s.hint else { Issue.record("the hint should be three tiles to pass"); return }
+        #expect(ids.count == 3)
+        #expect(!s.handTiles.contains { ids.contains($0.id) && $0.face.isJoker }, "a joker is never passed")
+        s.stop()
+    }
 }
