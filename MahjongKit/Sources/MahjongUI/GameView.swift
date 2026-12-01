@@ -238,11 +238,13 @@ private struct TopOpponent: View {
         let badge = 110 * min(scale, 1.5)
         if stacked {
             // Two rows, each sized for the width by itself.
-            let k = max(0.5, min(scale, (width - badge) / max(rack, 1)))
+            let k = max(0.5, min(scale, (width - 110 * 1.2) / max(rack, 1)))
             let m = max(0.5, min(scale, (width - 8) / max(sets, 1)))
             VStack(spacing: 5) {
                 HStack(spacing: 10) {
-                    PlayerBadge(session: session, seat: seat, scale: min(scale, 1.5))
+                    // The same size as the player's own name at the bottom: the tiles are what
+                    // grow here, not the name.
+                    PlayerBadge(session: session, seat: seat, scale: 1.2)
                     HStack(spacing: 2) {
                         ForEach(p.hand) { Piece(tile: $0, faceUp: reveal, width: (reveal ? 26 : 20) * k) }
                     }
@@ -299,7 +301,8 @@ private struct SideOpponent: View {
             // In a tall strip the tiles sit well below its top, so the name goes with them: straight
             // above the column, at the edge of the screen, and the two are centred together.
             let tall = wide && lift > 1
-            VStack(alignment: tall ? (seat == 3 ? .leading : .trailing) : .center, spacing: 6) {
+            // A little air between the name and the column, so the two do not look jammed together.
+            VStack(alignment: tall ? (seat == 3 ? .leading : .trailing) : .center, spacing: tall ? 20 : 6) {
                 PlayerBadge(session: session, seat: seat, scale: scale)
                 // The tiles sit half-way down the side of the table, as the player opposite's sit
                 // half-way along the top.
