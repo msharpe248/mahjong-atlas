@@ -39,6 +39,9 @@ public final class GameSession {
 
     /// Demo mode: the coach plays the human seat too.
     public var autoplay = false
+    /// For demos and screenshots: stop playing for the human once this many tiles have been
+    /// discarded and it is their turn, leaving a game in progress on screen.
+    var autoplayUntil: Int?
     var fastForDemo = false
 
     // Advanced calling: nothing is pointed out, the player announces what they want.
@@ -845,6 +848,10 @@ public final class GameSession {
             }
             return
         }
+        if autoplay, let stop = autoplayUntil, game.phase == .turn, game.current == seat,
+           game.players.reduce(0, { $0 + $1.discards.count }) >= stop {
+            autoplay = false
+        }
         if autoplay && game.seatsToAct.contains(seat) {
             stepTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(self?.fastForDemo == true ? 0.05 : self?.settings.speed.botDelay ?? 0.5))
@@ -980,6 +987,7 @@ public final class AppModel {
             // A demo never touches the player's saved match or statistics.
             let demo = GameSession(match: match, settings: settings, persists: false)
             demo.autoplay = args.contains("--autoplay")
+            demo.autoplayUntil = value("--pause-at").flatMap(Int.init)
             if args.contains("--advanced") { demo.advancedOverride = true }
             if args.contains("--fast") { demo.fastForDemo = true }
             demo.freshDeal = true

@@ -199,6 +199,27 @@ import MahjongUI
             done.recordResult()
             render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/filipino-result-mac.png", scale: 1)
         }
+        if which == "store" {
+            // The Mac pictures for the App Store: the table as a Mac window of 1440 by 900
+            // points shows it, at twice the size so that they are sharp (2880 by 1800 pixels).
+            let size = CGSize(width: 1440, height: 900)
+            let scenes: [(String, RuleSet, UInt64, Int)] = [
+                ("01-chinese", .chinese, 33, 70), ("02-riichi", .riichi, 5, 36), ("03-british", .british, 4, 44),
+                ("04-singaporean", .singaporean, 12, 40), ("05-taiwanese", .taiwanese, 9, 40), ("06-american", .american, 5, 30),
+            ]
+            let discards = app.settings.discardStyle
+            for (name, rules, first, count) in scenes {
+                // A hand that ended before that many discards is no use: try the next deal.
+                var seed = first
+                var match = midGame(rules, seed: seed, minDiscards: count)
+                while match.game.phase == .finished && seed < first + 50 {
+                    seed += 1
+                    match = midGame(rules, seed: seed, minDiscards: count)
+                }
+                render(table(app, match, size: size), to: out + "/\(name).png", scale: 2)
+            }
+            app.settings.discardStyle = discards
+        }
         if which == "all" || which == "result" {
             var done = midGame(.chinese, seed: 21, minDiscards: 10_000)
             done.recordResult()

@@ -149,7 +149,20 @@ November 2026:
 | Mac | 1280 × 800, 1440 × 900, 2560 × 1600 or 2880 × 1800 |
 
 Smaller iPhone and iPad sizes are scaled down from these by Apple. Screenshots must show the app
-in use. Claude can produce a set at these sizes from the simulators and the Mac build.
+in use.
+
+`tools/store-screenshots.sh` makes the whole set and puts it in `screenshots/` (which git
+ignores, because the pictures are large and the script makes them again in about ten minutes):
+
+| Folder | Size | What they are |
+| --- | --- | --- |
+| `screenshots/iphone` | 1320 × 2868 | The real app on a 6.9-inch iPhone simulator, upright. |
+| `screenshots/ipad` | 2752 × 2064 | The real app on a 13-inch iPad simulator, on its side. |
+| `screenshots/mac` | 2880 × 1800 | The app's table drawn at the size of a 1440 × 900 Mac window, at double resolution. These are drawn from the app's own code, not photographed from a window, so they have no title bar. |
+
+Upload them in the order of their numbers; the first two or three are what people see in search
+results. Ten is the most Apple accepts for each device. Run the script again after any change to
+how the app looks.
 
 **Text.** Promotional text, description and keywords: see the listing file.
 

@@ -44,7 +44,8 @@ Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwan
 `--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
 `--sheet newGame|help|reference|tiles|scores|settings` opens a screen, `--rule <option>` switches on
 one of the rule set's options for the demo (for example `--rule filipinoJoker`; it can be repeated),
-and `--goulash` deals a British goulash. A `--demo` match is never saved and does not count
+`--goulash` deals a British goulash, and `--pause-at <n>` stops `--autoplay` at your turn once
+that many tiles have been discarded. A `--demo` match is never saved and does not count
 towards the statistics.
 
 ## How the table is laid out
@@ -119,6 +120,8 @@ Mac, the `com.apple.security.files.user-selected.read-only` entitlement.
   words; change both together.
 - `docs/app-store-release.md` walks through a first App Store release, and
   `docs/app-store-listing.md` holds the draft text for the product page.
+- `tools/store-screenshots.sh` takes the App Store screenshots for iPhone, iPad and Mac into
+  `screenshots/`, using simulators it creates and deletes itself.
 - The app's own links (website, privacy policy, source and issues) are in `AppInfo` in
   `MahjongKit/Sources/MahjongUI/InfoScreens.swift`.
 - `Apps/iOS/PrivacyInfo.xcprivacy` and `Apps/macOS/PrivacyInfo.xcprivacy` are the privacy manifests
