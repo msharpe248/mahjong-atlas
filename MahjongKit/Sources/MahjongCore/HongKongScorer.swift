@@ -3,7 +3,7 @@ import Foundation
 /// A scoring element in Hong Kong mahjong, worth a number of faan.
 public enum HongKongFaan: String, CaseIterable, Sendable, Identifiable {
     // The hand
-    case commonHand, allInTriplets, mixedOneSuit, allOneSuit, mixedOrphans, smallDragons, greatDragons, smallWinds
+    case commonHand, allInTriplets, mixedOneSuit, allOneSuit, mixedOrphans, smallDragons, greatDragons, smallWinds, sevenPairs
     // Limit hands
     case allHonors, selfTriplets, orphans, nineGates, greatWinds, allKongs, thirteenOrphans
     // Winds and dragons
@@ -33,6 +33,7 @@ public enum HongKongFaan: String, CaseIterable, Sendable, Identifiable {
         case .smallDragons: ("Small Dragons", "小三元", 5, .hand, "Pungs of two dragons and a pair of the third. The dragon pungs score as well.")
         case .greatDragons: ("Great Dragons", "大三元", 8, .hand, "Pungs of all three dragons. The dragon pungs score as well.")
         case .smallWinds: ("Small Winds", "小四喜", 6, .hand, "Pungs of three winds and a pair of the fourth.")
+        case .sevenPairs: ("Seven Pairs", "七對子", 4, .hand, "Seven pairs. Only when the match is dealt with seven pairs switched on.")
         case .allHonors: ("All Honor Tiles", "字一色", 10, .limit, "Nothing but winds and dragons.")
         case .selfTriplets: ("Self Triplets", "四暗刻", 10, .limit, "Four concealed pungs or kongs. A discard may only complete the pair.")
         case .orphans: ("Orphans", "么九", 10, .limit, "Pungs of ones and nines only.")
@@ -90,8 +91,9 @@ public enum HongKongScorer {
     }
 
     /// Whether these concealed tiles, with `melds` sets already made, form a complete hand.
-    public static func isWinningShape(_ counts: [Int], melds: Int) -> Bool {
-        ChineseScorer.canFormStandard(counts, need: 4 - melds) || (melds == 0 && ChineseScorer.isThirteenOrphans(counts))
+    public static func isWinningShape(_ counts: [Int], melds: Int, sevenPairs: Bool = false) -> Bool {
+        if ChineseScorer.canFormStandard(counts, need: 4 - melds) { return true }
+        return melds == 0 && (ChineseScorer.isThirteenOrphans(counts) || (sevenPairs && ChineseScorer.isSevenPairs(counts)))
     }
 
     private struct SetItem {
@@ -111,6 +113,21 @@ public enum HongKongScorer {
         }
         if win.melds.isEmpty && ChineseScorer.isThirteenOrphans(counts) {
             var bag: [HongKongFaan: Int] = [.thirteenOrphans: 1]
+            winningFaan(win, strictlyConcealed: true, into: &bag)
+            consider(bag)
+        }
+        if win.melds.isEmpty && win.allowsSevenPairs && ChineseScorer.isSevenPairs(counts) {
+            // Seven pairs stack with the one-suit hands, and all honors makes it a limit hand.
+            let tiles = (0..<34).filter { counts[$0] > 0 }
+            let suits = Set(tiles.filter { $0 < 27 }.map { $0 / 9 })
+            var bag: [HongKongFaan: Int] = [:]
+            if suits.isEmpty {
+                bag[.allHonors] = 1
+            } else {
+                bag[.sevenPairs] = 1
+                if suits.count == 1 { bag[tiles.contains { $0 >= 27 } ? .mixedOneSuit : .allOneSuit] = 1 }
+                flowerFaan(win, into: &bag)
+            }
             winningFaan(win, strictlyConcealed: true, into: &bag)
             consider(bag)
         }
@@ -191,14 +208,18 @@ public enum HongKongScorer {
             }
         }
 
+        flowerFaan(win, into: &bag)
+        winningFaan(win, strictlyConcealed: false, into: &bag)
+        return bag
+    }
+
+    /// Faan for the flowers and seasons set aside, or for having none.
+    private static func flowerFaan(_ win: ChineseWin, into bag: inout [HongKongFaan: Int]) {
         let flowers = win.flowerTiles.filter { (34...37).contains($0.index) }.map { $0.index - 34 }
         let seasons = win.flowerTiles.filter { (38...41).contains($0.index) }.map { $0.index - 38 }
         if win.flowerTiles.isEmpty && win.flowers == 0 { bag[.noFlowers] = 1 }
         if flowers.count == 4 { bag[.allFlowers] = 1 } else if flowers.contains(win.seatWind.rawValue) { bag[.ownFlower] = 1 }
         if seasons.count == 4 { bag[.allSeasons] = 1 } else if seasons.contains(win.seatWind.rawValue) { bag[.ownSeason] = 1 }
-
-        winningFaan(win, strictlyConcealed: false, into: &bag)
-        return bag
     }
 
     /// Faan for the way the hand was won, which count for limit hands too.

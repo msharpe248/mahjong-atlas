@@ -13,11 +13,15 @@ public struct MatchConfig: Codable, Sendable, Equatable {
     /// scoring, where any complete hand may go out. Optional so that saved matches and settings
     /// from before this option still load.
     public var minimumPoints: Int?
+    /// Optional rules switched on for the match. Only those belonging to `rules` have any
+    /// effect. Optional so that saved matches and settings from before this still load.
+    public var houseRules: [HouseRule]?
 
     public init(rules: RuleSet, hands: Int = 4,
                 botLevels: [BotLevel] = [.intermediate, .intermediate, .intermediate],
                 names: [String] = ["You", "Mei", "Arthur", "Sofia"], charleston: Bool = true,
-                minimumPoints: Int? = nil) {
+                minimumPoints: Int? = nil, houseRules: [HouseRule]? = nil) {
+        self.houseRules = houseRules
         self.rules = rules
         self.hands = hands
         self.botLevels = botLevels
@@ -25,6 +29,19 @@ public struct MatchConfig: Codable, Sendable, Equatable {
         self.charleston = charleston
         self.minimumPoints = minimumPoints
     }
+
+    /// Whether an optional rule is switched on, for use as a toggle.
+    public subscript(rule: HouseRule) -> Bool {
+        get { houseRules?.contains(rule) == true }
+        set {
+            var all = (houseRules ?? []).filter { $0 != rule }
+            if newValue { all.append(rule) }
+            houseRules = all.isEmpty ? nil : all
+        }
+    }
+
+    /// The optional rules that apply to the rule set being played.
+    public var activeHouseRules: [HouseRule] { (houseRules ?? []).filter { $0.rules == rules } }
 
     /// Relaxed scoring: any complete hand may go out, whatever it is worth.
     public var relaxedScoring: Bool {
@@ -79,7 +96,7 @@ public struct Match: Codable, Sendable {
         var rng = SeededRNG(seed: seed)
         self.firstDealer = Int.random(in: 0..<4, using: &rng)
         self.game = Game(rules: config.rules, dealer: firstDealer, prevalentWind: .east, seed: seed &+ 1,
-                         charleston: config.charleston)
+                         charleston: config.charleston, houseRules: config.activeHouseRules)
         self.game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         self.scores = [Int](repeating: config.rules.startingScore, count: 4)
         self.game.bank = scores
@@ -114,7 +131,7 @@ public struct Match: Codable, Sendable {
         handNumber += 1
         let n = handNumber - 1
         game = Game(rules: config.rules, dealer: (firstDealer + passes) % 4, prevalentWind: Wind(rawValue: (passes / 4) % 4)!,
-                    seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston)
+                    seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston, houseRules: config.activeHouseRules)
         game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         game.dealerStreak = dealerStreak
         if config.rules == .riichi {

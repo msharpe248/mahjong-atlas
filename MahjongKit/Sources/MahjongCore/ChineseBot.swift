@@ -180,13 +180,14 @@ struct ChineseBrain {
         for t in game.players[seat].hand where t.face.index < 34 { seen[t.face.index] += 1 }
         self.unseen = seen.map { max(0, 4 - $0) }
         self.discarded = discarded
-        let all: [ChineseGoal]
+        var all: [ChineseGoal]
         switch game.rules {
         case .hongKong: all = ChineseGoal.hongKong
         case .taiwanese: all = ChineseGoal.taiwanese
         case .riichi: all = ChineseGoal.riichi(seat: game.seatWind(seat), round: game.prevalentWind)
         default: all = ChineseGoal.all
         }
+        if game.plays(.sevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }
         self.goals = level == .beginner ? all.filter(\.basic) : all
     }
 

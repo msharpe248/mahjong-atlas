@@ -31,8 +31,8 @@ import Testing
             #expect(!f.name.isEmpty && !f.chineseName.isEmpty && !f.summary.isEmpty)
             #expect(f.faan >= 1 && f.faan <= 13)
         }
-        #expect(HongKongFaan.allCases.count == 33)
-        #expect(Set(HongKongFaan.allCases.map(\.name)).count == 33)
+        #expect(HongKongFaan.allCases.count == 34)
+        #expect(Set(HongKongFaan.allCases.map(\.name)).count == 34)
     }
 
     // MARK: Ordinary hands
@@ -190,6 +190,59 @@ import Testing
         #expect(HongKongScorer.score(win("1122m 3344p 5566s EE", on: "E")) == nil)
         #expect(!HongKongScorer.isWinningShape(TileFace.parse("1122m 3344p 5566s EE").counts34, melds: 0))
         #expect(HongKongScorer.isWinningShape(TileFace.parse("19m 19p 19s ESWN CFP 1m").counts34, melds: 0))
+    }
+
+    // MARK: Seven pairs, when the match plays them
+
+    @Test func sevenPairsWinOnlyWhenSwitchedOn() throws {
+        var w = win("1122m 3344p 5566s EE", on: "E")
+        #expect(HongKongScorer.score(w) == nil)
+        w.allowsSevenPairs = true
+        #expect(faan(w) == ["Seven Pairs": 4, "No Flowers": 1])
+        var flush = win("1122s 3344s 5566s EE", on: "E", selfDrawn: true)
+        flush.allowsSevenPairs = true
+        #expect(faan(flush) == ["Seven Pairs": 4, "Mixed One Suit": 3, "No Flowers": 1, "Self-Pick": 1])
+        var honors = win("EE SS WW NN CC FF PP", on: "P")
+        honors.allowsSevenPairs = true
+        #expect(faan(honors)["All Honor Tiles"] == 10)
+    }
+
+    @Test func aMatchCarriesItsHouseRulesIntoEveryHand() throws {
+        var config = MatchConfig(rules: .hongKong, hands: 2)
+        #expect(!config[.sevenPairs])
+        config[.sevenPairs] = true
+        config[.redFives] = true
+        #expect(config.activeHouseRules == [.sevenPairs], "a riichi rule has no effect in a Hong Kong match")
+        var match = Match(config: config, seed: 4)
+        #expect(match.game.plays(.sevenPairs) && !match.game.plays(.redFives))
+        #expect(!Match(config: MatchConfig(rules: .hongKong), seed: 4).game.plays(.sevenPairs))
+        // The option survives saving, and an older configuration without it still loads.
+        let copy = try JSONDecoder().decode(MatchConfig.self, from: JSONEncoder().encode(config))
+        #expect(copy[.sevenPairs])
+        let old = #"{"rules":"hongKong","hands":4,"botLevels":["intermediate","intermediate","intermediate"],"names":["You","Mei","Arthur","Sofia"],"charleston":true}"#
+        #expect(try JSONDecoder().decode(MatchConfig.self, from: Data(old.utf8)).houseRules == nil)
+        config[.sevenPairs] = false
+        #expect(config.houseRules == [.redFives])
+        _ = match.game
+        match = Match(config: config, seed: 4)
+        #expect(!match.game.plays(.sevenPairs))
+    }
+
+    @Test func sevenPairsCanBeWonInTheGame() throws {
+        let filler = TileFace.parse("147m 258p 369s SWN C")
+        func game(_ rules: [HouseRule]) throws -> Game {
+            var g = Game(rules: .hongKong, hands: [TileFace.parse("1122m 3344p 5566s 4s"), filler, filler, TileFace.parse("4s 147m 258p 369p SW F")],
+                         wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1m E"), dealer: 2, houseRules: rules)
+            g.minimumPoints = 0
+            try g.apply(.discard(try #require(g.players[2].hand.first { $0.face == TileFace.parse("E")[0] }).id), by: 2)
+            try g.apply(.discard(try #require(g.players[3].hand.first { $0.face == TileFace.parse("4s")[0] }).id), by: 3)
+            return g
+        }
+        #expect(try !game([]).claimOptions(for: 0).contains(.win))
+        var on = try game([.sevenPairs])
+        #expect(on.claimOptions(for: 0).contains(.win))
+        try on.apply(.claim(.win), by: 0)
+        #expect(on.result?.lines.contains { $0.name == "Seven Pairs" } == true)
     }
 
     // MARK: In the game

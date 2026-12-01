@@ -31,6 +31,42 @@ public struct HandScore: Sendable, Hashable {
     }
 }
 
+/// A rule that some tables play and others do not, switched on for a match when it is dealt.
+public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
+    /// Hong Kong: seven pairs are a winning hand, worth four faan.
+    case sevenPairs
+    /// Riichi: one five in each suit is red and counts as a dora.
+    case redFives
+    /// Riichi: a hand can be called off early: nine different terminals and honors on the
+    /// first turn, four identical first wind discards, four riichi, or four kongs.
+    case abortiveDraws
+
+    public var id: String { rawValue }
+
+    public var rules: RuleSet {
+        switch self {
+        case .sevenPairs: .hongKong
+        case .redFives, .abortiveDraws: .riichi
+        }
+    }
+
+    public var title: String {
+        switch self {
+        case .sevenPairs: "Seven pairs win"
+        case .redFives: "Red fives"
+        case .abortiveDraws: "Abortive draws"
+        }
+    }
+
+    public var summary: String {
+        switch self {
+        case .sevenPairs: "Seven pairs count as a complete hand, worth 4 faan."
+        case .redFives: "One five in each suit is red, and each red five in a winning hand is a dora."
+        case .abortiveDraws: "A hand is called off, with no payment, on four identical first wind discards, four riichi, or four kongs between players; and a player dealt nine different terminals and honors may call it off."
+        }
+    }
+}
+
 /// A tile that would complete a waiting hand, and what the hand would then be worth.
 public struct HandWait: Sendable, Equatable, Identifiable {
     public var face: TileFace

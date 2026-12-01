@@ -60,6 +60,10 @@ public struct Game: Codable, Sendable {
     /// The tiles the player who has just called may not discard this turn (see `TurnOptions`).
     private var barred: [TileFace]?
 
+    /// The optional rules this hand is played with.
+    public private(set) var houseRules: [HouseRule]?
+    public func plays(_ rule: HouseRule) -> Bool { houseRules?.contains(rule) == true }
+
     /// Discards made so far this hand, including ones since claimed. Optional, like the two
     /// below, so that games saved before they were tracked still load.
     private var discardsMade: Int?
@@ -78,8 +82,10 @@ public struct Game: Codable, Sendable {
 
     public static var card: AmericanCard { .standard }
 
-    public init(rules: RuleSet, dealer: Seat = 0, prevalentWind: Wind = .east, seed: UInt64, charleston: Bool = true) {
+    public init(rules: RuleSet, dealer: Seat = 0, prevalentWind: Wind = .east, seed: UInt64, charleston: Bool = true,
+                houseRules: [HouseRule] = []) {
         self.rules = rules
+        self.houseRules = houseRules.isEmpty ? nil : houseRules
         self.dealer = dealer
         self.prevalentWind = prevalentWind
         self.current = dealer
@@ -99,8 +105,9 @@ public struct Game: Codable, Sendable {
     /// Builds a hand from explicit tiles, for tests and puzzles. `hands` are in seat order and the
     /// dealer's hand should hold 13 tiles (Chinese) or 14 (American).
     public init(rules: RuleSet, hands: [[TileFace]], wall: [TileFace], dealer: Seat = 0,
-                prevalentWind: Wind = .east, charleston: Bool = false) {
+                prevalentWind: Wind = .east, charleston: Bool = false, houseRules: [HouseRule] = []) {
         self.rules = rules
+        self.houseRules = houseRules.isEmpty ? nil : houseRules
         self.dealer = dealer
         self.prevalentWind = prevalentWind
         self.current = dealer
@@ -282,6 +289,7 @@ public struct Game: Codable, Sendable {
         w.flowerTiles = p.flowers.map(\.face)
         w.isDealer = seat == dealer
         w.dealerStreak = dealerStreak ?? 0
+        w.allowsSevenPairs = plays(.sevenPairs)
         if rules == .riichi {
             let all = concealed + p.melds.flatMap { $0.tiles.map(\.face) }
             w.dora = doraCount(all, doraIndicators)
@@ -310,7 +318,7 @@ public struct Game: Codable, Sendable {
     func isCompleteShape(_ counts: [Int], melds: Int) -> Bool {
         switch rules {
         case .chinese: ChineseScorer.isWinningShape(counts, melds: melds)
-        case .hongKong: HongKongScorer.isWinningShape(counts, melds: melds)
+        case .hongKong: HongKongScorer.isWinningShape(counts, melds: melds, sevenPairs: plays(.sevenPairs))
         case .taiwanese: TaiwaneseScorer.isWinningShape(counts, melds: melds)
         case .riichi: RiichiScorer.isWinningShape(counts, melds: melds)
         case .american: false

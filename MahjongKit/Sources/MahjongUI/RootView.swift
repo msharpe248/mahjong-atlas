@@ -163,7 +163,13 @@ struct NewGameView: View {
                 Text(config.rules.subtitle).font(.subheadline).foregroundStyle(.secondary)
                 if config.rules == .american {
                     Toggle("Play the Charleston", isOn: $config.charleston)
-                } else if config.rules.allowsRelaxed {
+                }
+                // Rules that some tables play and others do not.
+                ForEach(HouseRule.allCases.filter { $0.rules == config.rules }) { rule in
+                    Toggle(rule.title, isOn: $config[rule])
+                    Text(rule.summary).font(.footnote).foregroundStyle(.secondary)
+                }
+                if config.rules.allowsRelaxed {
                     Toggle("Relaxed scoring", isOn: $config.relaxedScoring)
                     Text(config.relaxedScoring
                          ? "Any complete hand may go out, whatever it is worth. Hands are still scored in full."

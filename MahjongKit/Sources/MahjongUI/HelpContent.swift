@@ -134,7 +134,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "Hands are scored in faan. Add up the faan for everything that applies; the full table is under Winning Hands.",
                 "A hand needs 3 faan to go out. Relaxed scoring on the New Game screen removes that.",
                 "No hand counts for more than 10 faan.",
-                "The only special hand is Thirteen Orphans. Seven pairs do not win.",
+                "The only special hand is Thirteen Orphans. Seven pairs win only if you switch that on when dealing a new game; they are then worth 4 faan.",
             ]),
             Section(heading: "Getting to three faan", body: [
                 "These are the usual routes:",
