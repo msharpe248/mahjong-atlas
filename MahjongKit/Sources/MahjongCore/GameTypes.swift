@@ -1,0 +1,192 @@
+import Foundation
+
+/// Seats are numbered 0–3 in turn order. Play passes from seat `n` to seat `n + 1`.
+public typealias Seat = Int
+
+public struct Meld: Codable, Sendable, Hashable, Identifiable {
+    public enum Kind: String, Codable, Sendable {
+        case chow, pung, kong, quint, sextet
+
+        public var title: String { rawValue.capitalized }
+        public static func ofSize(_ n: Int) -> Kind { [.pung, .kong, .quint, .sextet][min(max(n, 3), 6) - 3] }
+    }
+
+    public var kind: Kind
+    public var tiles: [Tile]
+    /// The natural tile of the set (lowest tile for a chow).
+    public var face: TileFace
+    /// A concealed kong: declared from four self-drawn tiles.
+    public var concealed: Bool
+    /// Who discarded the claimed tile, if the set was made from a discard.
+    public var from: Seat?
+    public var claimedTileID: Int?
+
+    public var id: Int { tiles[0].id }
+    public var hasJoker: Bool { tiles.contains { $0.face.isJoker } }
+}
+
+public struct PlayerState: Codable, Sendable {
+    public var hand: [Tile] = []
+    public var melds: [Meld] = []
+    public var flowers: [Tile] = []
+    public var discards: [Tile] = []
+}
+
+public enum Claim: Codable, Sendable, Hashable {
+    case pass
+    case win
+    /// Chinese: the ids of the two hand tiles that join the discard.
+    case chow([Int])
+    case pung
+    case kong
+    /// American: the ids of the hand tiles (naturals and jokers) that join the discard.
+    case expose([Int])
+
+    var priority: Int {
+        switch self {
+        case .pass: 0
+        case .chow: 1
+        case .pung, .kong, .expose: 2
+        case .win: 3
+        }
+    }
+}
+
+public enum Action: Codable, Sendable, Hashable {
+    case discard(Int)
+    /// Declare mahjong on a self-drawn tile.
+    case declareWin
+    case concealedKong(TileFace)
+    case addKong(TileFace)
+    /// American: swap a natural tile from the hand for a joker in someone's exposure.
+    case exchangeJoker(handTileID: Int, owner: Seat, meldIndex: Int)
+    case claim(Claim)
+    case charlestonPass([Int])
+    case charlestonVote(Bool)
+    case courtesyOffer(Int)
+}
+
+public enum Phase: String, Codable, Sendable {
+    case charleston
+    /// The current player holds an extra tile and must discard (or win, kong, swap a joker).
+    case turn
+    /// Other players may claim the last discard.
+    case claims
+    /// Other players may win on the tile being added to a melded pung.
+    case robKong
+    case finished
+}
+
+public struct Charleston: Codable, Sendable, Equatable {
+    public enum Step: Int, Codable, Sendable, CaseIterable {
+        case firstRight, firstAcross, firstLeft, vote, secondLeft, secondAcross, secondRight, courtesyOffer, courtesyPass
+
+        /// How many seats along the tiles travel.
+        public var offset: Int {
+            switch self {
+            case .firstRight, .secondRight: 1
+            case .firstAcross, .secondAcross, .courtesyPass: 2
+            case .firstLeft, .secondLeft: 3
+            default: 0
+            }
+        }
+        /// On these passes a player may forward incoming tiles unseen instead of giving their own.
+        public var allowsBlind: Bool { self == .firstLeft || self == .secondRight }
+        public var isPass: Bool { offset != 0 }
+        public var title: String {
+            switch self {
+            case .firstRight: "First Charleston: pass 3 right"
+            case .firstAcross: "First Charleston: pass 3 across"
+            case .firstLeft: "First Charleston: pass 3 left"
+            case .vote: "Second Charleston?"
+            case .secondLeft: "Second Charleston: pass 3 left"
+            case .secondAcross: "Second Charleston: pass 3 across"
+            case .secondRight: "Second Charleston: pass 3 right"
+            case .courtesyOffer: "Courtesy pass"
+            case .courtesyPass: "Courtesy pass: trade across"
+            }
+        }
+    }
+
+    public var step: Step = .firstRight
+    public var selections: [[Int]?] = [nil, nil, nil, nil]
+    public var votes: [Bool?] = [nil, nil, nil, nil]
+    public var offers: [Int?] = [nil, nil, nil, nil]
+    /// Agreed courtesy-pass size per seat.
+    public var agreed: [Int] = [0, 0, 0, 0]
+}
+
+public struct ClaimWindow: Codable, Sendable {
+    public var tile: Tile
+    public var from: Seat
+    public var pending: [Seat]
+    public var responses: [Claim?]
+}
+
+public struct ScoreLine: Codable, Sendable, Hashable, Identifiable {
+    public var name: String
+    public var detail: String
+    public var points: Int
+    public var id: String { name + detail }
+}
+
+public struct HandResult: Codable, Sendable {
+    /// nil when the wall ran out with no winner.
+    public var winner: Seat?
+    /// The player who discarded the winning tile, if any.
+    public var loser: Seat?
+    public var selfDrawn: Bool
+    public var winningTile: Tile?
+    public var headline: String
+    public var lines: [ScoreLine]
+    public var points: Int
+    /// Net change in score for each seat.
+    public var payments: [Int]
+    /// American: the card hand that was made.
+    public var cardHandID: Int?
+}
+
+public enum GameEvent: Sendable, Equatable {
+    case dealt
+    case drew(Seat)
+    case flower(Seat)
+    case discarded(Seat, TileFace)
+    case claimed(Seat, Meld.Kind)
+    case kong(Seat)
+    case jokerExchanged(Seat)
+    case charlestonPassed(Charleston.Step)
+    case charlestonEnded
+    case won(Seat)
+    case wallExhausted
+}
+
+/// A tile that would complete a waiting Chinese hand, and what the hand would then be worth.
+public struct ChineseWait: Sendable, Equatable, Identifiable {
+    public var face: TileFace
+    /// Points if the tile is claimed from a discard.
+    public var onDiscard: Int
+    /// Points if the player draws it.
+    public var selfDrawn: Int
+    /// Copies not yet visible on the table or in the player's own hand.
+    public var unseen: Int
+    public var id: Int { face.index }
+}
+
+public enum GameError: Error, Equatable {
+    case illegal(String)
+}
+
+public struct TurnOptions: Sendable {
+    public struct JokerExchange: Sendable, Hashable {
+        public var handTileID: Int
+        public var owner: Seat
+        public var meldIndex: Int
+    }
+
+    public var canWin = false
+    public var concealedKongs: [TileFace] = []
+    public var addKongs: [TileFace] = []
+    public var jokerExchanges: [JokerExchange] = []
+
+    public init() {}
+}

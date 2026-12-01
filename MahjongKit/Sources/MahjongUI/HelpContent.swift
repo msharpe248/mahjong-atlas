@@ -1,0 +1,221 @@
+import Foundation
+
+/// The written rules shown in the How to Play screens.
+struct HelpTopic: Identifiable, Hashable {
+    struct Section: Hashable {
+        var heading: String
+        var body: [String] = []
+        var bullets: [String] = []
+        /// Example tiles in compact notation, with a caption.
+        var tiles: [Example] = []
+    }
+
+    struct Example: Hashable {
+        var caption: String
+        var notation: String
+    }
+
+    var id: String
+    var title: String
+    var icon: String
+    var summary: String
+    var american = false
+    var sections: [Section]
+
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, americanPlay, americanScoring, controls]
+
+    static let tiles = HelpTopic(
+        id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
+        summary: "Suits, winds, dragons, flowers and jokers.",
+        sections: [
+            Section(heading: "Three suits", body: [
+                "Most of the set is made of three suits, each numbered 1 to 9, with four copies of every tile.",
+            ], tiles: [
+                Example(caption: "Characters (also called Craks)", notation: "123456789m"),
+                Example(caption: "Dots", notation: "123456789p"),
+                Example(caption: "Bamboo (Bams). The 1 is drawn as a bird.", notation: "123456789s"),
+            ]),
+            Section(heading: "Honors", body: [
+                "Winds and dragons have no numbers, so they can only be collected as identical tiles. There are four of each.",
+            ], tiles: [
+                Example(caption: "Winds: East, South, West, North", notation: "ESWN"),
+                Example(caption: "Dragons: Red, Green, White. In American play the white dragon is called Soap and doubles as a zero.", notation: "CFP"),
+            ]),
+            Section(heading: "Flowers and jokers", body: [
+                "There are eight flower tiles. In Chinese play a flower is set aside as a bonus point and replaced with a fresh tile. In American play flowers are ordinary tiles that many hands ask for, and all eight count as the same tile.",
+                "American sets add eight jokers, which can stand in for any tile in a group of three or more.",
+            ], tiles: [
+                Example(caption: "A flower and a joker", notation: "H J"),
+            ]),
+            Section(heading: "Reading the tiles", body: [
+                "If the Chinese characters are new to you, open the Tile Guide, which names every tile. You can also turn on Numbers on Tiles (in the table menu or Settings) to add the English number to each suit tile and N, E, S or W to the winds, or switch to the Easy Read tile set, which uses large numerals and letters.",
+            ]),
+        ])
+
+    static let chinesePlay = HelpTopic(
+        id: "chinese-play", title: "Chinese Official: How to Play", icon: "play.circle.fill",
+        summary: "Build four sets and a pair worth at least 8 points.",
+        sections: [
+            Section(heading: "The goal", body: [
+                "Be the first to complete a hand of fourteen tiles: four sets and a pair. The finished hand must be worth at least 8 points, not counting flowers. A few special hands, such as Seven Pairs and Thirteen Orphans, break the four-sets shape.",
+            ], tiles: [
+                Example(caption: "Chow: three in a row in one suit", notation: "345m"),
+                Example(caption: "Pung: three identical tiles", notation: "777p"),
+                Example(caption: "Kong: four identical tiles", notation: "EEEE"),
+                Example(caption: "A complete hand", notation: "123m 456p 789s EEE 55s"),
+            ]),
+            Section(heading: "The deal", body: [
+                "Everyone starts with thirteen tiles. East plays first, and play passes to the right (counter-clockwise): East, South, West, North. Any flowers you are dealt are set aside and replaced automatically.",
+            ]),
+            Section(heading: "Your turn", body: [
+                "Draw a tile from the wall, then discard one face-up. Before discarding you may declare a win, or declare a kong if you hold all four of a tile.",
+            ]),
+            Section(heading: "Claiming a discard", body: [
+                "Discards go face-up into the middle of the table, and the newest one glows. The last ten lie in the order thrown, newest last; earlier ones are sorted into a chart with one of each tile and a count, such as ×3, so you can see at a glance what has gone. Settings can keep every discard loose, or show each player's separately. On a Mac or iPad the wall is drawn around the discards and empties as tiles are drawn. When someone discards, other players may claim that tile to finish a set. The claimed set is laid face-up and stays that way.",
+            ], bullets: [
+                "Chow: only from the player just before you.",
+                "Pung or Kong: from anyone.",
+                "Win (Mahjong): from anyone, to complete your hand.",
+                "If several players want the same tile, a win beats a pung or kong, which beats a chow.",
+                "After a chow or pung you discard without drawing. After a kong you draw a replacement tile.",
+            ]),
+            Section(heading: "Kongs", bullets: [
+                "Concealed kong: all four tiles drawn by you. It stays hidden from scoring patterns that need a concealed hand.",
+                "Melded kong: you hold three and claim the fourth from a discard.",
+                "Added kong: you add a drawn fourth tile to a pung you already melded. Another player who needs exactly that tile may win on it; this is Robbing the Kong.",
+            ]),
+            Section(heading: "Winning", body: [
+                "You may only go out if your hand scores 8 points or more. The game only offers Mahjong when the hand qualifies, and tells you when a hand is complete but not yet worth enough.",
+                "Relaxed scoring, a switch on the New Game screen, drops that rule: any complete hand may go out. The hand is still scored in full, and everyone still pays the winner the basic 8 points.",
+                "If the wall runs out with no winner, the hand is a draw and no points change hands.",
+            ]),
+            Section(heading: "Rounds", body: [
+                "The deal moves to the next player after every hand. Every four hands the round wind changes: East, South, West, then North. A full game is sixteen hands. A pung of the round wind or of your own seat wind scores extra.",
+            ]),
+        ])
+
+    static let chineseScoring = HelpTopic(
+        id: "chinese-scoring", title: "Chinese Official: Scoring", icon: "sum",
+        summary: "How the 81 patterns add up and who pays whom.",
+        sections: [
+            Section(heading: "Counting a hand", body: [
+                "A winning hand scores the sum of every pattern it contains. There are 81 patterns, worth from 1 to 88 points each. They are all listed, with examples, under Winning Hands.",
+            ], bullets: [
+                "A pattern that is automatically part of a bigger one is not counted again. Big Four Winds, for example, already implies All Pungs.",
+                "Once sets have been combined for one pattern, each remaining set may be combined with them only once more.",
+                "If the tiles can be read in more than one way, the game uses the reading worth the most.",
+                "Each flower adds 1 point, but flowers do not help you reach the 8-point minimum.",
+            ]),
+            Section(heading: "Payment", bullets: [
+                "Win on a discard: the discarder pays 8 plus the hand's points. The other two players pay 8 each.",
+                "Win by self-draw: all three players pay 8 plus the hand's points.",
+            ]),
+            Section(heading: "Good first targets", body: [
+                "Eight points can feel like a lot at first. These combinations get there reliably:",
+            ], bullets: [
+                "Mixed Triple Chow (8): the same chow in all three suits.",
+                "Mixed Straight (8): 123, 456 and 789, one in each suit.",
+                "All Pungs (6) plus a pung of dragons (2).",
+                "Half Flush (6) plus a pung of dragons or your wind (2).",
+                "A concealed hand of All Chows (2), All Simples (2), Concealed Hand (2) and a short straight or matching chows (1 each).",
+            ], tiles: [
+                Example(caption: "Mixed Triple Chow", notation: "345m 345p 345s 111p 99s"),
+                Example(caption: "Mixed Straight", notation: "123m 456p 789s 222m 55p"),
+            ]),
+        ])
+
+    static let americanPlay = HelpTopic(
+        id: "american-play", title: "American: How to Play", icon: "play.circle.fill",
+        summary: "Match a hand on the card, with jokers and the Charleston.", american: true,
+        sections: [
+            Section(heading: "The goal", body: [
+                "Be the first to hold fourteen tiles that exactly match one of the hands printed on the card. You can see the whole card under Winning Hands, and the strip above your tiles shows which hands you are closest to.",
+            ]),
+            Section(heading: "The Charleston", body: [
+                "Before play starts, everyone trades unwanted tiles in a ritual called the Charleston.",
+            ], bullets: [
+                "First Charleston (compulsory): pass three tiles right, then three across, then three left.",
+                "Second Charleston (only if everyone agrees): three left, three across, three right.",
+                "Courtesy pass: you and the player opposite may trade up to three tiles.",
+                "On the last pass of each Charleston you may pass \"blind\": choose fewer than three of your own tiles and the rest are forwarded, unseen, from the tiles coming to you.",
+                "Jokers may never be passed.",
+            ]),
+            Section(heading: "Your turn", body: [
+                "East starts with fourteen tiles and discards. After that each player draws a tile and discards one. There are no chows in American mahjong: hands are built from pairs, pungs, kongs, quints and single tiles.",
+            ]),
+            Section(heading: "Calling a discard", bullets: [
+                "You may call a discard to complete a pung, kong or quint. The group is exposed face-up on the table.",
+                "You may call a discard for a pair or a single tile only if it gives you Mahjong.",
+                "Hands marked C (concealed) cannot have any exposures, so they can only call the final tile for Mahjong.",
+                "If two players call the same tile, Mahjong wins; otherwise the player next in turn gets it.",
+            ]),
+            Section(heading: "Jokers", bullets: [
+                "A joker can replace any tile in a group of three or more.",
+                "A joker can never be used in a pair or as a single tile.",
+                "A discarded joker is dead and cannot be called.",
+                "Joker exchange: on your turn, if you hold the real tile that a joker is standing in for in anyone's exposure, you may swap it in and take the joker.",
+            ], tiles: [
+                Example(caption: "A kong made with two jokers", notation: "77mJJ"),
+            ]),
+            Section(heading: "Ending the hand", body: [
+                "The hand ends when someone declares Mahjong, or as a wall game with no winner when the tiles run out. East then passes to the next player.",
+            ]),
+        ])
+
+    static let americanScoring = HelpTopic(
+        id: "american-scoring", title: "American: The Card and Scoring", icon: "list.bullet.rectangle.fill",
+        summary: "Reading the card, hand values and payment.", american: true,
+        sections: [
+            Section(heading: "Reading the card", bullets: [
+                "Numbers are suit tiles. The three colours stand for three different suits, not particular ones: any suit may play any colour.",
+                "F is a flower, N E W S are winds, D is a dragon and 0 is the white dragon (Soap) used as a zero.",
+                "A dragon in a suit's colour must match that suit: Red with Craks, Green with Bams, White with Dots.",
+                "X means the hand may be exposed; C means it must stay concealed until Mahjong.",
+                "Notes such as \"any run\" or \"any like number\" tell you the numbers may slide up or down together.",
+            ]),
+            Section(heading: "Payment", bullets: [
+                "Win on a discard: the discarder pays double the hand's value; the others pay the value.",
+                "Win by drawing the tile yourself: everyone pays double.",
+                "Jokerless: a winning hand with no jokers is worth double (hands in Singles & Pairs excepted, since they can never use jokers).",
+            ]),
+            Section(heading: "About this card", body: [
+                "The card in this app is its own House Card. It is laid out like the cards American players are used to, but the hands are original to the app.",
+            ]),
+        ])
+
+    static let controls = HelpTopic(
+        id: "controls", title: "Playing on Your Device", icon: "hand.tap.fill",
+        summary: "Touch, mouse and keyboard controls.",
+        sections: [
+            Section(heading: "iPhone and iPad", bullets: [
+                "Tap a tile to raise it; tap it again to lower it.",
+                "Double-tap a raised tile to discard it, or press Discard.",
+                "Or drag a tile onto the discards in the middle of the table and let go. A quick swipe towards them works too.",
+                "Drag a tile sideways to rearrange your hand. Sort tidies it again, and is there whoever's turn it is.",
+                "The strip above your tiles shows the hands you are closest to. In Chinese play it also shows what your hand is worth: its points once it is complete, or, when you are one tile away, each tile that would finish it with the points for claiming it and for drawing it yourself. Raise a tile on your turn to see what discarding it would leave you waiting for.",
+                "During the Charleston, tap the tiles you want to pass, then Pass.",
+                "When you can claim a discard, the choices appear as buttons above your hand.",
+            ]),
+            Section(heading: "Mac", bullets: [
+                "Click a tile to raise it; click again to lower it. Double-click a raised tile to discard it.",
+                "Left and Right arrows move the selection; Return discards or confirms.",
+                "Letter keys: P pung, K kong, C chow, M mahjong, Esc pass, H hint, S sort, J joker swap.",
+                "Drag a tile sideways to rearrange, or onto the discards to throw it.",
+                "The Game menu has New Game, Scores, Winning Hands and the Tile Guide.",
+            ]),
+            Section(heading: "Advanced play: calling tiles yourself", body: [
+                "Normally the game offers Chow, Pung, Kong or Mahjong only when you can actually make that call. Switch on Call Tiles Yourself in Settings and it stops helping: you have to follow the table and speak up.",
+            ], bullets: [
+                "After every discard you get a few seconds to call it. The bar under the buttons shows the time running out. Do nothing, or press Pass, and play moves on.",
+                "The call buttons are the same every time, whether or not you can use the tile.",
+                "On your own turn, Mahjong and Kong (or Joker, in American play) are always offered. For a kong or a joker swap, raise the tile first if there is more than one possibility.",
+                "A call you cannot make is refused and you are told why. There is no penalty.",
+                "The window is longer at a relaxed pace and shorter at a fast one.",
+            ]),
+            Section(heading: "Help while you play", bullets: [
+                "Hint asks the expert computer player what it would do.",
+                "The strip above your tiles shows the hands or scoring patterns you are closest to. You can turn it off in Settings.",
+                "The menu button on the table opens the rules, the list of winning hands, the Tile Guide and the scores without leaving the game.",
+            ]),
+        ])
+}

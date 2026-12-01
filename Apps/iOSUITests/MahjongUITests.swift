@@ -1,0 +1,375 @@
+import XCTest
+
+/// Drives the real app on a simulator or device: touch controls, the main screens, and both
+/// orientations. Screenshots are attached to the test report.
+///
+/// The tests rely on the app's launch options (`--demo`, `--seed`, `--autoplay`, `--fast`), which
+/// deal a known hand so the results are repeatable.
+final class MahjongUITests: XCTestCase {
+    override func setUp() {
+        continueAfterFailure = false
+    }
+
+    // MARK: - Touch controls
+
+    @MainActor
+    func testTappingRaisesAndLowersATile() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+
+        let tile = tiles.element(boundBy: 0)
+        tile.tap()
+        XCTAssertTrue(tile.isSelected, "The first tap should raise the tile")
+        XCTAssertTrue(app.buttons["Discard"].isEnabled)
+        sleep(1)
+        tile.tap()
+        XCTAssertFalse(tile.isSelected, "A second tap should lower it again")
+        XCTAssertFalse(app.buttons["Discard"].isEnabled)
+        XCTAssertEqual(tiles.count, 14, "Tapping twice must not discard")
+    }
+
+    @MainActor
+    func testDoubleTappingARaisedTileDiscardsIt() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+
+        let tile = tiles.element(boundBy: 0)
+        // Double-tapping a tile that is down only raises it.
+        tile.doubleTap()
+        sleep(1)
+        XCTAssertEqual(tiles.count, 14)
+        XCTAssertTrue(tile.isSelected, "A double tap on a lowered tile should leave it raised")
+        // Double-tapping it now that it is raised throws it.
+        tile.doubleTap()
+        waitForCount(tiles, 13)
+    }
+
+    @MainActor
+    func testDiscardButtonDiscardsTheSelectedTile() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+
+        XCTAssertFalse(app.buttons["Discard"].isEnabled, "Nothing is selected yet")
+        tiles.element(boundBy: 4).tap()
+        app.buttons["Discard"].tap()
+        waitForCount(tiles, 13)
+    }
+
+    @MainActor
+    func testDraggingATileOntoTheDiscardsDiscardsIt() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+
+        let tile = tiles.element(boundBy: 2)
+        let name = tile.label
+        let pile = discardArea(app)
+        XCTAssertTrue(pile.waitForExistence(timeout: 5), "The discard area should be on the table")
+        let from = tile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        let to = pile.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        from.press(forDuration: 0.1, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.3)
+        waitForCount(tiles, 13)
+        let thrown = pile.descendants(matching: .any).matching(NSPredicate(format: "label == %@", name)).firstMatch
+        XCTAssertTrue(thrown.waitForExistence(timeout: 5), "The \(name) should be lying in the discards")
+        attach(app, "after-drag-to-pile")
+    }
+
+    @MainActor
+    func testSwipingATileTowardsTheDiscardsDiscardsIt() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+
+        // A quick flick that lets go well short of the middle of the pile.
+        let start = tiles.element(boundBy: 3).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -110)), withVelocity: .fast, thenHoldForDuration: 0)
+        waitForCount(tiles, 13)
+    }
+
+    @MainActor
+    func testASmallNudgeDoesNotDiscard() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+
+        let start = tiles.element(boundBy: 3).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -30)), withVelocity: .slow, thenHoldForDuration: 0.3)
+        sleep(1)
+        XCTAssertEqual(tiles.count, 14, "Lifting a tile slightly and letting go must not throw it away")
+    }
+
+    @MainActor
+    func testDraggingATileSidewaysMovesIt() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+
+        let before = labels(tiles)
+        let first = tiles.element(boundBy: 0)
+        let width = first.frame.width
+        let start = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: width * 2.05, dy: 0)))
+
+        let moved = expectation(for: NSPredicate { _, _ in
+            let now = self.labels(tiles)
+            return now.count == 14 && now[0] == before[1] && now[1] == before[2] && now[2] == before[0]
+        }, evaluatedWith: nil)
+        wait(for: [moved], timeout: 5)
+        XCTAssertEqual(labels(tiles).sorted(), before.sorted(), "Rearranging must not change the tiles held")
+    }
+
+    @MainActor
+    func testHintPointsAtATile() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        waitForCount(handTiles(app), 14)
+        app.buttons["Hint"].tap()
+        let hint = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Discard'")).firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "The hint should suggest a discard")
+        attach(app, "hint")
+    }
+
+    @MainActor
+    func testOpeningTheMenuDoesNotBringUpTheKeyboard() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        waitForCount(handTiles(app), 14)
+        XCTAssertEqual(app.keyboards.count, 0)
+        app.buttons["Menu"].tap()
+        XCTAssertTrue(app.buttons["Leave Table"].waitForExistence(timeout: 5), "The menu should open")
+        sleep(1)
+        attach(app, "menu-open")
+        XCTAssertEqual(app.keyboards.count, 0, "Opening the menu must not show the keyboard")
+        // Close the menu without choosing anything, and check again once it has gone.
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
+        sleep(1)
+        XCTAssertEqual(app.keyboards.count, 0, "Closing the menu must not show the keyboard")
+        XCTAssertEqual(handTiles(app).count, 14)
+    }
+
+    @MainActor
+    func testLetterShortcutsWorkFromAHardwareKeyboard() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+        app.typeKey("h", modifierFlags: [])
+        let hint = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Discard'")).firstMatch
+        XCTAssertTrue(hint.waitForExistence(timeout: 5), "H should ask for a hint")
+        XCTAssertEqual((0..<14).filter { tiles.element(boundBy: $0).isSelected }.count, 1, "The hint should raise one tile")
+        XCTAssertEqual(app.keyboards.count, 0)
+    }
+
+    // MARK: - Advanced play
+
+    @MainActor
+    func testAdvancedPlayOffersEveryCallAndRefusesWrongOnes() {
+        var app = launch("--demo", "chinese", "--seed", "7", "--advanced")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+        let refused = app.descendants(matching: .any).matching(identifier: "call-refused").firstMatch
+
+        // On your own turn Mahjong and Kong are always offered, and refused when not possible.
+        XCTAssertTrue(app.buttons["Mahjong"].exists && app.buttons["Kong"].exists)
+        app.buttons["Mahjong"].tap()
+        XCTAssertTrue(refused.waitForExistence(timeout: 3), "A false mahjong should be refused")
+        XCTAssertEqual(tiles.count, 14)
+        attach(app, "advanced-turn-refused")
+
+        // After an opponent discards, every call is offered whether or not it is possible.
+        tiles.element(boundBy: 0).tap()
+        app.buttons["Discard"].tap()
+        XCTAssertTrue(app.buttons["Pung"].waitForExistence(timeout: 8), "The call buttons should appear after a discard")
+        XCTAssertTrue(app.buttons["Chow"].exists && app.buttons["Kong"].exists && app.buttons["Pass"].exists)
+        attach(app, "advanced-call-window")
+        app.buttons["Pung"].tap()
+        XCTAssertTrue(refused.waitForExistence(timeout: 3), "A pung that is not there should be refused")
+
+        // Saying nothing lets each window run out, and play comes back round to you.
+        waitForCount(tiles, 14, timeout: 45)
+
+        // The coach can play a whole advanced hand, passing on tiles it cannot use.
+        app = launch("--demo", "chinese", "--seed", "7", "--advanced", "--autoplay", "--fast")
+        let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next Hand' OR label BEGINSWITH 'Finish'")).firstMatch
+        XCTAssertTrue(next.waitForExistence(timeout: 90), "An advanced hand should play through to its result")
+    }
+
+    // MARK: - Screens
+
+    @MainActor
+    func testStartingAGameAndOpeningEveryInfoScreen() {
+        let app = launch()
+        attach(app, "home")
+
+        button(app, "New Game").tap()
+        XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 5))
+        attach(app, "new-game")
+        app.buttons["Deal"].tap()
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10), "Dealing should show the table")
+
+        for (item, title) in [("Winning Hands", "Winning Hands"), ("Tile Guide", "Tile Guide"), ("How to Play", "How to Play"), ("Scores", "Scores"), ("Settings", "Settings")] {
+            app.buttons["Menu"].tap()
+            let entry = app.buttons[item]
+            XCTAssertTrue(entry.waitForExistence(timeout: 5), "\(item) is missing from the table menu")
+            entry.tap()
+            XCTAssertTrue(app.navigationBars[title].waitForExistence(timeout: 5), "\(item) did not open")
+            attach(app, "sheet-" + item.lowercased().replacingOccurrences(of: " ", with: "-"))
+            if item == "How to Play" {
+                let topic = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Chinese Official: Scoring'")).firstMatch
+                XCTAssertTrue(topic.waitForExistence(timeout: 5))
+                topic.tap()
+                XCTAssertTrue(app.staticTexts["Payment"].waitForExistence(timeout: 5))
+                attach(app, "help-topic")
+                app.navigationBars.buttons.element(boundBy: 0).tap()
+            }
+            app.buttons["Done"].tap()
+            XCTAssertTrue(app.buttons["Menu"].waitForExistence(timeout: 5))
+        }
+
+        app.buttons["Menu"].tap()
+        app.buttons["Leave Table"].tap()
+        XCTAssertTrue(button(app, "Continue Match").waitForExistence(timeout: 5), "A match in progress should be resumable")
+    }
+
+    @MainActor
+    func testAmericanGameStartsWithTheCharleston() {
+        let app = launch("--demo", "american", "--seed", "7")
+        let tiles = handTiles(app)
+        XCTAssertTrue(tiles.firstMatch.waitForExistence(timeout: 10))
+        let pass = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pass'")).firstMatch
+        XCTAssertTrue(pass.waitForExistence(timeout: 5))
+        XCTAssertFalse(pass.isEnabled, "Three tiles must be chosen before passing")
+        XCTAssertTrue(app.buttons["sort-hand"].exists, "Sort is on offer even outside your own turn")
+        for i in 0..<3 { tiles.element(boundBy: i).tap() }
+        XCTAssertTrue(pass.isEnabled)
+        attach(app, "charleston")
+        pass.tap()
+    }
+
+    @MainActor
+    func testTileGuideAndNumbersOnTiles() {
+        var app = launch()
+        button(app, "Tile Guide").tap()
+        XCTAssertTrue(app.navigationBars["Tile Guide"].waitForExistence(timeout: 5))
+        let entries = app.descendants(matching: .any).matching(identifier: "guide-tile")
+        XCTAssertGreaterThanOrEqual(entries.count, 9, "The guide should list the tiles")
+        XCTAssertTrue(entries.matching(NSPredicate(format: "label BEGINSWITH '1 Characters'")).firstMatch.exists)
+
+        let numbers = app.switches.firstMatch
+        XCTAssertTrue(numbers.exists)
+        if (numbers.value as? String) != "1" { numbers.switches.firstMatch.exists ? numbers.switches.firstMatch.tap() : numbers.tap() }
+        XCTAssertEqual(app.switches.firstMatch.value as? String, "1", "Numbers on tiles should now be on")
+        attach(app, "tile-guide-numbers-on")
+
+        // The numbers carry over to the table, and can be switched off again from its menu.
+        app = launch("--demo", "chinese", "--seed", "7")
+        waitForCount(handTiles(app), 14)
+        attach(app, "table-numbers-on")
+        app.buttons["Menu"].tap()
+        let toggle = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Numbers on Tiles'")).firstMatch
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "The table menu should offer Numbers on Tiles")
+        toggle.tap()
+        sleep(1)
+
+        app = launch()
+        button(app, "Tile Guide").tap()
+        XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.switches.firstMatch.value as? String, "0", "The table menu should have switched the numbers off")
+        attach(app, "tile-guide-numbers-off")
+    }
+
+    // MARK: - Layout in both orientations
+
+    @MainActor
+    func testLayoutsInBothOrientations() {
+        for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
+            XCUIDevice.shared.orientation = orientation
+
+            // A hand in progress, with discards on the table.
+            var app = launch("--demo", "chinese", "--seed", "7", "--autoplay")
+            XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+            sleep(14)
+            attach(app, "table-chinese-\(name)")
+            assertHandIsOnScreen(app)
+
+            app = launch("--demo", "american", "--seed", "7", "--autoplay")
+            XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+            sleep(22)
+            attach(app, "table-american-\(name)")
+            assertHandIsOnScreen(app)
+
+            // Play a hand to the end as fast as possible to see the result card.
+            app = launch("--demo", "chinese", "--seed", "7", "--autoplay", "--fast")
+            let next = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Next Hand' OR label BEGINSWITH 'Finish'")).firstMatch
+            XCTAssertTrue(next.waitForExistence(timeout: 90), "The hand should finish and show its result")
+            attach(app, "result-\(name)")
+            XCTAssertTrue(next.isHittable)
+
+            app = launch()
+            XCTAssertTrue(button(app, "New Game").waitForExistence(timeout: 5))
+            attach(app, "home-\(name)")
+        }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
+    // MARK: - Helpers
+
+    @MainActor
+    private func launch(_ arguments: String...) -> XCUIApplication {
+        let app = XCUIApplication()
+        // Muted, so a test run does not play through the Mac's speakers.
+        app.launchArguments = arguments + ["--mute"]
+        app.launch()
+        return app
+    }
+
+    @MainActor
+    private func handTiles(_ app: XCUIApplication) -> XCUIElementQuery {
+        app.descendants(matching: .any).matching(identifier: "hand-tile")
+    }
+
+    @MainActor
+    private func discardArea(_ app: XCUIApplication) -> XCUIElement {
+        app.descendants(matching: .any).matching(identifier: "discard-area").firstMatch
+    }
+
+    @MainActor
+    private func button(_ app: XCUIApplication, _ prefix: String) -> XCUIElement {
+        app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", prefix)).firstMatch
+    }
+
+    @MainActor
+    private func labels(_ query: XCUIElementQuery) -> [String] {
+        query.allElementsBoundByIndex.map(\.label)
+    }
+
+    @MainActor
+    private func waitForCount(_ query: XCUIElementQuery, _ count: Int, timeout: TimeInterval = 10) {
+        let reached = expectation(for: NSPredicate(format: "count == %d", count), evaluatedWith: query)
+        wait(for: [reached], timeout: timeout)
+    }
+
+    /// Every tile in the hand must be fully inside the window, in whatever orientation.
+    /// The hand may change while it is being measured (the coach is playing), so a tile that has
+    /// just left the hand is skipped rather than treated as a failure.
+    @MainActor
+    private func assertHandIsOnScreen(_ app: XCUIApplication) {
+        let window = app.windows.firstMatch.frame
+        var checked = 0
+        for tile in handTiles(app).allElementsBoundByIndex where tile.exists {
+            let frame = tile.frame
+            guard !frame.isEmpty else { continue }
+            XCTAssertTrue(window.contains(frame), "A hand tile is off screen: \(frame) in \(window)")
+            checked += 1
+        }
+        XCTAssertGreaterThan(checked, 0, "No hand tiles were found")
+    }
+
+    @MainActor
+    private func attach(_ app: XCUIApplication, _ name: String) {
+        let attachment = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+}

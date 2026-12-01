@@ -1,0 +1,415 @@
+import SwiftUI
+import MahjongCore
+
+// MARK: - How to Play
+
+struct HelpView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        List {
+            Section {
+                ForEach(HelpTopic.all) { topic in
+                    NavigationLink(value: topic) {
+                        Label {
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(topic.title).font(.headline)
+                                Text(topic.summary).font(.subheadline).foregroundStyle(.secondary)
+                            }
+                        } icon: {
+                            Image(systemName: topic.icon)
+                        }
+                        .padding(.vertical, 2)
+                    }
+                }
+            } footer: {
+                Text("Every scoring pattern and the full American card are under Winning Hands.")
+            }
+        }
+        .navigationTitle("How to Play")
+        .navigationDestination(for: HelpTopic.self) { HelpTopicView(topic: $0) }
+    }
+}
+
+struct HelpTopicView: View {
+    @Environment(AppModel.self) private var app
+    var topic: HelpTopic
+
+    var body: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 22) {
+                ForEach(topic.sections, id: \.heading) { section in
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(section.heading).font(.title3.bold())
+                        ForEach(section.body, id: \.self) { Text($0) }
+                        ForEach(section.bullets, id: \.self) { line in
+                            HStack(alignment: .firstTextBaseline, spacing: 8) {
+                                Text("•").foregroundStyle(.secondary)
+                                Text(line)
+                            }
+                        }
+                        ForEach(section.tiles, id: \.self) { example in
+                            VStack(alignment: .leading, spacing: 4) {
+                                ScrollView(.horizontal, showsIndicators: false) {
+                                    TileRow(example.notation, width: 28, style: app.tileStyle,
+                                            showIndex: app.settings.showIndices, american: topic.american)
+                                        .padding(.vertical, 2)
+                                }
+                                Text(example.caption).font(.footnote).foregroundStyle(.secondary)
+                            }
+                            .padding(.top, 2)
+                        }
+                    }
+                }
+            }
+            .frame(maxWidth: 640, alignment: .leading)
+            .padding(20)
+            .frame(maxWidth: .infinity)
+        }
+        .navigationTitle(topic.title)
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+}
+
+// MARK: - Winning hands
+
+struct ReferenceView: View {
+    @Environment(AppModel.self) private var app
+    @State private var rules: RuleSet
+    @State private var search = ""
+
+    init(rules: RuleSet) { _rules = State(initialValue: rules) }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            Picker("Rules", selection: $rules) {
+                Text("Chinese patterns").tag(RuleSet.chinese)
+                Text("American card").tag(RuleSet.american)
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .padding(.horizontal)
+            .padding(.vertical, 8)
+            if rules == .chinese { FanList(search: search) } else { CardList(search: search) }
+        }
+        .searchable(text: $search, prompt: rules == .chinese ? "Search patterns" : "Search the card")
+        .navigationTitle("Winning Hands")
+        #if os(iOS)
+        .navigationBarTitleDisplayMode(.inline)
+        #endif
+    }
+}
+
+private struct FanList: View {
+    @Environment(AppModel.self) private var app
+    var search: String
+
+    var body: some View {
+        let fans = Fan.allCases.filter {
+            search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.summary.localizedCaseInsensitiveContains(search)
+                || $0.chineseName.contains(search)
+        }
+        let values = [88, 64, 48, 32, 24, 16, 12, 8, 6, 4, 2, 1]
+        List {
+            Section {
+                Text("A winning hand needs 8 points, unless the match uses relaxed scoring. Add up every pattern the hand contains; patterns that are part of a bigger one are not counted twice.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            ForEach(values, id: \.self) { value in
+                let group = fans.filter { $0.points == value }
+                if !group.isEmpty {
+                    Section("\(value) point\(value == 1 ? "" : "s")") {
+                        ForEach(group) { fan in
+                            VStack(alignment: .leading, spacing: 5) {
+                                HStack(alignment: .firstTextBaseline) {
+                                    Text(fan.name).font(.headline)
+                                    Text(fan.chineseName).font(.subheadline).foregroundStyle(.secondary)
+                                    Spacer()
+                                    Text("\(fan.points)")
+                                        .font(.subheadline.bold().monospacedDigit())
+                                        .padding(.horizontal, 8).padding(.vertical, 2)
+                                        .background(Color.accentColor.opacity(0.18), in: Capsule())
+                                }
+                                Text(fan.summary).font(.subheadline).foregroundStyle(.secondary)
+                                if let example = fan.example {
+                                    ScrollView(.horizontal, showsIndicators: false) {
+                                        TileRow(example, width: 21, style: app.tileStyle, showIndex: false)
+                                    }
+                                }
+                            }
+                            .padding(.vertical, 3)
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+private struct CardList: View {
+    var search: String
+
+    var body: some View {
+        let card = Game.card
+        let hands = card.hands.filter {
+            search.isEmpty || $0.category.localizedCaseInsensitiveContains(search) || $0.pattern.localizedCaseInsensitiveContains(search)
+                || $0.note.localizedCaseInsensitiveContains(search)
+        }
+        var categories: [String] = []
+        for h in hands where !categories.contains(h.category) { categories.append(h.category) }
+        return List {
+            Section {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(card.definition.name).font(.headline)
+                    Text("Colours stand for different suits, not particular ones. F flower · N E W S winds · D dragon · 0 white dragon (Soap). X may be exposed, C must stay concealed.")
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    HStack(spacing: 12) {
+                        ForEach(0..<3, id: \.self) { i in
+                            Label("Suit \(["A", "B", "C"][i])", systemImage: "circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(CardPatternText.color(i, dark: false))
+                        }
+                        Label("Any", systemImage: "circle.fill").font(.caption).foregroundStyle(CardPatternText.color(3, dark: false))
+                    }
+                }
+            }
+            ForEach(categories, id: \.self) { category in
+                Section(category) {
+                    ForEach(hands.filter { $0.category == category }) { hand in
+                        VStack(alignment: .leading, spacing: 3) {
+                            HStack(alignment: .firstTextBaseline) {
+                                CardPatternText(hand: hand, size: 16)
+                                Spacer()
+                                Text(hand.concealed ? "C" : "X").font(.subheadline.bold()).foregroundStyle(.secondary)
+                                Text("\(hand.value)").font(.subheadline.bold().monospacedDigit())
+                                    .frame(minWidth: 26, alignment: .trailing)
+                            }
+                            if !hand.note.isEmpty { Text(hand.note).font(.footnote).foregroundStyle(.secondary) }
+                        }
+                        .padding(.vertical, 2)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Scores
+
+struct ScoresView: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        List {
+            if let session = app.session {
+                Section("This match — \(session.config.rules.title)") {
+                    MatchTable(session: session)
+                }
+            }
+            ForEach(RuleSet.allCases) { rules in
+                let s = app.settings.stats(for: rules)
+                Section("\(rules.title) — all time") {
+                    stat("Hands played", "\(s.handsPlayed)")
+                    stat("Hands won", s.handsPlayed == 0 ? "0" : "\(s.handsWon) (\(s.handsWon * 100 / s.handsPlayed)%)")
+                    stat("Wall games", "\(s.wallGames)")
+                    stat("Matches won", "\(s.matchesWon) of \(s.matchesPlayed)")
+                    stat("Best hand", s.bestPoints == 0 ? "—" : "\(s.bestPoints) points\(s.bestHand.isEmpty ? "" : " · \(s.bestHand)")")
+                }
+            }
+        }
+        .navigationTitle("Scores")
+    }
+
+    private func stat(_ name: String, _ value: String) -> some View {
+        HStack {
+            Text(name)
+            Spacer()
+            Text(value).foregroundStyle(.secondary).monospacedDigit()
+        }
+    }
+}
+
+private struct MatchTable: View {
+    var session: GameSession
+
+    var body: some View {
+        let match = session.match
+        Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 6) {
+            GridRow {
+                Text("Hand").gridColumnAlignment(.leading)
+                ForEach(0..<4, id: \.self) { Text(session.name($0)).lineLimit(1) }
+            }
+            .font(.subheadline.bold())
+            Divider()
+            if match.history.isEmpty {
+                GridRow {
+                    Text("No hands finished yet").foregroundStyle(.secondary).gridCellColumns(5).gridCellAnchor(.leading)
+                }
+            }
+            ForEach(match.history) { record in
+                GridRow {
+                    Text("\(record.number) · \(record.prevalentWind.letter)")
+                        .foregroundStyle(.secondary)
+                    ForEach(0..<4, id: \.self) { s in
+                        let pay = record.result.payments[s]
+                        Text(pay > 0 ? "+\(pay)" : "\(pay)")
+                            .fontWeight(record.result.winner == s ? .bold : .regular)
+                            .foregroundStyle(pay > 0 ? Color.green : pay < 0 ? Color.red : Color.secondary)
+                    }
+                }
+                .monospacedDigit()
+            }
+            Divider()
+            GridRow {
+                Text("Total")
+                ForEach(0..<4, id: \.self) { Text("\(match.scores[$0])") }
+            }
+            .font(.body.bold().monospacedDigit())
+        }
+        .padding(.vertical, 4)
+    }
+}
+
+// MARK: - Settings
+
+public struct SettingsView: View {
+    @Environment(AppModel.self) private var app
+    @State private var importing = false
+    @State private var packURL = ""
+    @State private var packMessage: String?
+
+    /// The wall is only ever drawn on a Mac or an iPad, so a phone does not offer the option.
+    private static var hasRoomForWall: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom != .phone
+        #else
+        true
+        #endif
+    }
+
+    public init() {}
+
+    public var body: some View {
+        @Bindable var settings = app.settings
+        Form {
+            Section {
+                Picker("Theme", selection: $settings.themeID) {
+                    ForEach(app.themes.themes) { Text($0.name).tag($0.id) }
+                }
+                HStack(spacing: 10) {
+                    ForEach(app.themes.themes) { theme in
+                        Button {
+                            settings.themeID = theme.id
+                        } label: {
+                            RoundedRectangle(cornerRadius: 8)
+                                .fill(RadialGradient(colors: [theme.feltCenter.color, theme.feltEdge.color], center: .center, startRadius: 0, endRadius: 40))
+                                .frame(width: 52, height: 36)
+                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: theme.id == settings.themeID ? 3 : 0))
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel(theme.name)
+                    }
+                }
+                Picker("Discards", selection: $settings.discardStyle) {
+                    ForEach(DiscardStyle.allCases) { Text($0.title).tag($0) }
+                }
+                if Self.hasRoomForWall {
+                    Toggle("Show the wall", isOn: $settings.showWall)
+                }
+            } header: {
+                Text("Table")
+            } footer: {
+                Text("Tidy keeps the last ten discards loose in the order thrown and sorts the earlier ones, one of each tile with a count. Loose pile keeps every discard in the order thrown. By player shows who threw what."
+                     + (Self.hasRoomForWall ? " The wall is drawn around the discards when the window is large enough." : ""))
+            }
+            Section("Tiles") {
+                Picker("Tile set", selection: $settings.tileStyleID) {
+                    ForEach(app.themes.tileStyles) { Text($0.name).tag($0.id) }
+                }
+                Toggle("Numbers and wind letters on tiles", isOn: $settings.showIndices)
+                ScrollView(.horizontal, showsIndicators: false) {
+                    TileRow("1m 5p 1s 8s E C P H J", width: 34, style: app.tileStyle, showIndex: settings.showIndices, american: true)
+                        .padding(.vertical, 4)
+                }
+            }
+            Section {
+                Picker("Computer players' pace", selection: $settings.speed) {
+                    ForEach(GameSpeed.allCases) { Text($0.title).tag($0) }
+                }
+                Toggle("Sort my hand automatically", isOn: $settings.autoSort)
+                Toggle("Double-tap a raised tile to discard", isOn: $settings.doubleTapToDiscard)
+                Toggle("Show closest hands and hand value above my tiles", isOn: $settings.showHelper)
+            } header: {
+                Text("Play")
+            } footer: {
+                Text("Dragging a tile sideways rearranges your hand and switches automatic sorting off.")
+            }
+            Section {
+                Toggle("Call tiles yourself", isOn: $settings.advancedCalls)
+            } header: {
+                Text("Advanced play")
+            } footer: {
+                Text("The game stops pointing out when you can chow, pung, kong or go out. The call buttons are always there, you get a few seconds after every discard, and a call you cannot make is refused. For the full effect, also switch off the closest hands above your tiles.")
+            }
+            Section("Sound") {
+                Toggle("Sound effects", isOn: $settings.sound)
+                #if os(iOS)
+                Toggle("Haptics", isOn: $settings.haptics)
+                #endif
+            }
+            Section {
+                Button("Add a pack from a file…") { importing = true }
+                HStack {
+                    TextField("https://…/pack.json", text: $packURL)
+                        .textFieldStyle(.roundedBorder)
+                        .autocorrectionDisabled()
+                    Button("Download") { download() }
+                        .disabled(URL(string: packURL)?.scheme?.hasPrefix("http") != true)
+                }
+                if !app.themes.packNames.isEmpty {
+                    Text("Installed: " + app.themes.packNames.joined(separator: ", ")).font(.footnote).foregroundStyle(.secondary)
+                    Button("Remove added packs", role: .destructive) {
+                        app.themes.removeAllPacks()
+                        packMessage = "Added packs removed."
+                    }
+                }
+                if let packMessage { Text(packMessage).font(.footnote).foregroundStyle(.secondary) }
+            } header: {
+                Text("Theme and tile packs")
+            } footer: {
+                Text("A pack is a small file that adds table themes and tile sets.")
+            }
+            Section("Statistics") {
+                Button("Reset all-time statistics", role: .destructive) { app.settings.resetStats() }
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle("Settings")
+        .fileImporter(isPresented: $importing, allowedContentTypes: [.json]) { result in
+            guard case .success(let url) = result else { return }
+            install(url)
+        }
+    }
+
+    private func download() {
+        guard let url = URL(string: packURL) else { return }
+        install(url)
+    }
+
+    private func install(_ url: URL) {
+        Task {
+            do {
+                let name = try await app.themes.install(from: url)
+                packMessage = "Added \u{201C}\(name)\u{201D}."
+            } catch {
+                packMessage = "That file is not a theme pack."
+            }
+        }
+    }
+}

@@ -1,0 +1,741 @@
+import SwiftUI
+import MahjongCore
+
+/// The table: three opponents, the discards, and the human's hand and controls.
+/// Lays itself out for a wide table (Mac, iPad, phone in landscape) or a tall one (phone upright).
+public struct GameView: View {
+    @Environment(AppModel.self) private var app
+    @Namespace private var tileSpace
+    @State private var drag = TableDrag()
+    var session: GameSession
+
+    public init(session: GameSession) { self.session = session }
+
+    public var body: some View {
+        let look = TableLook(theme: app.theme, tiles: app.tileStyle, showIndex: app.settings.showIndices,
+                             american: session.isAmerican, discards: app.settings.discardStyle,
+                             showWall: app.settings.showWall, namespace: tileSpace)
+        GeometryReader { geo in
+            let tall = geo.size.width < 640 && geo.size.height > geo.size.width
+            ZStack {
+                FeltBackground(theme: look.theme)
+                Group {
+                    if tall { TallTable(session: session, size: geo.size) } else { WideTable(session: session, size: geo.size) }
+                }
+                .padding(.top, 4)
+                BannerView(session: session)
+                if session.showResult {
+                    Color.black.opacity(0.45).ignoresSafeArea()
+                        .onTapGesture {}
+                    let short = geo.size.height < 480 && geo.size.width > geo.size.height
+                    ResultView(session: session, wide: short)
+                        .padding(tall ? 10 : short ? 12 : 24)
+                        .transition(.scale(scale: 0.92).combined(with: .opacity))
+                }
+            }
+            .coordinateSpace(.named(TableDrag.space))
+        }
+        .environment(\.look, look)
+        .environment(drag)
+        .modifier(ArrowKeys(session: session))
+        .sensoryFeedback(.impact(weight: .light), trigger: session.feedbackTick)
+        .onAppear { session.start() }
+        .onDisappear { session.stop() }
+    }
+}
+
+/// Left and right arrows move the raised tile along the hand. Mac only.
+///
+/// On iOS a view that takes key presses through focus makes the system bring up the on-screen
+/// keyboard (it appeared whenever the menu was opened), so the table does not do it there. A
+/// hardware keyboard on an iPad still has the letter shortcuts on the buttons.
+private struct ArrowKeys: ViewModifier {
+    var session: GameSession
+    #if os(macOS)
+    @FocusState private var focused: Bool
+    #endif
+
+    func body(content: Content) -> some View {
+        #if os(macOS)
+        content
+            .focusable()
+            .focused($focused)
+            .focusEffectDisabled()
+            .onKeyPress(.leftArrow) { session.selectNeighbour(-1); return .handled }
+            .onKeyPress(.rightArrow) { session.selectNeighbour(1); return .handled }
+            .onAppear { focused = true }
+        #else
+        content
+        #endif
+    }
+}
+
+// MARK: - Wide layout
+
+private struct WideTable: View {
+    var session: GameSession
+    var size: CGSize
+
+    var body: some View {
+        // A table with room to spare (a Mac window or an iPad, never a phone): everything grows
+        // with the window, the side players get a wider strip, and the wall can be drawn.
+        let roomy = size.height >= 560 && size.width >= 700
+        let scale = roomy ? min(max(min(size.width / 1000, size.height / 680), 1), 2.2) : 1
+        let side = roomy ? min(max(size.width * 0.19, 150), 250 * scale) : min(max(size.width * 0.11, 84), 150)
+        let handWidth = min(66 * (1 + (scale - 1) * 0.7), (size.width - 28) / 15.2)
+        let middle = size.width - 16 - 2 * (side + 6)
+        VStack(spacing: 4) {
+            HStack(alignment: .top, spacing: 6) {
+                SideOpponent(session: session, seat: 3, width: side, scale: scale)
+                VStack(spacing: 4) {
+                    TopOpponent(session: session, seat: 2, width: middle, scale: roomy ? scale * 1.1 : 1)
+                    TableCenter(session: session, roomy: roomy, scale: scale)
+                }
+                SideOpponent(session: session, seat: 1, width: side, scale: scale)
+            }
+            .frame(maxHeight: .infinity)
+            HumanArea(session: session, tileWidth: handWidth, rows: 1, tableWidth: size.width)
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 6)
+    }
+}
+
+/// The middle of the table: the discards, with the wall around them where there is room.
+private struct TableCenter: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+    var roomy: Bool
+    var scale: CGFloat
+
+    var body: some View {
+        GeometryReader { geo in
+            let perSide = WallLayout(total: session.game.tileCount, breakStack: 0).perSide
+            let wallTile = look.showWall && roomy ? WallRing.tileWidth(perSide: perSide, in: geo.size, maxTile: 30 * scale) : nil
+            ZStack {
+                if let w = wallTile {
+                    let ring = WallRing.bounds(perSide: perSide, tile: w, in: geo.size)
+                    let inset = WallRing.inset(tile: w)
+                    WallRing(session: session, size: ring, tile: w)
+                    discards(CGSize(width: ring.width - 2 * inset, height: ring.height - 2 * inset))
+                } else {
+                    discards(geo.size)
+                }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .discardDropZone()
+        }
+    }
+
+    @ViewBuilder private func discards(_ size: CGSize) -> some View {
+        Group {
+            switch look.discards {
+            case .byPlayer:
+                if size.height > size.width * 1.1 { upright(size) } else { level(size) }
+            case .tidy, .pile:
+                shared(size)
+            }
+        }
+        .frame(width: size.width, height: size.height)
+    }
+
+    /// One area for everybody's discards, under the wall counter.
+    private func shared(_ size: CGSize) -> some View {
+        let counter: CGFloat = (30 * min(scale, 1.4)).rounded()
+        let room = CGSize(width: max(40, size.width - 24), height: max(40, size.height - counter - 16))
+        return VStack(spacing: 4) {
+            Compass(session: session, size: 40 * min(scale, 1.35))
+                .frame(height: counter)
+            if look.discards == .tidy {
+                TidyDiscards(session: session, size: room, maxTile: 56 * scale)
+            } else {
+                DiscardPile(session: session, size: room, maxTile: 56 * scale)
+            }
+        }
+    }
+
+    /// A table that is wider than it is tall: side discards flank the top and bottom ones.
+    private func level(_ size: CGSize) -> some View {
+        // On a short, wide table (a phone on its side) use longer, shallower discard rows.
+        let short = size.width > size.height * 2.3
+        let across = short ? 12 : 9, acrossRows = short ? 2 : 3
+        let down = short ? 5 : 4, downRows = short ? 5 : 7
+        let unitsWide = CGFloat(across + 2 * down) + 1.6
+        let unitsHigh = max(CGFloat(downRows), CGFloat(acrossRows) * 2 + 1.25) * 1.42 + 0.4
+        let d = max(12, min(size.width / unitsWide, size.height / unitsHigh, 52 * scale)).rounded(.down)
+        let h = TileView.height(for: d)
+        return HStack(alignment: .center, spacing: d * 0.5) {
+            DiscardZone(session: session, seat: 3, columns: down, rows: downRows, width: d)
+            VStack(spacing: d * 0.2) {
+                DiscardZone(session: session, seat: 2, columns: across, rows: acrossRows, width: d)
+                Compass(session: session, size: h * 1.15)
+                    .frame(height: h * 1.25)
+                DiscardZone(session: session, seat: 0, columns: across, rows: acrossRows, width: d)
+            }
+            DiscardZone(session: session, seat: 1, columns: down, rows: downRows, width: d)
+        }
+    }
+
+    /// A table that is taller than it is wide (an iPad held upright): the four discard areas
+    /// form a cross around the wall counter, which lets the tiles be much larger.
+    private func upright(_ size: CGSize) -> some View {
+        let across = 9, acrossRows = 3, down = 5, downRows = 5
+        let middle: CGFloat = 3.4
+        let unitsWide = CGFloat(2 * down) + middle + 0.8
+        let unitsHigh = CGFloat(2 * acrossRows + downRows) * 1.42 + 1.2
+        let d = max(12, min(size.width / unitsWide, size.height / unitsHigh, 56 * scale)).rounded(.down)
+        return VStack(spacing: d * 0.45) {
+            DiscardZone(session: session, seat: 2, columns: across, rows: acrossRows, width: d)
+            HStack(alignment: .center, spacing: d * 0.3) {
+                DiscardZone(session: session, seat: 3, columns: down, rows: downRows, width: d)
+                Compass(session: session, size: d * 1.7)
+                    .frame(width: d * middle)
+                DiscardZone(session: session, seat: 1, columns: down, rows: downRows, width: d)
+            }
+            DiscardZone(session: session, seat: 0, columns: across, rows: acrossRows, width: d)
+        }
+    }
+}
+
+private struct TopOpponent: View {
+    var session: GameSession
+    var seat: Seat
+    /// The room there is across the table.
+    var width: CGFloat
+    var scale: CGFloat
+
+    var body: some View {
+        let p = session.game.players[seat]
+        let reveal = session.game.phase == .finished && session.game.result?.winner == seat
+        // What everything would need at normal size, so the tiles can shrink to fit a busy row.
+        let exposed = p.melds.reduce(0) { $0 + $1.tiles.count } + p.flowers.count
+        let needed = CGFloat(p.hand.count) * (reveal ? 28 : 22) + CGFloat(exposed) * 27
+            + CGFloat(p.melds.count + (p.flowers.isEmpty ? 0 : 1)) * 9 + 20
+        let k = max(0.5, min(scale, (width - 110 * min(scale, 1.5)) / max(needed, 1)))
+        HStack(spacing: 10) {
+            PlayerBadge(session: session, seat: seat, scale: scale)
+            HStack(spacing: 2) {
+                ForEach(p.hand) { Piece(tile: $0, faceUp: reveal, width: (reveal ? 26 : 20) * k) }
+            }
+            MeldRow(player: p, width: 26 * k)
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: max(40, TileView.height(for: 26 * scale) + 4))
+    }
+}
+
+/// An opponent at the side of the table. Their concealed tiles are a column of tile backs lying
+/// sideways, as the player opposite's are a row.
+private struct SideOpponent: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+    var seat: Seat
+    var width: CGFloat
+    var scale: CGFloat
+
+    var body: some View {
+        GeometryReader { geo in
+            let p = session.game.players[seat]
+            let reveal = session.game.phase == .finished && session.game.result?.winner == seat
+            // A wide strip has room for the concealed tiles and the exposed sets side by side.
+            let wide = width >= 190
+            let badge = 46 * min(max(scale, 1), 1.5)
+            let limit = 22 * scale
+            // In a wide strip the concealed tiles have the full height to themselves.
+            let rackTile = Self.fit(count: 14, into: geo.size.height - badge, limit: limit)
+            let rackDepth = TileView.height(for: rackTile)
+            let room = wide && !reveal ? width - rackDepth - 8 : width
+            let tile = wide ? min(room / 4.2, 64) : max(14, (width - 8) / 4.4)
+            VStack(spacing: 6) {
+                PlayerBadge(session: session, seat: seat, scale: scale)
+                // The tiles sit half-way down the side of the table, as the player opposite's sit
+                // half-way along the top.
+                Group {
+                    if wide {
+                        HStack(alignment: .center, spacing: 8) {
+                            if seat == 3 && !reveal { concealed(p, tile: rackTile) }
+                            VStack(spacing: 6) {
+                                if reveal { WrappedTiles(tiles: p.hand, columns: 5, width: min(tile, (width - 8) / 5.2)) }
+                                exposed(p, tile: tile, room: room)
+                            }
+                            .frame(width: room)
+                            if seat == 1 && !reveal { concealed(p, tile: rackTile) }
+                        }
+                    } else {
+                        VStack(spacing: 6) {
+                            if reveal {
+                                WrappedTiles(tiles: p.hand, columns: 4, width: tile)
+                            } else {
+                                // A narrow strip: the concealed tiles share the height with whatever is exposed.
+                                let below = Self.exposedHeight(p, tile: tile) + 8
+                                let fitted = Self.fit(count: p.hand.count, into: geo.size.height - badge - below, limit: limit)
+                                if fitted >= 12 {
+                                    concealed(p, tile: fitted)
+                                } else {
+                                    // Too little height for a column (a phone on its side): rows of upright backs.
+                                    WrappedTiles(tiles: p.hand, columns: 7, width: ((width - 8) / 7 - 1).rounded(.down), faceUp: false)
+                                }
+                            }
+                            exposed(p, tile: tile, room: room)
+                        }
+                    }
+                }
+                .frame(maxHeight: .infinity, alignment: .center)
+            }
+            .frame(width: width, height: geo.size.height, alignment: .top)
+        }
+        .frame(width: width)
+    }
+
+    /// The width of a tile such that `count` of them, lying sideways in a column, fit a height.
+    static func fit(count: Int, into height: CGFloat, limit: CGFloat) -> CGFloat {
+        let each = (height - 6) / CGFloat(max(count, 1)) - 1.5
+        return (min(limit, max(7, each)) * 2).rounded(.down) / 2
+    }
+
+    /// How much height the exposed sets and flowers take in a narrow strip.
+    static func exposedHeight(_ p: PlayerState, tile: CGFloat) -> CGFloat {
+        let gap = max(3, tile * 0.1)
+        let flowerRows = CGFloat((p.flowers.count + 3) / 4)
+        let flowerTile = tile * (p.melds.count > 2 ? 0.8 : 1)
+        return CGFloat(p.melds.count) * (TileView.height(for: tile) + gap) + flowerRows * (TileView.height(for: flowerTile) + 1)
+    }
+
+    /// The concealed tiles: face-down, lying sideways, their lower edge towards the middle of
+    /// the table.
+    private func concealed(_ p: PlayerState, tile w: CGFloat) -> some View {
+        let h = TileView.height(for: w)
+        return VStack(spacing: 1.5) {
+            ForEach(p.hand) { tile in
+                TileView(face: nil, width: w, style: look.tiles)
+                    .rotationEffect(.degrees(seat == 3 ? -90 : 90))
+                    .frame(width: h, height: w)
+                    .matchedGeometryEffect(id: tile.id, in: look.namespace!)
+            }
+        }
+        .frame(width: h)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("\(p.hand.count) concealed tiles")
+    }
+
+    /// Exposed sets and flowers, one set to a row.
+    private func exposed(_ p: PlayerState, tile: CGFloat, room: CGFloat) -> some View {
+        VStack(spacing: max(3, tile * 0.1)) {
+            ForEach(p.melds) { meld in
+                HStack(spacing: 1) {
+                    ForEach(Array(meld.tiles.enumerated()), id: \.element.id) { i, t in
+                        Piece(tile: t, faceUp: !(meld.concealed && (i == 0 || i == meld.tiles.count - 1)),
+                              width: min(tile, (room - 6) / CGFloat(meld.tiles.count) - 1))
+                    }
+                }
+            }
+            if !p.flowers.isEmpty { WrappedTiles(tiles: p.flowers, columns: 4, width: tile * (p.melds.count > 2 ? 0.8 : 1)) }
+        }
+    }
+}
+
+struct WrappedTiles: View {
+    var tiles: [Tile]
+    var columns: Int
+    var width: CGFloat
+    var faceUp = true
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 1) {
+            ForEach(0..<max(1, (tiles.count + columns - 1) / columns), id: \.self) { row in
+                HStack(spacing: 1) {
+                    ForEach(tiles.dropFirst(row * columns).prefix(columns)) { Piece(tile: $0, faceUp: faceUp, width: width) }
+                }
+            }
+        }
+    }
+}
+
+// MARK: - Tall layout
+
+private struct TallTable: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+    var size: CGSize
+
+    var body: some View {
+        let handWidth = min(58, (size.width - 20) / 7.35)
+        VStack(spacing: 6) {
+            HStack(alignment: .top, spacing: 6) {
+                ForEach([3, 2, 1], id: \.self) { CompactOpponent(session: session, seat: $0) }
+            }
+            GeometryReader { geo in
+                Group {
+                    if look.discards == .byPlayer {
+                        let d = max(12, min((geo.size.width - 12) / 12.3, (geo.size.height - 60) / 11.4)).rounded(.down)
+                        VStack(spacing: 6) {
+                            HStack(alignment: .top, spacing: 10) {
+                                zone(3, d)
+                                zone(2, d)
+                            }
+                            WallStrip(session: session)
+                            HStack(alignment: .top, spacing: 10) {
+                                zone(0, d)
+                                zone(1, d)
+                            }
+                        }
+                    } else {
+                        let room = CGSize(width: max(40, geo.size.width - 12), height: max(40, geo.size.height - 44))
+                        VStack(spacing: 6) {
+                            WallStrip(session: session)
+                            if look.discards == .tidy {
+                                TidyDiscards(session: session, size: room)
+                            } else {
+                                DiscardPile(session: session, size: room)
+                            }
+                        }
+                    }
+                }
+                .frame(width: geo.size.width, height: geo.size.height)
+                .discardDropZone()
+            }
+            HumanArea(session: session, tileWidth: handWidth, rows: 2, tableWidth: size.width)
+        }
+        .padding(.horizontal, 8)
+        .padding(.bottom, 4)
+    }
+
+    func zone(_ seat: Seat, _ d: CGFloat) -> some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text(seat == 0 ? "Your discards" : session.name(seat))
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(look.theme.secondaryText.color)
+            DiscardZone(session: session, seat: seat, columns: 6, rows: 4, width: d)
+        }
+    }
+}
+
+private struct WallStrip: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+
+    var body: some View {
+        let game = session.game
+        HStack(spacing: 8) {
+            Text(session.isAmerican ? "Hand \(session.match.handNumber)" : "\(game.prevalentWind.name) round · hand \(session.match.handNumber)/\(session.config.hands)")
+            Text("·")
+            Text("\(game.wall.count) tiles left").monospacedDigit()
+        }
+        .font(.system(size: 12, weight: .semibold))
+        .foregroundStyle(look.theme.text.color)
+        .padding(.horizontal, 12)
+        .padding(.vertical, 4)
+        .panel(radius: 10)
+    }
+}
+
+private struct CompactOpponent: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+    var seat: Seat
+
+    var body: some View {
+        let p = session.game.players[seat]
+        let reveal = session.game.phase == .finished && session.game.result?.winner == seat
+        VStack(alignment: .leading, spacing: 3) {
+            PlayerBadge(session: session, seat: seat, compact: true)
+            if reveal {
+                WrappedTiles(tiles: p.hand, columns: 7, width: 15)
+            } else {
+                HStack(spacing: 1) {
+                    ForEach(p.hand) { tile in
+                        RoundedRectangle(cornerRadius: 1.5)
+                            .fill(look.tiles.back.color)
+                            .frame(width: 6, height: 11)
+                            .matchedGeometryEffect(id: tile.id, in: look.namespace!)
+                    }
+                }
+            }
+            ForEach(p.melds) { meld in
+                HStack(spacing: 1) {
+                    ForEach(Array(meld.tiles.enumerated()), id: \.element.id) { i, tile in
+                        Piece(tile: tile, faceUp: !(meld.concealed && (i == 0 || i == meld.tiles.count - 1)), width: 17)
+                    }
+                }
+            }
+            if !p.flowers.isEmpty { WrappedTiles(tiles: p.flowers, columns: 6, width: 14) }
+        }
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+    }
+}
+
+// MARK: - The human's side of the table
+
+private struct HumanArea: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+    var tileWidth: CGFloat
+    var rows: Int
+    var tableWidth: CGFloat
+
+    var body: some View {
+        let p = session.game.players[session.seat]
+        VStack(spacing: 5) {
+            HelperStrip(session: session)
+            if rows == 1 {
+                HStack(alignment: .bottom, spacing: 10) {
+                    TableMenu(session: session)
+                    PlayerBadge(session: session, seat: session.seat)
+                    MeldRow(player: p, width: tileWidth * 0.6)
+                    Spacer(minLength: 4)
+                    ActionBar(session: session, compact: false, sort: tableWidth >= 900 ? .labelled : .icon)
+                }
+            } else {
+                HStack(alignment: .center, spacing: 8) {
+                    TableMenu(session: session)
+                    PlayerBadge(session: session, seat: session.seat, compact: true)
+                    ScrollView(.horizontal, showsIndicators: false) { MeldRow(player: p, width: 22) }
+                }
+                ActionBar(session: session, compact: true, sort: .icon)
+            }
+            HandView(session: session, tileWidth: tileWidth, rows: rows)
+        }
+    }
+}
+
+/// The human's concealed tiles. Tap to select, tap again (or drag up) to discard, drag sideways to
+/// rearrange.
+struct HandView: View {
+    var session: GameSession
+    var tileWidth: CGFloat
+    var rows: Int
+
+    var body: some View {
+        let tiles = session.handTiles
+        let drawn = session.drawnTileID
+        let perRow = rows == 1 ? max(tiles.count, 1) : 7
+        VStack(spacing: 4) {
+            ForEach(0..<max(1, (tiles.count + perRow - 1) / perRow), id: \.self) { row in
+                HStack(spacing: 1.5) {
+                    ForEach(tiles.dropFirst(row * perRow).prefix(perRow)) { tile in
+                        HandTile(session: session, tile: tile, width: tileWidth)
+                            .padding(.leading, tile.id == drawn && rows == 1 ? tileWidth * 0.3 : 0)
+                    }
+                }
+            }
+        }
+        .frame(minHeight: TileView.height(for: tileWidth) * CGFloat(rows == 1 ? 1 : 2) + (rows == 1 ? 0 : 4), alignment: .bottom)
+        .padding(.top, tileWidth * 0.3)
+    }
+}
+
+private struct HandTile: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+    var tile: Tile
+    var width: CGFloat
+    @Environment(TableDrag.self) private var table
+    @State private var drag: CGSize = .zero
+    @State private var hovering = false
+
+    var body: some View {
+        let selected = session.selection.contains(tile.id)
+        let hinted = session.hintTileIDs.contains(tile.id)
+        let lift: CGFloat = selected ? -width * 0.28 : (hovering ? -width * 0.08 : 0)
+        Piece(tile: tile, width: width)
+            .overlay {
+                if hinted {
+                    RoundedRectangle(cornerRadius: width * 0.16)
+                        .strokeBorder(look.theme.accent.color, lineWidth: 3)
+                }
+            }
+            .shadow(color: .black.opacity(selected ? 0.35 : 0.18), radius: selected ? 5 : 1.5, y: selected ? 4 : 1)
+            .offset(x: drag.width, y: lift + drag.height)
+            .zIndex(drag == .zero ? 0 : 10)
+            .onHover { hovering = $0 }
+            .onTapGesture { session.tap(tile.id) }
+            // Recognised alongside the single tap rather than instead of it, so raising a tile
+            // never has to wait to find out whether a second tap is coming.
+            .simultaneousGesture(TapGesture(count: 2).onEnded { session.doubleTap(tile.id) })
+            .gesture(
+                DragGesture(minimumDistance: 8, coordinateSpace: .named(TableDrag.space))
+                    .onChanged { value in
+                        drag = value.translation
+                        if session.mode == .discard {
+                            table.active = true
+                            table.overPile = table.pileFrame.contains(value.location)
+                        }
+                    }
+                    .onEnded { value in
+                        let t = value.translation
+                        let canDiscard = session.mode == .discard
+                        // Dropped on the discards, or swiped firmly enough towards them to get there.
+                        let dropped = table.pileFrame.contains(value.location)
+                        let upward = t.height < -width * 0.9 && abs(t.height) > abs(t.width)
+                        let swiped = upward && (table.pileFrame.isEmpty || table.pileFrame.contains(value.predictedEndLocation))
+                        table.end()
+                        withAnimation(.snappy(duration: 0.2)) { drag = .zero }
+                        if canDiscard && (dropped || swiped) {
+                            session.discard(tile.id)
+                        } else if !dropped && abs(t.width) > width * 0.6 && abs(t.width) > abs(t.height) {
+                            session.move(tile.id, by: Int((t.width / (width + 1.5)).rounded()))
+                        }
+                    }
+            )
+            .animation(.snappy(duration: 0.18), value: selected)
+            .animation(.snappy(duration: 0.18), value: hovering)
+            .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
+            .accessibilityIdentifier("hand-tile")
+            .accessibilityHint(session.mode == .discard ? "Raises or lowers the tile. Use the Discard button to throw a raised tile." : "")
+    }
+}
+
+/// "Closest hands" hints: card lines for American play, scoring patterns for Chinese.
+private struct HelperStrip: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+
+    var body: some View {
+        if !session.progress.isEmpty || !session.plans.isEmpty || session.handValue != nil {
+            // Scrolls only when there is too much to show at once.
+            ViewThatFits(in: .horizontal) {
+                chips.frame(maxWidth: .infinity, alignment: .leading)
+                ScrollView(.horizontal, showsIndicators: false) { chips }
+            }
+            .frame(height: 22)
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Closest hands")
+        }
+    }
+
+    private var chips: some View {
+        HStack(spacing: 6) {
+            if let value = session.handValue { HandValueChip(value: value, needed: session.game.pointsToGoOut) }
+            ForEach(session.progress) { p in
+                HStack(spacing: 6) {
+                    CardPatternText(hand: p.hand, size: 12, onDark: true)
+                    Text(p.distance == 0 ? "Mahjong" : "\(p.distance) away")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(look.theme.accent.color)
+                    Text("\(p.hand.value) pts")
+                        .font(.system(size: 11, weight: .medium))
+                        .foregroundStyle(.white.opacity(0.7))
+                }
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Color.black.opacity(0.45), in: Capsule())
+            }
+            ForEach(session.plans) { p in
+                HStack(spacing: 5) {
+                    Text(p.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                    Text(p.tilesAway <= 1 ? (p.tilesAway == 0 ? (session.completeButShort ? "complete, too few points" : "complete") : "ready") : "\(p.tilesAway) away")
+                        .font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(look.theme.accent.color)
+                }
+                .padding(.horizontal, 8).padding(.vertical, 3)
+                .background(Color.black.opacity(0.45), in: Capsule())
+            }
+        }
+        .lineLimit(1)
+        .fixedSize()
+    }
+}
+
+/// What the hand is worth right now: its points if it is complete, or the tiles that would
+/// complete it and what each would score.
+private struct HandValueChip: View {
+    @Environment(\.look) private var look
+    var value: GameSession.HandValue
+    /// The points a hand needs to go out in this match.
+    var needed: Int
+    /// Too few points to go out.
+    private var short: Color { Color(red: 1, green: 0.62, blue: 0.55) }
+
+    var body: some View {
+        HStack(spacing: 6) {
+            switch value {
+            case .complete(let points, let exact):
+                let enough = points >= needed
+                Text("Hand value").foregroundStyle(.white)
+                Text("\(exact ? "" : "at most ")\(points) point\(points == 1 ? "" : "s")" + (enough ? "" : " (\(needed) needed)"))
+                    .foregroundStyle(enough ? look.theme.accent.color : short)
+            case .waiting(let waits, let afterDiscard):
+                Text(afterDiscard ? "Discard it and win on" : "Wins on").foregroundStyle(.white)
+                ForEach(waits) { wait in
+                    HStack(spacing: 3) {
+                        TileView(face: wait.face, width: 13, style: look.tiles)
+                            .opacity(wait.unseen == 0 ? 0.45 : 1)
+                        Text(label(wait))
+                            .foregroundStyle(max(wait.onDiscard, wait.selfDrawn) >= needed ? look.theme.accent.color : short)
+                    }
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("\(wait.face.name()): \(label(wait))")
+                }
+            }
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .padding(.horizontal, 8).padding(.vertical, 2)
+        .background(Color.black.opacity(0.45), in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("hand-value")
+    }
+
+    /// "7, or 9 drawn": the points for claiming the tile, then for drawing it yourself.
+    private func label(_ wait: ChineseWait) -> String {
+        if wait.unseen == 0 { return "none left" }
+        return wait.onDiscard == wait.selfDrawn ? "\(wait.onDiscard)" : "\(wait.onDiscard), or \(wait.selfDrawn) drawn"
+    }
+}
+
+struct BannerView: View {
+    @Environment(\.look) private var look
+    var session: GameSession
+
+    var body: some View {
+        VStack {
+            if let text = session.banner {
+                Text(text)
+                    .font(.system(size: 22, weight: .heavy, design: .rounded))
+                    .foregroundStyle(look.theme.onAccent.color)
+                    .padding(.horizontal, 22).padding(.vertical, 10)
+                    .background(look.theme.accent.color, in: Capsule())
+                    .shadow(color: .black.opacity(0.35), radius: 10, y: 4)
+                    .transition(.scale(scale: 0.7).combined(with: .opacity))
+                    .id(session.bannerTick)
+                    .accessibilityAddTraits(.updatesFrequently)
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .offset(y: -40)
+        .allowsHitTesting(false)
+        .animation(.spring(duration: 0.3), value: session.bannerTick)
+    }
+}
+
+/// The table's menu: rules, winning hands, scores and settings without leaving the game.
+private struct TableMenu: View {
+    @Environment(\.look) private var look
+    @Environment(AppModel.self) private var app
+    var session: GameSession
+
+    var body: some View {
+        @Bindable var settings = app.settings
+        Menu {
+            Button("Winning Hands", systemImage: "list.star") { app.sheet = .reference }
+            Button("Tile Guide", systemImage: "character.book.closed") { app.sheet = .tiles }
+            Button("How to Play", systemImage: "book") { app.sheet = .help }
+            Button("Scores", systemImage: "chart.bar") { app.sheet = .scores }
+            Button("Settings", systemImage: "gearshape") { app.sheet = .settings }
+            Divider()
+            Toggle("Numbers on Tiles", systemImage: "textformat.123", isOn: $settings.showIndices)
+            Divider()
+            Button("Leave Table", systemImage: "rectangle.portrait.and.arrow.right") { app.leaveTable() }
+        } label: {
+            Image(systemName: "line.3.horizontal")
+                .font(.system(size: 16, weight: .bold))
+                .foregroundStyle(look.theme.text.color)
+                .frame(width: 36, height: 36)
+                .background(look.theme.panel.color, in: Circle())
+                .contentShape(Circle())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("Menu")
+    }
+}

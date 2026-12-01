@@ -1,0 +1,75 @@
+# Mahjong
+
+Mahjong for iPhone, iPad and Mac, with Chinese Official and American rules, scoring, and one
+human against three computer players. Swift and SwiftUI only; no third-party code.
+
+## Layout
+
+| Path | What it is |
+| --- | --- |
+| `Mahjong.xcodeproj` | Two app targets: **Mahjong iOS** (iPhone + iPad) and **Mahjong Mac**. |
+| `Apps/iOS`, `Apps/macOS` | App entry points, icons and platform settings. Thin on purpose. |
+| `Apps/iOSUITests` | UI tests that drive the iOS app on a simulator: touch controls, every screen, both orientations. |
+| `MahjongKit/Sources/MahjongCore` | Rules, scoring, the game engine and the computer players. No UI. |
+| `MahjongKit/Sources/MahjongUI` | Every screen, shared by both apps. |
+| `MahjongKit/Sources/MahjongUI/Resources/Sounds` | The sound effects (WAV). |
+| `docs/sound-files.md` | The brief the sound effects were made to, and when each one plays. |
+| `MahjongKit/Sources/Snapshots` | Developer tool that renders screens to PNG files. |
+| `MahjongKit/Tests` | Unit tests for the rules, engine, computer players and theme packs. |
+| `Packs/Sunset.json` | Example theme pack (see below). |
+
+## Build, run, test
+
+Open `Mahjong.xcodeproj` and run either scheme, or from the command line:
+
+```sh
+cd MahjongKit && swift test                      # rules, engine, bots, theme packs
+xcodebuild -project Mahjong.xcodeproj -scheme "Mahjong Mac" build
+xcodebuild -project Mahjong.xcodeproj -scheme "Mahjong iOS" -destination "generic/platform=iOS" CODE_SIGNING_ALLOWED=NO build
+cd MahjongKit && swift run Snapshots /some/folder all    # render tiles, tables and icons to PNG
+
+# UI tests on a simulator (screenshots are attached to the result bundle)
+xcodebuild -project Mahjong.xcodeproj -scheme "Mahjong iOS" \
+  -destination "platform=iOS Simulator,name=iPhone 17" -collect-test-diagnostics never test
+```
+
+Before shipping, change `PRODUCT_BUNDLE_IDENTIFIER` (currently `com.example.mahjong`) and set
+your development team on both targets.
+
+Launch options, handy for demos and screenshots: `--demo chinese|american` deals immediately,
+`--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,
+`--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
+`--sheet newGame|help|reference|tiles|scores|settings` opens a screen. A `--demo` match is never
+saved and does not count towards the statistics.
+
+## How the table is laid out
+
+`GameView` picks a tall layout (a phone held upright) or a wide one (everything else). A wide
+table with room to spare, meaning a Mac window or an iPad but never a phone, scales the
+opponents and the hand with the window and draws the wall (`WallView.swift`) as a ring around
+the discards. `WallLayout` maps the engine's wall array onto the ring, so a drawn tile leaves
+from the right place. Discards have three styles (`DiscardStyle`): tidy (`TidyDiscards.swift`:
+the last ten loose, earlier ones in a chart with counts), one loose pile, or by player.
+`swift run Snapshots <folder> layout` renders the table at phone, iPad and Mac sizes.
+
+## How the game logic is organised
+
+- `Game` is one hand. It is a value type that only changes through `apply(_:by:)`, every action
+  is `Codable`, and the shuffle comes from a seed. `Match` strings hands together and keeps score.
+- `ChineseScorer` scores a finished hand against all 81 patterns and picks the best reading.
+- `AmericanCard` holds the card as data (`CardDefinition`) and expands each line into concrete
+  tile sets. Swapping in a new card means supplying a new `CardDefinition`; nothing else changes.
+- `Bot` chooses actions for the computer players at three skill levels. `Coach` reuses the expert
+  bot for hints.
+- `GameSession` (in MahjongUI) drives a match on screen. It feeds actions into `Game` exactly as
+  a network peer would, which is the seam for adding multiplayer later.
+
+The built-in American card is original to this project. It follows the familiar layout of
+American cards but does not reproduce any published card.
+
+## Theme packs
+
+A pack is a JSON file with `themes` (table colours) and `tileStyles` (tile colours and glyph
+style). Players add one in Settings, from a file or a web address; it is copied into the app's
+Application Support folder. `Packs/Sunset.json` is a working example. Colours are `r g b a`
+values from 0 to 1.

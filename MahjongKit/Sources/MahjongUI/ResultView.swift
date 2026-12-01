@@ -1,0 +1,208 @@
+import SwiftUI
+import MahjongCore
+
+/// Shown when a hand ends: who won, with what, and how the points moved.
+struct ResultView: View {
+    @Environment(\.look) private var look
+    @Environment(AppModel.self) private var app
+    var session: GameSession
+    /// A short, wide screen (a phone on its side): lay the card out in two columns.
+    var wide = false
+
+    var body: some View {
+        let result = session.game.result
+        Group {
+            if wide {
+                HStack(alignment: .center, spacing: 18) {
+                    VStack(spacing: 10) {
+                        header(result)
+                        details(result)
+                    }
+                    .frame(maxWidth: .infinity)
+                    VStack(spacing: 12) {
+                        payments(result)
+                        matchOutcome
+                        footer
+                    }
+                    .frame(width: 290)
+                }
+                .frame(maxWidth: 780)
+            } else {
+                VStack(spacing: 14) {
+                    header(result)
+                    details(result)
+                    payments(result)
+                    matchOutcome
+                    footer
+                }
+                .frame(maxWidth: 560)
+            }
+        }
+        .padding(wide ? 16 : 20)
+        .background(.background, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .shadow(color: .black.opacity(0.4), radius: 24, y: 10)
+    }
+
+    /// The winning tiles and what they scored. Scrolls only when it cannot all be shown.
+    @ViewBuilder private func details(_ result: HandResult?) -> some View {
+        if let result, let winner = result.winner {
+            let content = VStack(spacing: 12) {
+                winningHand(session.game.players[winner], result: result)
+                if let id = result.cardHandID {
+                    CardPatternText(hand: Game.card.hand(id), size: 16)
+                }
+                scoreLines(result)
+            }
+            ViewThatFits(in: .vertical) {
+                content
+                ScrollView { content }
+            }
+        }
+    }
+
+    @ViewBuilder private func header(_ result: HandResult?) -> some View {
+        VStack(spacing: 4) {
+            if let winner = result?.winner {
+                Text(winner == session.seat ? "You win!" : "\(session.name(winner)) wins")
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                Text(subtitle(result!))
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            } else {
+                Text("Wall game")
+                    .font(.system(size: 28, weight: .heavy, design: .rounded))
+                Text("The wall ran out before anyone went out. No points change hands.")
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+                    .multilineTextAlignment(.center)
+            }
+        }
+    }
+
+    private func subtitle(_ r: HandResult) -> String {
+        let how = r.loser.map { "on \($0 == session.seat ? "your" : session.name($0) + "'s") discard" } ?? "by self-draw"
+        return "\(r.headline) \(how)"
+    }
+
+    private func winningHand(_ p: PlayerState, result: HandResult) -> some View {
+        let tiles = p.hand.sorted { ($0.face, $0.id) < ($1.face, $1.id) }
+        return VStack(spacing: 6) {
+            ViewThatFits(in: .horizontal) {
+                handRow(p, tiles, result, width: 30)
+                handRow(p, tiles, result, width: 22)
+                handRow(p, tiles, result, width: 16)
+            }
+            if !p.flowers.isEmpty {
+                HStack(spacing: 1) {
+                    ForEach(p.flowers) { TileView(face: $0.face, width: 20, style: look.tiles, showIndex: look.showIndex, american: look.american) }
+                }
+            }
+        }
+    }
+
+    private func handRow(_ p: PlayerState, _ tiles: [Tile], _ result: HandResult, width: CGFloat) -> some View {
+        HStack(spacing: width * 0.3) {
+            ForEach(p.melds) { meld in
+                HStack(spacing: 1) {
+                    ForEach(meld.tiles) { TileView(face: $0.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american) }
+                }
+            }
+            HStack(spacing: 1) {
+                ForEach(tiles) { t in
+                    TileView(face: t.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american)
+                        .overlay {
+                            if t.id == result.winningTile?.id {
+                                RoundedRectangle(cornerRadius: width * 0.16).strokeBorder(Color.orange, lineWidth: 2.5)
+                            }
+                        }
+                }
+            }
+        }
+    }
+
+    private func scoreLines(_ result: HandResult) -> some View {
+        VStack(spacing: 0) {
+            ForEach(result.lines) { line in
+                HStack(alignment: .firstTextBaseline) {
+                    Text(line.name).font(.system(size: 15, weight: .semibold))
+                    Text(line.detail).font(.system(size: 13)).foregroundStyle(.secondary)
+                    Spacer()
+                    Text("\(line.points)").font(.system(size: 15, weight: .semibold).monospacedDigit())
+                }
+                .padding(.vertical, 4)
+                Divider()
+            }
+            HStack {
+                Text("Hand value").font(.system(size: 15, weight: .bold))
+                Spacer()
+                Text("\(result.points)").font(.system(size: 17, weight: .heavy).monospacedDigit())
+            }
+            .padding(.top, 6)
+        }
+    }
+
+    private func payments(_ result: HandResult?) -> some View {
+        Grid(horizontalSpacing: 14, verticalSpacing: 4) {
+            GridRow {
+                ForEach(0..<4, id: \.self) { s in
+                    Text(session.name(s)).font(.system(size: 13, weight: .semibold)).lineLimit(1)
+                }
+            }
+            GridRow {
+                ForEach(0..<4, id: \.self) { s in
+                    let pay = result?.payments[s] ?? 0
+                    Text(pay > 0 ? "+\(pay)" : "\(pay)")
+                        .font(.system(size: 15, weight: .bold).monospacedDigit())
+                        .foregroundStyle(pay > 0 ? Color.green : pay < 0 ? Color.red : Color.secondary)
+                }
+            }
+            GridRow {
+                ForEach(0..<4, id: \.self) { s in
+                    Text("\(session.match.scores[s])").font(.system(size: 13).monospacedDigit()).foregroundStyle(.secondary)
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .padding(10)
+        .background(Color.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 12))
+        .accessibilityElement(children: .contain)
+    }
+
+    @ViewBuilder private var matchOutcome: some View {
+        if session.match.isOver {
+            let first = session.match.standings[0]
+            Text(first == session.seat ? "You won the match!" : "\(session.name(first)) won the match")
+                .font(.system(size: 15, weight: .bold))
+        }
+    }
+
+    @ViewBuilder private var footer: some View {
+        let next = Group {
+            if session.match.isOver {
+                Button { app.leaveTable() } label: { Text("Finish").lineLimit(1).frame(maxWidth: wide ? .infinity : nil) }
+            } else {
+                Button { session.nextHand() } label: { Text("Next Hand").lineLimit(1).frame(maxWidth: wide ? .infinity : nil) }
+            }
+        }
+        .buttonStyle(.borderedProminent)
+        .controlSize(.large)
+        .keyboardShortcut(.defaultAction)
+        let others = Group {
+            Button { withAnimation(.snappy) { session.showResult = false } } label: { Text("View Table").lineLimit(1).fixedSize() }
+            Button { app.sheet = .scores } label: { Text("Scores").lineLimit(1).fixedSize() }
+        }
+        .buttonStyle(.bordered)
+        if wide {
+            VStack(spacing: 8) {
+                next
+                HStack(spacing: 8) { others }
+            }
+        } else {
+            HStack(spacing: 8) {
+                others
+                Spacer(minLength: 4)
+                next
+            }
+        }
+    }
+}

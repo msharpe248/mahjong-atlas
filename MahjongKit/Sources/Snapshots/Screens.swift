@@ -1,0 +1,207 @@
+#if os(macOS)
+import SwiftUI
+import MahjongCore
+import MahjongUI
+
+@MainActor enum Screens {
+    /// A match advanced by the bots until it is the human's turn with some action on the table.
+    static func midGame(_ rules: RuleSet, seed: UInt64, minDiscards: Int, stopIn phase: Phase = .turn) -> Match {
+        var match = Match(config: MatchConfig(rules: rules, hands: 4), seed: seed)
+        var rng = SeededRNG(seed: seed)
+        var game = match.game
+        var steps = 0
+        while game.phase != .finished && steps < 2000 {
+            steps += 1
+            let discards = game.players.reduce(0) { $0 + $1.discards.count }
+            if game.phase == phase && game.seatsToAct.contains(0) && (discards >= minDiscards || phase == .charleston) { break }
+            guard let seat = game.seatsToAct.first else { break }
+            let action = Bot(level: .expert).decide(game, seat: seat, rng: &rng)
+            _ = try? game.apply(action, by: seat)
+        }
+        match.game = game
+        return match
+    }
+
+    static func table(_ app: AppModel, _ match: Match, size: CGSize, result: Bool = false) -> some View {
+        let session = GameSession(match: match, settings: app.settings, persists: false)
+        session.showResult = result
+        return GameView(session: session)
+            .environment(app)
+            .frame(width: size.width, height: size.height)
+    }
+
+    static func renderAll(to out: String, which: String) {
+        let app = AppModel()
+        let mac = CGSize(width: 1200, height: 780)
+        let phoneWide = CGSize(width: 852, height: 393)
+        let phoneTall = CGSize(width: 393, height: 780)
+        if which == "all" || which == "table" {
+            let chinese = midGame(.chinese, seed: 21, minDiscards: 40)
+            render(table(app, chinese, size: mac), to: out + "/table-chinese-mac.png", scale: 1)
+            render(table(app, chinese, size: phoneWide), to: out + "/table-chinese-phone-wide.png")
+            render(table(app, chinese, size: phoneTall), to: out + "/table-chinese-phone-tall.png")
+            let american = midGame(.american, seed: 5, minDiscards: 30)
+            render(table(app, american, size: mac), to: out + "/table-american-mac.png", scale: 1)
+            render(table(app, midGame(.american, seed: 5, minDiscards: 0, stopIn: .charleston), size: phoneTall), to: out + "/table-charleston-phone-tall.png")
+        }
+        if which == "all" || which == "layout" {
+            // The table at a range of window and screen sizes, early and late in a hand.
+            let sizes: [(String, CGSize)] = [
+                ("mac-min", CGSize(width: 900, height: 620)), ("mac", CGSize(width: 1240, height: 820)),
+                ("mac-large", CGSize(width: 1920, height: 1080)), ("ipad-wide", CGSize(width: 1180, height: 820)),
+                ("ipad-tall", CGSize(width: 820, height: 1180)),
+            ]
+            let stages: [(String, Match)] = [
+                ("early", midGame(.chinese, seed: 21, minDiscards: 7)),
+                ("late", midGame(.chinese, seed: 33, minDiscards: 70)),
+                ("american", midGame(.american, seed: 5, minDiscards: 45)),
+            ]
+            for (name, size) in sizes {
+                for (stage, match) in stages {
+                    render(table(app, match, size: size), to: out + "/layout-\(name)-\(stage).png", scale: 1)
+                }
+            }
+        }
+        if which == "all" || which == "styles" {
+            // The other ways of laying out the discards, and the table without the wall.
+            let match = midGame(.chinese, seed: 33, minDiscards: 70)
+            let size = CGSize(width: 1240, height: 820)
+            let (style, wall) = (app.settings.discardStyle, app.settings.showWall)
+            for other in DiscardStyle.allCases {
+                app.settings.discardStyle = other
+                render(table(app, match, size: size), to: out + "/style-\(other.rawValue).png", scale: 1)
+            }
+            app.settings.showWall = false
+            app.settings.discardStyle = .tidy
+            render(table(app, match, size: size), to: out + "/style-tidy-no-wall.png", scale: 1)
+            (app.settings.discardStyle, app.settings.showWall) = (style, wall)
+        }
+        if which == "all" || which == "value" {
+            // The hand-value readout: asked about a tile that would complete the hand for too
+            // few points, and then holding the complete hand after taking it for a chow.
+            let filler = TileFace.parse("147m 258p 369s ESWN")
+            var game = Game(rules: .chinese,
+                            hands: [TileFace.parse("11m 24p 456p 456s 789s"), filler, filler, TileFace.parse("3p 147m 258p 369s ESW")],
+                            wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1p 1p"), dealer: 3)
+            if let three = game.players[3].hand.first(where: { $0.face == TileFace.parse("3p")[0] }) {
+                _ = try? game.apply(.discard(three.id), by: 3)
+            }
+            var match = Match(config: MatchConfig(rules: .chinese, hands: 1), seed: 7)
+            match.game = game
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/value-offered-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/value-offered-phone-tall.png")
+            render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/value-offered-phone-wide.png")
+            if let chow = game.claimOptions(for: 0).first(where: { if case .chow = $0 { true } else { false } }) {
+                _ = try? game.apply(.claim(chow), by: 0)
+            }
+            match.game = game
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/value-complete-mac.png", scale: 1)
+            // And once that tile is thrown, waiting for the next player.
+            if let tile = game.players[0].hand.first { _ = try? game.apply(.discard(tile.id), by: 0) }
+            match.game = game
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/value-waiting-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 852, height: 393)), to: out + "/value-waiting-phone-wide.png")
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/value-waiting-phone-tall.png")
+        }
+        if which == "all" || which == "result" {
+            var done = midGame(.chinese, seed: 21, minDiscards: 10_000)
+            done.recordResult()
+            render(table(app, done, size: mac, result: true), to: out + "/result-chinese-mac.png", scale: 1)
+        }
+    }
+}
+#endif
+
+#if os(macOS)
+/// The app icon: three tiles fanned on felt. `inset` leaves the margin macOS icons need.
+struct IconArt: View {
+    var mac: Bool
+
+    var body: some View {
+        let size: CGFloat = 1024
+        let plate: CGFloat = mac ? 824 : 1024
+        ZStack {
+            RoundedRectangle(cornerRadius: mac ? 185 : 0, style: .continuous)
+                .fill(RadialGradient(colors: [Color(red: 0.22, green: 0.58, blue: 0.42), Color(red: 0.06, green: 0.25, blue: 0.18)],
+                                     center: UnitPoint(x: 0.5, y: 0.4), startRadius: 0, endRadius: plate * 0.75))
+                .frame(width: plate, height: plate)
+                .shadow(color: .black.opacity(mac ? 0.3 : 0), radius: 18, y: 10)
+            ZStack {
+                tile(.dragon(.green), angle: -16, x: -0.2, y: 0.02)
+                tile(.dragon(.white), angle: 16, x: 0.2, y: 0.02)
+                tile(.dragon(.red), angle: 0, x: 0, y: -0.03)
+            }
+            .frame(width: plate, height: plate)
+        }
+        .frame(width: size, height: size)
+    }
+
+    func tile(_ face: TileFace, angle: Double, x: CGFloat, y: CGFloat) -> some View {
+        let plate: CGFloat = mac ? 824 : 1024
+        return TileView(face: face, width: plate * 0.36, style: .ivory)
+            .shadow(color: .black.opacity(0.35), radius: plate * 0.025, y: plate * 0.015)
+            .rotationEffect(.degrees(angle), anchor: .bottom)
+            .offset(x: x * plate, y: y * plate)
+    }
+}
+
+extension Screens {
+    static func renderIcons(to out: String) {
+        render(IconArt(mac: false), to: out + "/icon-ios-1024.png", scale: 1)
+        render(IconArt(mac: true), to: out + "/icon-mac-1024.png", scale: 1)
+    }
+}
+#endif
+
+#if os(macOS)
+extension Screens {
+    /// Plays a real session to the end of a hand, with the coach standing in for the human, and
+    /// renders a few frames on the way. This exercises the same code path as the running app.
+    static func playThrough(_ rules: RuleSet, to out: String) {
+        let app = AppModel()
+        app.settings.speed = .fast
+        app.settings.sound = false
+        app.startMatch(MatchConfig(rules: rules, hands: 2))
+        guard let session = app.session else { print("no session"); return }
+        session.start()
+        var humanMoves = 0, frames = 0
+        let deadline = Date().addingTimeInterval(240)
+        var hands = 0
+        while Date() < deadline {
+            RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            if session.mode == .finished {
+                if !session.showResult { continue }
+                hands += 1
+                let r = session.game.result
+                print("hand \(hands) (\(rules)): winner \(r?.winner.map(String.init) ?? "none"), points \(r?.points ?? 0), scores \(session.match.scores), human moves \(humanMoves)")
+                render(GameView(session: session).environment(app).frame(width: 1200, height: 780), to: out + "/play-\(rules)-result-\(hands).png", scale: 1)
+                if session.match.isOver { break }
+                session.nextHand()
+                continue
+            }
+            guard session.mode != .waiting else { continue }
+            session.requestHint()
+            guard let hint = session.hint else { print("no hint in mode \(session.mode)"); break }
+            humanMoves += 1
+            if humanMoves % 12 == 3 && frames < 3 {
+                frames += 1
+                render(GameView(session: session).environment(app).frame(width: 1200, height: 780), to: out + "/play-\(rules)-\(frames).png", scale: 1)
+            }
+            switch hint {
+            case .discard(let id): session.discard(id)
+            case .declareWin: session.declareWin()
+            case .concealedKong(let f): session.kong(f, concealed: true)
+            case .addKong(let f): session.kong(f, concealed: false)
+            case .exchangeJoker(let id, let owner, let index):
+                if let x = session.turnOptions.jokerExchanges.first(where: { $0.handTileID == id && $0.owner == owner && $0.meldIndex == index }) { session.exchange(x) }
+            case .claim(let c): session.claim(c)
+            case .charlestonPass: session.passCharleston()
+            case .charlestonVote(let yes): session.vote(yes)
+            case .courtesyOffer(let n): session.offerCourtesy(n)
+            }
+        }
+        print("played \(hands) hand(s) of \(rules); match over: \(session.match.isOver)")
+        app.leaveTable()
+    }
+}
+#endif

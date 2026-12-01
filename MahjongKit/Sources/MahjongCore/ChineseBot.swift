@@ -1,0 +1,362 @@
+import Foundation
+
+/// A scoring pattern the computer player can aim for, with a way to measure how far away it is.
+struct ChineseGoal: Sendable {
+    struct RequiredSet: Sendable {
+        /// true = chow, false = pung, nil = loose tiles that can never be melded.
+        var chow: Bool?
+        var face: Int
+        var tiles: [Int]
+    }
+
+    enum Kind: Sendable {
+        case plain
+        /// Specific sets, plus `free` unconstrained sets and a pair.
+        case template([RequiredSet], free: Int)
+        /// Any hand built only from the allowed tiles.
+        case filter(mask: [Bool], pungsOnly: Bool)
+        case sevenPairs
+        case thirteenOrphans
+        case honorsAndKnitted(mask: [Bool])
+    }
+
+    var name: String
+    /// Rough points the finished hand is worth, including the small extras that usually come along.
+    var value: Int
+    var kind: Kind
+    /// Simple enough for a beginner to chase.
+    var basic = false
+
+    var weight: Double { value <= 1 ? 0 : 5 * log2(Double(value)) }
+    var isReal: Bool { value >= 6 }
+
+    static let all: [ChineseGoal] = {
+        var g: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 1, kind: .plain, basic: true)]
+        func chow(_ suit: Int, _ start: Int) -> RequiredSet {
+            let f = suit * 9 + start
+            return RequiredSet(chow: true, face: f, tiles: [f, f + 1, f + 2])
+        }
+        func pung(_ f: Int) -> RequiredSet { RequiredSet(chow: false, face: f, tiles: [f, f, f]) }
+        func add(_ name: String, _ value: Int, _ sets: [RequiredSet], basic: Bool = false) {
+            g.append(ChineseGoal(name: name, value: value, kind: .template(sets, free: 4 - sets.count), basic: basic))
+        }
+        func mask(_ allowed: (Int) -> Bool) -> [Bool] { (0..<34).map(allowed) }
+        let perms = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
+
+        for r in 0...6 { add("Mixed Triple Chow", 8, [chow(0, r), chow(1, r), chow(2, r)], basic: true) }
+        for p in perms { add("Mixed Straight", 8, [chow(p[0], 0), chow(p[1], 3), chow(p[2], 6)]) }
+        for s in 0..<3 { add("Pure Straight", 16, [chow(s, 0), chow(s, 3), chow(s, 6)], basic: true) }
+        for p in perms { for r in 0...4 { add("Mixed Shifted Chows", 6, [chow(p[0], r), chow(p[1], r + 1), chow(p[2], r + 2)]) } }
+        for s in 0..<3 {
+            for r in 0...4 { add("Pure Shifted Chows", 16, [chow(s, r), chow(s, r + 1), chow(s, r + 2)]) }
+            for r in 0...2 { add("Pure Shifted Chows", 16, [chow(s, r), chow(s, r + 2), chow(s, r + 4)]) }
+            for r in 0...6 { add("Pure Triple Chow", 24, [chow(s, r), chow(s, r), chow(s, r)]) }
+            for r in 0...6 { add("Pure Shifted Pungs", 24, [pung(s * 9 + r), pung(s * 9 + r + 1), pung(s * 9 + r + 2)]) }
+        }
+        for p in perms { for r in 0...6 { add("Mixed Shifted Pungs", 8, [pung(p[0] * 9 + r), pung(p[1] * 9 + r + 1), pung(p[2] * 9 + r + 2)]) } }
+        for r in 0...8 { add("Triple Pung", 16, [pung(r), pung(9 + r), pung(18 + r)]) }
+        for set in ChineseScorer.knittedSets {
+            g.append(ChineseGoal(name: "Knitted Straight", value: 12,
+                                 kind: .template([RequiredSet(chow: nil, face: -1, tiles: set)], free: 1)))
+            g.append(ChineseGoal(name: "Honors and Knitted Tiles", value: 12,
+                                 kind: .honorsAndKnitted(mask: mask { $0 >= 27 || set.contains($0) })))
+        }
+        for s in 0..<3 {
+            g.append(ChineseGoal(name: "Full Flush", value: 24, kind: .filter(mask: mask { $0 / 9 == s }, pungsOnly: false), basic: true))
+            g.append(ChineseGoal(name: "Half Flush", value: 8, kind: .filter(mask: mask { $0 / 9 == s || $0 >= 27 }, pungsOnly: false), basic: true))
+        }
+        g.append(ChineseGoal(name: "All Pungs", value: 8, kind: .filter(mask: mask { _ in true }, pungsOnly: true), basic: true))
+        func ranks(_ r: ClosedRange<Int>) -> [Bool] { mask { $0 < 27 && r.contains($0 % 9 + 1) } }
+        g.append(ChineseGoal(name: "Upper Four", value: 12, kind: .filter(mask: ranks(6...9), pungsOnly: false)))
+        g.append(ChineseGoal(name: "Lower Four", value: 12, kind: .filter(mask: ranks(1...4), pungsOnly: false)))
+        g.append(ChineseGoal(name: "Upper Tiles", value: 24, kind: .filter(mask: ranks(7...9), pungsOnly: false)))
+        g.append(ChineseGoal(name: "Middle Tiles", value: 24, kind: .filter(mask: ranks(4...6), pungsOnly: false)))
+        g.append(ChineseGoal(name: "Lower Tiles", value: 24, kind: .filter(mask: ranks(1...3), pungsOnly: false)))
+        g.append(ChineseGoal(name: "All Terminals and Honors", value: 32,
+                             kind: .filter(mask: mask { $0 >= 27 || $0 % 9 == 0 || $0 % 9 == 8 }, pungsOnly: true)))
+        g.append(ChineseGoal(name: "Seven Pairs", value: 24, kind: .sevenPairs, basic: true))
+        g.append(ChineseGoal(name: "Thirteen Orphans", value: 88, kind: .thirteenOrphans))
+        return g
+    }()
+}
+
+/// What a Chinese hand is working toward, for hints and the helper panel.
+public struct ChinesePlan: Sendable, Identifiable {
+    public var name: String
+    public var tilesAway: Int
+    public var id: String { name }
+}
+
+struct ChineseBrain {
+    struct State {
+        var counts: [Int]
+        var melds: [ChineseMeld]
+    }
+
+    let level: BotLevel
+    let game: Game
+    let seat: Seat
+    /// Copies of each face this player has not seen yet.
+    let unseen: [Int]
+    let discarded: [Int]
+    let goals: [ChineseGoal]
+
+    init(level: BotLevel, game: Game, seat: Seat) {
+        self.level = level
+        self.game = game
+        self.seat = seat
+        var seen = [Int](repeating: 0, count: 34)
+        var discarded = [Int](repeating: 0, count: 34)
+        for (s, p) in game.players.enumerated() {
+            for t in p.discards { seen[t.face.index] += 1; discarded[t.face.index] += 1 }
+            for m in p.melds where !m.concealed || s == seat { for t in m.tiles { seen[t.face.index] += 1 } }
+        }
+        for t in game.players[seat].hand where t.face.index < 34 { seen[t.face.index] += 1 }
+        self.unseen = seen.map { max(0, 4 - $0) }
+        self.discarded = discarded
+        self.goals = level == .beginner ? ChineseGoal.all.filter(\.basic) : ChineseGoal.all
+    }
+
+    var state: State {
+        let p = game.players[seat]
+        return State(counts: p.hand.map(\.face).counts34, melds: p.melds.map {
+            ChineseMeld($0.kind == .chow ? .chow : $0.kind == .pung ? .pung : .kong, $0.face, concealed: $0.concealed)
+        })
+    }
+
+    // MARK: Evaluation
+
+    /// Tiles still needed to finish `goal`, or nil if it is out of reach.
+    func distance(_ goal: ChineseGoal, _ s: State) -> Int? {
+        let careful = level == .expert
+        switch goal.kind {
+        case .plain:
+            return Shanten.standard(s.counts, need: 4 - s.melds.count)
+        case .template(let sets, let free):
+            var required = sets
+            var freeLeft = free
+            for m in s.melds {
+                if let i = required.firstIndex(where: { $0.chow == (m.kind == .chow) && $0.face == m.face.index }) {
+                    required.remove(at: i)
+                } else if freeLeft > 0 {
+                    freeLeft -= 1
+                } else {
+                    return nil
+                }
+            }
+            var c = s.counts
+            var missing = 0
+            var short: [(tile: Int, n: Int)] = []
+            for set in required {
+                for t in set.tiles {
+                    if c[t] > 0 { c[t] -= 1; continue }
+                    missing += 1
+                    if let i = short.firstIndex(where: { $0.tile == t }) { short[i].n += 1 } else { short.append((t, 1)) }
+                }
+            }
+            if missing > 5 { return nil }
+            if careful && short.contains(where: { unseen[$0.tile] < $0.n }) { return nil }
+            return missing + Shanten.standard(c, need: freeLeft)
+        case .filter(let mask, let pungsOnly):
+            for m in s.melds {
+                if pungsOnly && m.kind == .chow { return nil }
+                let f = m.face.index
+                if !mask[f] || (m.kind == .chow && !(mask[f + 1] && mask[f + 2])) { return nil }
+            }
+            var c = s.counts
+            for i in 0..<34 where !mask[i] { c[i] = 0 }
+            return Shanten.standard(c, need: 4 - s.melds.count, pungsOnly: pungsOnly)
+        case .sevenPairs:
+            return s.melds.isEmpty ? Shanten.sevenPairs(s.counts) : nil
+        case .thirteenOrphans:
+            guard s.melds.isEmpty else { return nil }
+            if careful && ChineseScorer.orphans.contains(where: { s.counts[$0] == 0 && unseen[$0] == 0 }) { return nil }
+            return Shanten.thirteenOrphans(s.counts)
+        case .honorsAndKnitted(let mask):
+            guard s.melds.isEmpty else { return nil }
+            return 14 - (0..<34).reduce(0) { $0 + (mask[$1] && s.counts[$1] > 0 ? 1 : 0) }
+        }
+    }
+
+    /// Relaxed scoring: any complete hand can go out, so a plain hand is worth chasing.
+    var relaxed: Bool { game.pointsToGoOut <= 1 }
+    func counts(_ goal: ChineseGoal) -> Bool {
+        if goal.isReal { return true }
+        if case .plain = goal.kind { return relaxed }
+        return false
+    }
+
+    func utility(_ goal: ChineseGoal, _ d: Int) -> Double {
+        // Under relaxed scoring a plain hand is as good a target as an 8-point pattern.
+        let weight = relaxed && !goal.isReal ? max(goal.weight, 15) : goal.weight
+        return weight - 10 * Double(d)
+    }
+
+    /// Tiles that would complete the hand for at least 8 points, weighted by how many are left.
+    func validOuts(_ s: State) -> Int {
+        var faces: [TileFace] = []
+        for i in 0..<34 { faces += Array(repeating: TileFace(index: i), count: s.counts[i]) }
+        var outs = 0
+        for w in ChineseScorer.winningFaces(s.counts, melds: s.melds.count) where unseen[w] > 0 {
+            let win = ChineseWin(concealed: faces + [TileFace(index: w)], melds: s.melds, winningTile: TileFace(index: w),
+                                 selfDrawn: false, seatWind: game.seatWind(seat), prevalentWind: game.prevalentWind,
+                                 flowers: game.players[seat].flowers.count)
+            if let score = ChineseScorer.score(win), game.canGoOut(score) { outs += unseen[w] }
+        }
+        return outs
+    }
+
+    /// How good a hand is, looking only at the given goals. Works for 13- and 14-tile hands alike.
+    func value(_ s: State, goals candidates: [ChineseGoal]) -> Double {
+        var best = -1000.0
+        var ready = false
+        var distances: [(ChineseGoal, Int)] = []
+        for g in candidates {
+            guard let d = distance(g, s) else { continue }
+            distances.append((g, d))
+            if d <= 1 { ready = true }
+            best = max(best, utility(g, d))
+        }
+        guard ready, level != .beginner, s.counts.reduce(0, +) % 3 == 1 else { return best }
+        let outs = validOuts(s)
+        if outs > 0 { return 30 + Double(min(outs, 12)) }
+        // Ready, but nothing left would score 8 points: treat the ready goals as further away.
+        return distances.reduce(-1000.0) { max($0, utility($1.0, $1.1) - ($1.1 <= 1 ? 8 : 0)) }
+    }
+
+    /// The goals worth considering for this hand, most promising first.
+    func shortlist(_ s: State, limit: Int = 10) -> [ChineseGoal] {
+        let scored = goals.compactMap { g in distance(g, s).map { (g, utility(g, $0)) } }
+            .sorted { $0.1 > $1.1 }
+        var out = Array(scored.prefix(limit).map(\.0))
+        if !out.contains(where: { if case .plain = $0.kind { true } else { false } }) { out.append(goals[0]) }
+        return out
+    }
+
+    func keepValue(_ f: Int, _ c: [Int]) -> Double {
+        if f >= 27 {
+            if c[f] >= 2 { return 1 }
+            let special = f >= 31 || f == 27 + game.seatWind(seat).rawValue || f == 27 + game.prevalentWind.rawValue
+            return special ? 0.3 : 0
+        }
+        let pos = f % 9
+        var v = [0.1, 0.25, 0.4, 0.5, 0.5, 0.5, 0.4, 0.25, 0.1][pos]
+        if c[f] >= 2 { v += 0.4 }
+        if pos > 0 && c[f - 1] > 0 { v += 0.3 }
+        if pos < 8 && c[f + 1] > 0 { v += 0.3 }
+        return v
+    }
+
+    /// Every distinct tile that could be discarded, best choice first.
+    func rankDiscards(_ s: State, rng: inout SeededRNG) -> [(face: Int, value: Double)] {
+        let candidates = shortlist(s)
+        var threat = 0.0
+        if level == .expert {
+            if (0..<4).contains(where: { $0 != seat && game.players[$0].melds.count >= 3 }) {
+                threat = 1
+            } else if game.wall.count < 24 {
+                threat = 0.4
+            }
+        }
+        let far = (distance(goals[0], s) ?? 9) >= 3
+        var out: [(face: Int, value: Double)] = []
+        for f in 0..<34 where s.counts[f] > 0 {
+            var next = s
+            next.counts[f] -= 1
+            var v = value(next, goals: candidates) - keepValue(f, s.counts)
+            if threat > 0 && discarded[f] == 0 { v -= threat * (far ? 4 : 1) * (f >= 27 ? 0.5 : 1) }
+            if level == .beginner { v += Double.random(in: 0..<7, using: &rng) }
+            out.append((f, v))
+        }
+        return out.sorted { $0.value > $1.value }
+    }
+
+    // MARK: Decisions
+
+    func decide(_ rng: inout SeededRNG) -> Action {
+        switch game.phase {
+        case .turn: return turn(&rng)
+        case .claims, .robKong: return .claim(claim(&rng))
+        default: return .claim(.pass)
+        }
+    }
+
+    func turn(_ rng: inout SeededRNG) -> Action {
+        let options = game.turnOptions(for: seat) ?? TurnOptions()
+        if options.canWin { return .declareWin }
+        let s = state
+        let ranked = rankDiscards(s, rng: &rng)
+        let bestNow = ranked.first?.value ?? -1000
+        let candidates = shortlist(s)
+        for face in options.concealedKongs {
+            var next = s
+            next.counts[face.index] = 0
+            next.melds.append(ChineseMeld(.kong, face, concealed: true))
+            if value(next, goals: candidates) >= bestNow - 1 { return .concealedKong(face) }
+        }
+        for face in options.addKongs {
+            var next = s
+            next.counts[face.index] -= 1
+            if value(next, goals: candidates) >= bestNow - 1 { return .addKong(face) }
+        }
+        let hand = game.players[seat].hand
+        let face = ranked.first.map { TileFace(index: $0.face) } ?? hand[hand.count - 1].face
+        return .discard(hand.last { $0.face == face }!.id)
+    }
+
+    func claim(_ rng: inout SeededRNG) -> Claim {
+        let options = game.claimOptions(for: seat)
+        if options.contains(.win) { return .win }
+        guard let tile = game.claimWindow?.tile, game.phase == .claims else { return .pass }
+        let s = state
+        let candidates = shortlist(s, limit: 12)
+        let now = value(s, goals: candidates)
+        if now >= 30 { return .pass }   // already waiting on a valid win
+        let before = candidates.map { distance($0, s) }
+        let margin: Double = level == .beginner ? 2 : 5
+        var best: (claim: Claim, value: Double)?
+        for option in options {
+            var next = s
+            let f = tile.face.index
+            switch option {
+            case .pung:
+                next.counts[f] -= 2
+                next.melds.append(ChineseMeld(.pung, tile.face))
+            case .kong:
+                next.counts[f] -= 3
+                next.melds.append(ChineseMeld(.kong, tile.face))
+            case .chow(let ids):
+                let faces = game.players[seat].hand.filter { ids.contains($0.id) }.map(\.face)
+                for x in faces { next.counts[x.index] -= 1 }
+                next.melds.append(ChineseMeld(.chow, min(tile.face, faces.min()!)))
+            default:
+                continue
+            }
+            var after = -1000.0
+            for (i, g) in candidates.enumerated() {
+                // A beginner will happily open the hand for no points; better players will not.
+                guard counts(g) || level == .beginner else { continue }
+                guard let was = before[i], let d = distance(g, next), d < was else { continue }
+                var u = utility(g, d)
+                if g.value < 8 && !relaxed { u -= 3 }
+                after = max(after, u)
+            }
+            if after >= now + margin && after > (best?.value ?? -1000) { best = (option, after) }
+        }
+        return best?.claim ?? .pass
+    }
+
+    /// The patterns this hand is closest to, for the helper panel.
+    func plans(limit: Int) -> [ChinesePlan] {
+        let s = state
+        var seen = Set<String>()
+        var out: [ChinesePlan] = []
+        let scored = ChineseGoal.all.compactMap { g in distance(g, s).map { (g, $0) } }
+            .sorted { utility($0.0, $0.1) > utility($1.0, $1.1) }
+        for (g, d) in scored where seen.insert(g.name).inserted {
+            out.append(ChinesePlan(name: g.name, tilesAway: d))
+            if out.count == limit { break }
+        }
+        return out
+    }
+}

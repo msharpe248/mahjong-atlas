@@ -1,0 +1,380 @@
+import Foundation
+import Testing
+import MahjongCore
+@testable import MahjongUI
+
+@Suite struct GameSessionTests {
+    /// A session on the human's turn with 14 tiles, with nothing saved to disk and no sound.
+    @MainActor private func session(doubleTap: Bool = true) -> GameSession {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.doubleTapToDiscard = doubleTap
+        // Seed 7 seats the human as East, so the hand starts on their turn.
+        let match = Match(config: MatchConfig(rules: .chinese, hands: 1), seed: 7)
+        return GameSession(match: match, settings: settings, persists: false)
+    }
+
+    @Test @MainActor func tappingRaisesThenLowersATile() {
+        let s = session()
+        #expect(s.mode == .discard)
+        let id = s.handTiles[0].id, t0 = Date(timeIntervalSince1970: 1000)
+        s.tap(id, at: t0)
+        #expect(s.selection == [id])
+        s.tap(id, at: t0.addingTimeInterval(2))
+        #expect(s.selection.isEmpty, "a second, unhurried tap lowers the tile")
+        #expect(s.handTiles.count == 14, "and never discards it")
+    }
+
+    @Test @MainActor func tappingAnotherTileMovesTheSelection() {
+        let s = session()
+        let a = s.handTiles[0].id, b = s.handTiles[1].id, t0 = Date(timeIntervalSince1970: 1000)
+        s.tap(a, at: t0)
+        s.tap(b, at: t0.addingTimeInterval(0.1))
+        #expect(s.selection == [b])
+        #expect(s.handTiles.count == 14)
+    }
+
+    @Test @MainActor func doubleTappingARaisedTileDiscardsIt() {
+        let s = session()
+        let id = s.handTiles[3].id, t0 = Date(timeIntervalSince1970: 1000)
+        s.tap(id, at: t0)
+        #expect(s.selection == [id])
+        s.tap(id, at: t0.addingTimeInterval(3))
+        s.tap(id, at: t0.addingTimeInterval(3.15))
+        #expect(!s.handTiles.contains { $0.id == id }, "the tile has been discarded")
+        #expect(s.game.pile.last?.id == id)
+        s.stop()
+    }
+
+    /// On iOS a double tap arrives as one tap followed by the double-tap gesture.
+    @Test @MainActor func doubleTapGestureOnARaisedTileDiscardsIt() {
+        let s = session()
+        let id = s.handTiles[3].id, t0 = Date(timeIntervalSince1970: 1000)
+        s.tap(id, at: t0)
+        #expect(s.selection == [id])
+        s.tap(id, at: t0.addingTimeInterval(3))
+        s.doubleTap(id, at: t0.addingTimeInterval(3.2))
+        #expect(!s.handTiles.contains { $0.id == id }, "the tile has been discarded")
+        s.stop()
+    }
+
+    @Test @MainActor func doubleTapGestureOnALoweredTileOnlyRaisesIt() {
+        let s = session()
+        let id = s.handTiles[3].id, t0 = Date(timeIntervalSince1970: 1000)
+        s.tap(id, at: t0)
+        s.doubleTap(id, at: t0.addingTimeInterval(0.2))
+        #expect(s.selection == [id])
+        #expect(s.handTiles.count == 14)
+    }
+
+    /// Whichever order the two reports of the same double tap arrive in, it is acted on once.
+    @Test @MainActor func aDoubleTapReportedTwiceIsHandledOnce() {
+        let s = session()
+        let id = s.handTiles[3].id, t0 = Date(timeIntervalSince1970: 1000)
+        s.tap(id, at: t0)
+        s.doubleTap(id, at: t0.addingTimeInterval(0.2))
+        s.tap(id, at: t0.addingTimeInterval(0.21))
+        #expect(s.selection == [id], "the stray second tap must not lower the tile again")
+
+        let other = s.handTiles[5].id
+        s.tap(other, at: t0.addingTimeInterval(10))
+        s.tap(other, at: t0.addingTimeInterval(10.2))
+        s.doubleTap(other, at: t0.addingTimeInterval(10.21))
+        #expect(s.selection == [other])
+        #expect(s.handTiles.count == 14)
+    }
+
+    @Test @MainActor func doubleTappingALoweredTileOnlyRaisesIt() {
+        let s = session()
+        let id = s.handTiles[3].id, t0 = Date(timeIntervalSince1970: 1000)
+        s.tap(id, at: t0)
+        s.tap(id, at: t0.addingTimeInterval(0.15))
+        #expect(s.selection == [id])
+        #expect(s.handTiles.count == 14)
+    }
+
+    @Test @MainActor func doubleTapCanBeSwitchedOff() {
+        let s = session(doubleTap: false)
+        let id = s.handTiles[3].id, t0 = Date(timeIntervalSince1970: 1000)
+        s.tap(id, at: t0)
+        s.tap(id, at: t0.addingTimeInterval(3))
+        s.tap(id, at: t0.addingTimeInterval(3.1))
+        #expect(s.handTiles.count == 14)
+        #expect(s.selection == [id])
+    }
+
+    // MARK: Advanced calling
+
+    /// An advanced-play session in which seat 3 has just discarded the 5 Bamboo and the human
+    /// (seat 0, next in turn) is being asked about it.
+    @MainActor private func askedAboutFiveBamboo(holding hand: String) throws -> GameSession {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.advancedCalls = true
+        let filler = TileFace.parse("147m 258p 369s ESWN")
+        var game = Game(rules: .chinese,
+                        hands: [TileFace.parse(hand), filler, filler, TileFace.parse("5s 147m 258p 369s ESW")],
+                        wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1p 1p"), dealer: 3)
+        game.alwaysAsked = [0]
+        let five = try #require(game.players[3].hand.first { $0.face == TileFace.parse("5s")[0] })
+        try game.apply(.discard(five.id), by: 3)
+        var match = Match(config: MatchConfig(rules: .chinese, hands: 1), seed: 7)
+        match.game = game
+        return GameSession(match: match, settings: settings, persists: false)
+    }
+
+    @Test @MainActor func advancedPlayerIsAskedAboutATileTheyCannotUse() throws {
+        let s = try askedAboutFiveBamboo(holding: "19m 19p 19s ESWN CFP")
+        #expect(s.advanced)
+        #expect(s.mode == .claim, "asked even though nothing can be claimed")
+        #expect(s.claimOptions.isEmpty)
+        for call in [GameSession.Call.pung, .kong, .chow, .mahjong] {
+            s.call(call)
+            #expect(s.notice != nil, "\(call) should be refused")
+            #expect(s.mode == .claim, "a refused call leaves the window open")
+        }
+        s.claim(.pass)
+        #expect(s.mode == .discard, "passing as the next player means drawing")
+        #expect(s.notice == nil)
+        s.stop()
+    }
+
+    @Test @MainActor func advancedPlayerCanCallAChowTheySpotted() throws {
+        let s = try askedAboutFiveBamboo(holding: "46s 19m 19p ESWN CFP")
+        s.call(.pung)
+        #expect(s.notice != nil)
+        s.call(.chow)
+        #expect(s.game.players[0].melds.first?.kind == .chow)
+        #expect(s.mode == .discard)
+        s.stop()
+    }
+
+    @Test @MainActor func announcingAChowWithSeveralPossibilitiesAsksWhich() throws {
+        let s = try askedAboutFiveBamboo(holding: "3467s 19m 19p ESWN C")
+        s.call(.chow)
+        #expect(s.callChoices.count == 3, "34-5, 4-5-6 and 5-67")
+        #expect(s.game.players[0].melds.isEmpty, "nothing is claimed until one is chosen")
+        s.claim(s.callChoices[0])
+        #expect(s.game.players[0].melds.first?.kind == .chow)
+        #expect(s.callChoices.isEmpty)
+        s.stop()
+    }
+
+    @Test @MainActor func stayingSilentPassesWhenTheWindowRunsOut() async throws {
+        let s = try askedAboutFiveBamboo(holding: "46s 19m 19p ESWN CFP")
+        s.fastForDemo = true   // a 0.05 second window
+        s.start()
+        #expect(s.callWindow != nil)
+        // Wait for the window to run out and the turn to come round (longer on a busy machine).
+        for _ in 0..<100 where s.mode != .discard { try await Task.sleep(for: .milliseconds(50)) }
+        #expect(s.mode == .discard, "the chance to chow has gone and the player has drawn instead")
+        #expect(s.game.players[0].melds.isEmpty)
+        #expect(s.callWindow == nil)
+        s.stop()
+    }
+
+    @Test @MainActor func advancedCallsOnYourOwnTurnAreRefusedWhenNotPossible() {
+        let s = session()
+        s.advancedOverride = true
+        s.call(.mahjong)
+        #expect(s.notice != nil)
+        s.call(.kong)
+        #expect(s.notice == "You have no kong to declare.")
+        #expect(s.handTiles.count == 14)
+        #expect(s.mode == .discard)
+    }
+
+    // MARK: A complete hand that is short of points
+
+    /// Seat 3 has just discarded the 3 Dots, which would complete the human's hand of four
+    /// chows and a pair, but for too few points to go out.
+    @MainActor private func offeredThreeDots(advanced: Bool = false) throws -> GameSession {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.advancedCalls = advanced
+        let filler = TileFace.parse("147m 258p 369s ESWN")
+        var game = Game(rules: .chinese,
+                        hands: [TileFace.parse("11m 24p 456p 456s 789s"), filler, filler, TileFace.parse("3p 147m 258p 369s ESW")],
+                        wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1p 1p"), dealer: 3)
+        if advanced { game.alwaysAsked = [0] }
+        let three = try #require(game.players[3].hand.first { $0.face == TileFace.parse("3p")[0] })
+        try game.apply(.discard(three.id), by: 3)
+        var match = Match(config: MatchConfig(rules: .chinese, hands: 1), seed: 7)
+        match.game = game
+        return GameSession(match: match, settings: settings, persists: false)
+    }
+
+    @Test @MainActor func aTileThatCompletesTheHandForTooFewPointsIsExplained() throws {
+        let s = try offeredThreeDots()
+        #expect(s.mode == .claim)
+        #expect(!s.claimOptions.contains(.win), "seven points is not enough to go out")
+        #expect(s.shortfall == "The 3 Dots would complete your hand, but for only 7 points. You need 8 to go out.")
+        #expect(!s.completeButShort, "the hand is not complete until the tile is taken")
+    }
+
+    @Test @MainActor func aCompleteHandShortOfPointsSaysSoAfterTheChow() throws {
+        let s = try offeredThreeDots()
+        s.claim(try #require(s.claimOptions.first { if case .chow = $0 { true } else { false } }))
+        #expect(s.mode == .discard)
+        #expect(!s.turnOptions.canWin)
+        // Taking the chow opens the hand, which costs the points for keeping it concealed.
+        #expect(s.shortfall == "Your hand is complete, but worth at most 5 points. You need 8 to go out.")
+        #expect(s.completeButShort)
+        s.discard(s.handTiles[0].id)
+        #expect(s.shortfall == nil)
+        s.stop()
+    }
+
+    @Test @MainActor func advancedPlayDoesNotVolunteerTheExplanation() throws {
+        let s = try offeredThreeDots(advanced: true)
+        #expect(s.mode == .claim)
+        #expect(s.shortfall == nil)
+        s.call(.mahjong)
+        #expect(s.notice == "That hand is worth only 7 points. You need 8 to go out.")
+        s.stop()
+    }
+
+    @Test func drawingTheSameTileYourselfWouldHaveBeenEnough() {
+        func score(selfDrawn: Bool) -> ChineseScore? {
+            ChineseScorer.score(ChineseWin(
+                concealed: TileFace.parse("11m 24p 456p 456s 789s 3p"), melds: [], winningTile: TileFace.parse("3p")[0],
+                selfDrawn: selfDrawn, seatWind: .south, prevalentWind: .east, flowers: 0,
+                isLastTile: false, isReplacement: false, isRobbingKong: false, isFourthTile: false))
+        }
+        #expect(score(selfDrawn: false)?.points == 7)
+        #expect(score(selfDrawn: true)?.isValidWin == true)
+    }
+
+    // MARK: Hand value and sorting
+
+    @Test @MainActor func aWaitingHandShowsWhatEachWinningTileWouldScore() throws {
+        let s = try offeredThreeDots()
+        guard case .waiting(let waits, let afterDiscard) = s.handValue else {
+            Issue.record("expected a waiting hand, got \(String(describing: s.handValue))")
+            return
+        }
+        #expect(!afterDiscard)
+        #expect(waits.map(\.face) == TileFace.parse("3p"))
+        #expect(waits[0].onDiscard == 7, "one short of going out on a discard")
+        #expect(waits[0].selfDrawn >= 8, "but enough if drawn")
+        #expect(waits[0].unseen == 3, "one of the four is the discard on the table")
+    }
+
+    @Test @MainActor func aCompleteHandShowsItsPoints() throws {
+        let s = try offeredThreeDots()
+        s.claim(try #require(s.claimOptions.first { if case .chow = $0 { true } else { false } }))
+        #expect(s.handValue == .complete(points: 5, exact: false))
+        s.stop()
+    }
+
+    /// The human is East and has just drawn the East Wind onto a waiting hand.
+    @MainActor private func drewEastOntoAWaitingHand(helper: Bool = true) -> GameSession {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.showHelper = helper
+        let filler = TileFace.parse("147m 258p 369s ESWN")
+        let game = Game(rules: .chinese, hands: [TileFace.parse("11m 24p 456p 456s 789s"), filler, filler, filler],
+                        wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1p E"), dealer: 0)
+        var match = Match(config: MatchConfig(rules: .chinese, hands: 1), seed: 7)
+        match.game = game
+        return GameSession(match: match, settings: settings, persists: false)
+    }
+
+    @Test @MainActor func raisingATileShowsWhatDiscardingItWouldLeaveYouWaitingFor() throws {
+        let s = drewEastOntoAWaitingHand()
+        #expect(s.mode == .discard)
+        #expect(s.handValue == nil, "fourteen tiles that are not a complete hand have no value yet")
+        let east = try #require(s.handTiles.first { $0.face == TileFace.parse("E")[0] })
+        s.tap(east.id)
+        guard case .waiting(let waits, let afterDiscard) = s.handValue else {
+            Issue.record("expected the waits after discarding East")
+            return
+        }
+        #expect(afterDiscard)
+        #expect(waits.map(\.face) == TileFace.parse("3p"))
+        // Raising a tile the hand needs leaves nothing to wait for.
+        let five = try #require(s.handTiles.first { $0.face == TileFace.parse("5s")[0] })
+        s.tap(five.id)
+        #expect(s.handValue == nil)
+    }
+
+    @Test @MainActor func theHandValueBelongsToTheHelper() {
+        let s = drewEastOntoAWaitingHand(helper: false)
+        s.tap(s.handTiles.first { $0.face == TileFace.parse("E")[0] }!.id)
+        #expect(s.handValue == nil)
+    }
+
+    @Test @MainActor func theHandCanBeSortedWhenItIsNotYourTurn() throws {
+        let s = try offeredThreeDots()
+        #expect(s.mode == .claim)
+        let sorted = s.handTiles.map(\.id)
+        s.move(sorted[0], by: 5)
+        #expect(s.handTiles.map(\.id) != sorted)
+        s.sortHand()
+        #expect(s.handTiles.map(\.id) == sorted)
+    }
+
+    @Test @MainActor func relaxedScoringOffersMahjongAndExplainsNothing() throws {
+        let s = try offeredThreeDots()
+        var game = s.game
+        game.minimumPoints = 0
+        var match = s.match
+        match.game = game
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        let relaxed = GameSession(match: match, settings: settings, persists: false)
+        #expect(relaxed.claimOptions.contains(.win))
+        #expect(relaxed.shortfall == nil)
+        relaxed.claim(.win)
+        #expect(relaxed.game.result?.winner == 0)
+        relaxed.stop()
+    }
+
+    /// The human holds 6 6 7 8 of Bamboo and `discarder` throws a 6 of Bamboo.
+    @MainActor private func sixBambooThrown(by discarder: Seat) throws -> GameSession {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        let filler = TileFace.parse("147m 258p 369p ESWN")
+        var hands = [TileFace.parse("6678s 19m 19p ESWN C"), filler, filler, filler]
+        hands[discarder] = TileFace.parse("6s 147m 258p 39p ESWN")
+        var game = Game(rules: .chinese, hands: hands, wall: TileFace.parse("9p 9p 9p 9p 1p 1p 1p 1p"), dealer: discarder)
+        let six = try #require(game.players[discarder].hand.first { $0.face == TileFace.parse("6s")[0] })
+        try game.apply(.discard(six.id), by: discarder)
+        var match = Match(config: MatchConfig(rules: .chinese, hands: 1), seed: 7)
+        match.game = game
+        return GameSession(match: match, settings: settings, persists: false)
+    }
+
+    @Test @MainActor func aMissingChowIsExplainedWhenTheTileCameFromTheWrongPlayer() throws {
+        // Mei sits after the human, so her discard can be punged but not chowed.
+        let s = try sixBambooThrown(by: 1)
+        #expect(s.mode == .claim)
+        #expect(s.claimOptions == [.pung])
+        #expect(s.shortfall == "No chow: you can only chow a discard from Sofia, the player before you.")
+    }
+
+    @Test @MainActor func noExplanationWhenTheChowIsOnOffer() throws {
+        let s = try sixBambooThrown(by: 3)
+        #expect(s.claimOptions.contains(.pung))
+        #expect(s.claimOptions.contains { if case .chow = $0 { true } else { false } })
+        #expect(s.shortfall == nil)
+    }
+}

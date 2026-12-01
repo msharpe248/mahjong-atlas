@@ -1,0 +1,90 @@
+import Foundation
+
+public struct MatchConfig: Codable, Sendable, Equatable {
+    public var rules: RuleSet
+    /// Number of hands in the match. Sixteen is a full Chinese game (four rounds).
+    public var hands: Int
+    /// Skill of the computer players in seats 1–3.
+    public var botLevels: [BotLevel]
+    public var names: [String]
+    /// American only: play the Charleston before each hand.
+    public var charleston: Bool
+    /// Chinese only: the points a hand needs to go out. `nil` is the official 8; 0 is relaxed
+    /// scoring, where any complete hand may go out. Optional so that saved matches and settings
+    /// from before this option still load.
+    public var minimumPoints: Int?
+
+    public init(rules: RuleSet, hands: Int = 4,
+                botLevels: [BotLevel] = [.intermediate, .intermediate, .intermediate],
+                names: [String] = ["You", "Mei", "Arthur", "Sofia"], charleston: Bool = true,
+                minimumPoints: Int? = nil) {
+        self.rules = rules
+        self.hands = hands
+        self.botLevels = botLevels
+        self.names = names
+        self.charleston = charleston
+        self.minimumPoints = minimumPoints
+    }
+
+    /// Relaxed scoring: any complete hand may go out, whatever it is worth.
+    public var relaxedScoring: Bool {
+        get { minimumPoints == 0 }
+        set { minimumPoints = newValue ? 0 : nil }
+    }
+}
+
+public struct HandRecord: Codable, Sendable, Identifiable {
+    public var number: Int
+    public var dealer: Seat
+    public var prevalentWind: Wind
+    public var result: HandResult
+    public var scoresAfter: [Int]
+    public var id: Int { number }
+}
+
+/// A series of hands with a running score. Seat 0 is the local human player.
+public struct Match: Codable, Sendable {
+    public let config: MatchConfig
+    public private(set) var scores = [0, 0, 0, 0]
+    /// 1-based number of the hand in progress.
+    public private(set) var handNumber = 1
+    public private(set) var history: [HandRecord] = []
+    public var game: Game
+    let seed: UInt64
+    let firstDealer: Seat
+
+    public init(config: MatchConfig, seed: UInt64) {
+        self.config = config
+        self.seed = seed
+        var rng = SeededRNG(seed: seed)
+        self.firstDealer = Int.random(in: 0..<4, using: &rng)
+        self.game = Game(rules: config.rules, dealer: firstDealer, prevalentWind: .east, seed: seed &+ 1,
+                         charleston: config.charleston)
+        self.game.minimumPoints = config.minimumPoints
+    }
+
+    public var currentHandRecorded: Bool { history.last?.number == handNumber }
+    public var isOver: Bool { handNumber >= config.hands && currentHandRecorded }
+
+    /// Adds the finished hand to the score sheet. Safe to call more than once.
+    public mutating func recordResult() {
+        guard game.phase == .finished, let result = game.result, !currentHandRecorded else { return }
+        for s in 0..<4 { scores[s] += result.payments[s] }
+        history.append(HandRecord(number: handNumber, dealer: game.dealer, prevalentWind: game.prevalentWind,
+                                  result: result, scoresAfter: scores))
+    }
+
+    /// Deals the next hand. The deal passes to the next seat every hand; the round wind changes
+    /// every four hands.
+    public mutating func startNextHand() {
+        guard currentHandRecorded, !isOver else { return }
+        handNumber += 1
+        let n = handNumber - 1
+        game = Game(rules: config.rules, dealer: (firstDealer + n) % 4, prevalentWind: Wind(rawValue: (n / 4) % 4)!,
+                    seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston)
+        game.minimumPoints = config.minimumPoints
+    }
+
+    /// Seats ordered from first place to last.
+    public var standings: [Seat] { (0..<4).sorted { (scores[$0], -$0) > (scores[$1], -$1) } }
+}

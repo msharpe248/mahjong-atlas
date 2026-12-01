@@ -1,0 +1,831 @@
+import SwiftUI
+import Foundation
+import Observation
+import MahjongCore
+
+/// Runs a match on screen: applies the human's actions, lets the computer players take their
+/// turns at a watchable pace, and keeps the presentation state (selection, hints, banners).
+///
+/// The session only ever talks to `Game` through `apply(_:by:)`, the same door a remote player's
+/// actions would come through, so adding network play later means swapping where actions come
+/// from rather than rewriting this class.
+@MainActor @Observable
+public final class GameSession {
+    public enum Mode: Equatable {
+        case waiting
+        case discard
+        case claim
+        case charlestonPass(count: Int, blind: Bool)
+        case vote
+        case courtesyOffer
+        case finished
+    }
+
+    public private(set) var match: Match
+    public let seat: Seat = 0
+    /// Selected tile ids in the human's hand.
+    public private(set) var selection: [Int] = []
+    public private(set) var hint: Action?
+    public private(set) var banner: String?
+    public private(set) var bannerTick = 0
+    public private(set) var feedbackTick = 0
+    public var showResult = false
+    /// Display order of the human's hand (tile ids).
+    public private(set) var order: [Int] = []
+    public private(set) var plans: [ChinesePlan] = []
+    public private(set) var progress: [AmericanCard.Progress] = []
+
+    /// Demo mode: the coach plays the human seat too.
+    public var autoplay = false
+    var fastForDemo = false
+
+    // Advanced calling: nothing is pointed out, the player announces what they want.
+
+    /// What a player can announce in advanced play.
+    public enum Call: Equatable { case chow, pung, kong, expose, joker, mahjong }
+
+    /// Forces advanced calling on or off for this session only (a launch option for tests).
+    var advancedOverride: Bool?
+    /// The player calls tiles unprompted: every call button is always offered, every discard
+    /// gets the same short window, and a call that is not possible is refused.
+    public var advanced: Bool { advancedOverride ?? settings.advancedCalls }
+    /// What the player's hand is worth as it stands (Chinese rules), for the helper strip.
+    public enum HandValue: Equatable {
+        /// A complete hand, and its points. `exact` is false just after claiming a tile, when
+        /// the points depend on which tile is counted as the winning one.
+        case complete(points: Int, exact: Bool)
+        /// One tile from complete: the tiles that finish it and what each scores. `afterDiscard`
+        /// means "once the raised tile has been thrown".
+        case waiting([ChineseWait], afterDiscard: Bool)
+    }
+
+    /// The value of the hand, when it has one: it is complete, or one tile from complete. Part
+    /// of the closest-hands helper, so `nil` when that is switched off.
+    public var handValue: HandValue? {
+        guard settings.showHelper, !isAmerican, game.phase != .finished, game.phase != .charleston else { return nil }
+        let hand = game.players[seat].hand
+        if hand.count % 3 == 2 {
+            // Holding a tile to discard: complete, or waiting once something is thrown.
+            if let score = game.chineseScore(for: seat) { return .complete(points: score.points, exact: true) }
+            if game.lastDrawnID == nil, let score = game.chineseValueAsHeld(for: seat) {
+                return .complete(points: score.points, exact: false)
+            }
+            guard mode == .discard, selection.count == 1 else { return nil }
+            let waits = game.chineseWaits(for: seat, discarding: selection[0])
+            return waits.isEmpty ? nil : .waiting(waits, afterDiscard: true)
+        }
+        let waits = game.chineseWaits(for: seat)
+        return waits.isEmpty ? nil : .waiting(waits, afterDiscard: false)
+    }
+
+    /// Chinese rules: why a hand that is complete, or that the offered tile would complete,
+    /// cannot go out. Worked out after every move.
+    private var shortfallText: String?
+    /// The explanation to show the player. Advanced play leaves them to work it out, and to be
+    /// told only when they call.
+    public var shortfall: String? { advanced ? nil : shortfallText }
+    /// The hand is complete in shape but cannot go out.
+    public var completeButShort: Bool { shortfallText != nil && mode == .discard }
+    /// Why the last call was refused. Clears itself after a few seconds.
+    public private(set) var notice: String?
+    /// The ways to make the call just announced, when there is more than one (which chow, or
+    /// how many jokers to use).
+    public private(set) var callChoices: [Claim] = []
+    /// The window for calling the current discard: when it opened and how long it stays open.
+    public private(set) var callWindow: (start: Date, duration: TimeInterval)?
+    private var timedTileID: Int?
+    private var callTask: Task<Void, Never>?
+    private var noticeTask: Task<Void, Never>?
+
+    private let settings: AppSettings
+    private let sound = SoundPlayer()
+    /// Called with every sound effect the session asks for (for tests).
+    var onSound: ((SoundPlayer.Effect) -> Void)?
+    /// The hand has just been dealt and the table has not been shown yet: play the deal.
+    var freshDeal = false
+    /// Whether the hand was one tile from mahjong when last looked at.
+    private var wasReady = false
+    /// The discard the player has been prompted about.
+    private var promptedTileID: Int?
+    private var jingleTask: Task<Void, Never>?
+    private var rng: SeededRNG
+    private var stepTask: Task<Void, Never>?
+    private var bannerTask: Task<Void, Never>?
+    private var statsRecordedFor = 0
+    let persists: Bool
+    /// The previous tap on a hand tile, used to recognise a double tap.
+    private var lastTap: (id: Int, time: Date, wasRaised: Bool, finished: Bool)?
+    /// Two taps on the same tile closer together than this count as a double tap.
+    static let doubleTapInterval: TimeInterval = 0.4
+
+    /// - Parameter persists: Save the match to disk after every move and count its results in
+    ///   the player's statistics. Demos and tests pass `false`.
+    public init(match: Match, settings: AppSettings, persists: Bool = true) {
+        self.match = match
+        self.settings = settings
+        self.persists = persists
+        self.rng = SeededRNG(seed: UInt64(truncatingIfNeeded: match.handNumber &* 7907 &+ match.history.count &+ 17))
+        if match.currentHandRecorded { statsRecordedFor = match.handNumber }
+        wasReady = true   // no cue for a hand that was already ready when the table was opened
+        refresh()
+        wasReady = isReady
+    }
+
+    public var game: Game { match.game }
+    public var config: MatchConfig { match.config }
+    public var isAmerican: Bool { match.config.rules == .american }
+
+    public func name(_ seat: Seat) -> String { match.config.names[seat] }
+
+    // MARK: What the human can do right now
+
+    public var mode: Mode {
+        if game.phase == .finished { return .finished }
+        guard game.seatsToAct.contains(seat) else { return .waiting }
+        switch game.phase {
+        case .turn: return .discard
+        case .claims, .robKong: return .claim
+        case .charleston:
+            guard let c = game.charleston else { return .waiting }
+            switch c.step {
+            case .vote: return .vote
+            case .courtesyOffer: return .courtesyOffer
+            case .courtesyPass: return .charlestonPass(count: c.agreed[seat], blind: false)
+            default: return .charlestonPass(count: 3, blind: c.step.allowsBlind)
+            }
+        case .finished: return .finished
+        }
+    }
+
+    public var turnOptions: TurnOptions { game.turnOptions(for: seat) ?? TurnOptions() }
+    public var claimOptions: [Claim] { game.claimOptions(for: seat) }
+
+    public var handTiles: [Tile] {
+        let hand = game.players[seat].hand
+        let byID = Dictionary(uniqueKeysWithValues: hand.map { ($0.id, $0) })
+        return order.compactMap { byID[$0] }
+    }
+
+    /// The tile just drawn, shown slightly apart from the rest of the hand.
+    public var drawnTileID: Int? {
+        guard game.phase == .turn, game.current == seat, let id = game.lastDrawnID, order.last == id else { return nil }
+        return id
+    }
+
+    /// Tile ids the current hint points at.
+    public var hintTileIDs: [Int] {
+        switch hint {
+        case .discard(let id): [id]
+        case .charlestonPass(let ids): ids
+        case .exchangeJoker(let id, _, _): [id]
+        case .claim(.chow(let ids)), .claim(.expose(let ids)): ids
+        default: []
+        }
+    }
+
+    public var hintText: String? {
+        guard let hint else { return nil }
+        let hand = game.players[seat].hand
+        func tileName(_ id: Int) -> String { hand.first { $0.id == id }?.face.name(american: isAmerican) ?? "tile" }
+        switch hint {
+        case .discard(let id): return "Discard the \(tileName(id))"
+        case .declareWin: return "Declare Mahjong!"
+        case .concealedKong(let f), .addKong(let f): return "Declare a kong of \(f.name(american: isAmerican))"
+        case .exchangeJoker(let id, let owner, _): return "Swap your \(tileName(id)) for \(name(owner))'s joker"
+        case .claim(.pass): return "Let this one go"
+        case .claim(.win): return "Call Mahjong!"
+        case .claim(.pung): return "Call Pung"
+        case .claim(.kong): return "Call Kong"
+        case .claim(.chow): return "Call Chow with the marked tiles"
+        case .claim(.expose(let ids)): return "Call it for a \(Meld.Kind.ofSize(ids.count + 1).title.lowercased())"
+        case .charlestonPass(let ids): return ids.isEmpty ? "Pass nothing" : "Pass the marked tiles"
+        case .charlestonVote(let yes): return yes ? "Keep going: your hand still needs work" : "Stop here: your hand is taking shape"
+        case .courtesyOffer(let n): return n == 0 ? "Offer no tiles" : "Offer \(n)"
+        }
+    }
+
+    // MARK: Human input
+
+    /// Starts the computer players moving. Call once the table is on screen.
+    public func start() {
+        if freshDeal {
+            freshDeal = false
+            play(.deal)
+        }
+        advance()
+    }
+
+    public func stop() {
+        jingleTask?.cancel()
+        stepTask?.cancel()
+        bannerTask?.cancel()
+        callTask?.cancel()
+        noticeTask?.cancel()
+    }
+
+    /// A tap or click on a tile in the hand.
+    ///
+    /// On your turn a tap raises the tile and a second tap lowers it again. Double-tapping a
+    /// raised tile discards it; double-tapping a lowered one just raises it, so a tile is never
+    /// thrown away without first being seen raised.
+    ///
+    /// A double tap reaches the session differently on different systems: as two quick calls
+    /// here, or as one call here followed by `doubleTap`. Both arrive at the same result.
+    public func tap(_ id: Int, at time: Date = .now) {
+        guard game.players[seat].hand.contains(where: { $0.id == id }) else { return }
+        let before = selection
+        // A soft tick when a tile goes up or down (but not when the tap ended in a discard).
+        defer { if selection != before, game.players[seat].hand.contains(where: { $0.id == id }) { play(.select) } }
+        switch mode {
+        case .discard:
+            if let last = lastTap, last.id == id, time.timeIntervalSince(last.time) < Self.doubleTapInterval {
+                // The second tap of a double tap. The first one has already toggled the tile.
+                if !last.finished { finishDoubleTap(id, wasRaised: last.wasRaised, at: last.time) }
+                return
+            }
+            let raised = selection == [id]
+            lastTap = (id, time, raised, false)
+            selection = raised ? [] : [id]
+        case .charlestonPass(let count, _):
+            if let i = selection.firstIndex(of: id) {
+                selection.remove(at: i)
+            } else if selection.count < count, let t = game.players[seat].hand.first(where: { $0.id == id }), !t.face.isJoker {
+                selection.append(id)
+            }
+        default:
+            selection = selection == [id] ? [] : [id]
+        }
+    }
+
+    /// The system recognised a double tap or double click on a tile in the hand.
+    public func doubleTap(_ id: Int, at time: Date = .now) {
+        guard mode == .discard, game.players[seat].hand.contains(where: { $0.id == id }) else { return }
+        if let last = lastTap, last.id == id, time.timeIntervalSince(last.time) < 1 {
+            // The first tap was handled by `tap` and toggled the tile; go by how it stood before.
+            if !last.finished { finishDoubleTap(id, wasRaised: last.wasRaised, at: last.time) }
+        } else {
+            finishDoubleTap(id, wasRaised: selection == [id], at: time)
+        }
+    }
+
+    private func finishDoubleTap(_ id: Int, wasRaised: Bool, at time: Date) {
+        lastTap = (id, time, wasRaised, true)
+        if wasRaised && settings.doubleTapToDiscard {
+            discard(id)
+        } else {
+            selection = [id]
+        }
+    }
+
+    // MARK: Advanced calling
+
+    /// The player announces a call. If it is possible it is made; if not it is refused with a
+    /// reason, and nothing else happens.
+    public func call(_ call: Call) {
+        switch mode {
+        case .claim: callDiscard(call)
+        case .discard: callOnTurn(call)
+        default: break
+        }
+    }
+
+    private func callDiscard(_ call: Call) {
+        guard let w = game.claimWindow else { return }
+        let options = claimOptions
+        let tile = w.tile.face.name(american: isAmerican)
+        if call != .mahjong && game.phase == .robKong {
+            refuse("A tile added to a kong can only be taken to go out.")
+            return
+        }
+        func choose(_ matching: [Claim], otherwise reason: String) {
+            if matching.isEmpty {
+                refuse(reason)
+            } else if matching.count == 1 {
+                claim(matching[0])
+            } else {
+                // Announced; now say which. The window stays open until they choose.
+                callChoices = matching
+                notice = nil
+                stopCallWindow()
+            }
+        }
+        switch call {
+        case .mahjong:
+            if options.contains(.win) { claim(.win) } else { refuse(whyNotMahjong(on: w.tile)) }
+        case .pung:
+            choose(options.filter { $0 == .pung }, otherwise: "To pung the \(tile) you need two of them in your hand.")
+        case .kong:
+            choose(options.filter { $0 == .kong }, otherwise: "To kong the \(tile) you need three of them in your hand.")
+        case .chow:
+            let before = (seat + 3) % 4
+            let reason = w.from == before
+                ? "You have no two tiles that make a run with the \(tile)."
+                : "You can only chow from \(name(before)), the player before you."
+            choose(options.filter { if case .chow = $0 { true } else { false } }, otherwise: reason)
+        case .expose:
+            let reason = w.tile.face.isJoker ? "A discarded joker is dead and cannot be called."
+                : "You cannot call the \(tile) for a pung, kong or quint."
+            choose(options.filter { if case .expose = $0 { true } else { false } }, otherwise: reason)
+        case .joker:
+            refuse("Jokers can only be swapped on your own turn.")
+        }
+    }
+
+    private func callOnTurn(_ call: Call) {
+        let o = turnOptions
+        let hand = game.players[seat].hand
+        let raised = selection.count == 1 ? hand.first { $0.id == selection[0] } : nil
+        switch call {
+        case .mahjong:
+            if o.canWin { declareWin() } else { refuse(whyNotMahjong(on: nil)) }
+        case .kong:
+            let kongs = o.concealedKongs.map { (face: $0, concealed: true) } + o.addKongs.map { (face: $0, concealed: false) }
+            if kongs.isEmpty {
+                refuse("You have no kong to declare.")
+            } else if let raised {
+                if let k = kongs.first(where: { $0.face == raised.face }) {
+                    kong(k.face, concealed: k.concealed)
+                } else {
+                    refuse("The raised tile is not part of a kong.")
+                }
+            } else if kongs.count == 1 {
+                kong(kongs[0].face, concealed: kongs[0].concealed)
+            } else {
+                refuse("Raise one of the tiles you want to kong, then press Kong.")
+            }
+        case .joker:
+            let swaps = o.jokerExchanges
+            if swaps.isEmpty {
+                refuse("None of your tiles can replace a joker in an exposure.")
+            } else if let raised {
+                let ids = Set(hand.filter { $0.face == raised.face }.map(\.id))
+                if let x = swaps.first(where: { ids.contains($0.handTileID) }) {
+                    exchange(x)
+                } else {
+                    refuse("The raised tile cannot replace a joker in an exposure.")
+                }
+            } else if swaps.count == 1 {
+                exchange(swaps[0])
+            } else {
+                refuse("Raise the tile you want to swap for a joker, then press Joker.")
+            }
+        case .chow, .pung, .expose:
+            refuse("You can only call another player's discard.")
+        }
+    }
+
+    private func whyNotMahjong(on claimed: Tile?) -> String {
+        let with = claimed.map { "The \($0.face.name(american: isAmerican)) does not complete" } ?? "You do not hold"
+        if isAmerican {
+            return claimed == nil ? "Your tiles do not match a hand on the card." : "\(with) a hand on the card."
+        }
+        if let score = game.chineseScore(for: seat, claimed: claimed, robbing: game.phase == .robKong), !game.canGoOut(score) {
+            return "That hand is worth only \(score.points) point\(score.points == 1 ? "" : "s"). You need \(game.pointsToGoOut) to go out."
+        }
+        return claimed == nil ? "\(with) a complete hand." : "\(with) your hand."
+    }
+
+    private func refuse(_ reason: String) {
+        notice = reason
+        if settings.haptics { feedbackTick += 1 }
+        noticeTask?.cancel()
+        noticeTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(3.5))
+            if !Task.isCancelled { withAnimation { self?.notice = nil } }
+        }
+    }
+
+    private func stopCallWindow() {
+        callTask?.cancel()
+        callTask = nil
+        callWindow = nil
+    }
+
+    /// Opens the timed window for a new discard in advanced play, and lets it run out into a
+    /// pass, exactly as staying silent does at a real table.
+    private func updateCallWindow() {
+        guard mode == .claim, let w = game.claimWindow, !autoplay else {
+            stopCallWindow()
+            timedTileID = nil
+            return
+        }
+        guard advanced else {
+            stopCallWindow()
+            // Advanced play was switched off while being asked about a tile that cannot be
+            // claimed: there is nothing to decide, so move on.
+            if claimOptions.isEmpty { claim(.pass) }
+            return
+        }
+        guard timedTileID != w.tile.id else { return }
+        timedTileID = w.tile.id
+        callChoices = []
+        let duration = fastForDemo ? 0.05 : settings.speed.callWindow
+        callWindow = (Date.now, duration)
+        let tileID = w.tile.id
+        callTask?.cancel()
+        callTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(duration))
+            guard !Task.isCancelled, let self, self.mode == .claim, self.game.claimWindow?.tile.id == tileID else { return }
+            self.claim(.pass)
+        }
+    }
+
+    public func selectNeighbour(_ step: Int) {
+        guard !order.isEmpty else { return }
+        let current = selection.last.flatMap { order.firstIndex(of: $0) }
+        let next = current.map { ($0 + step + order.count) % order.count } ?? (step > 0 ? 0 : order.count - 1)
+        if case .charlestonPass = mode { return }
+        selection = [order[next]]
+    }
+
+    public func discard(_ id: Int) {
+        guard mode == .discard else { return }
+        perform(.discard(id))
+    }
+
+    public func discardSelected() {
+        if let id = selection.first { discard(id) }
+    }
+
+    public func declareWin() { perform(.declareWin) }
+    public func kong(_ face: TileFace, concealed: Bool) { perform(concealed ? .concealedKong(face) : .addKong(face)) }
+    public func exchange(_ x: TurnOptions.JokerExchange) {
+        perform(.exchangeJoker(handTileID: x.handTileID, owner: x.owner, meldIndex: x.meldIndex))
+    }
+    public func claim(_ c: Claim) { perform(.claim(c)) }
+    public func passCharleston() { perform(.charlestonPass(selection)) }
+    public func vote(_ yes: Bool) { perform(.charlestonVote(yes)) }
+    public func offerCourtesy(_ n: Int) { perform(.courtesyOffer(n)) }
+
+    public func requestHint() {
+        hint = Coach.suggestion(game, seat: seat)
+        if case .charlestonPass(let ids) = hint { selection = ids }
+        if case .discard(let id) = hint { selection = [id] }
+    }
+
+    /// Moves a tile to a new position in the hand and switches off automatic sorting.
+    public func move(_ id: Int, by positions: Int) {
+        guard let from = order.firstIndex(of: id), positions != 0 else { return }
+        let to = min(max(from + positions, 0), order.count - 1)
+        guard to != from else { return }
+        if settings.autoSort { settings.autoSort = false }
+        withAnimation(.snappy(duration: 0.25)) {
+            order.remove(at: from)
+            order.insert(id, at: to)
+        }
+        play(.slide)
+    }
+
+    public func sortHand() {
+        let sortedOrder = sorted(game.players[seat].hand).map(\.id)
+        guard sortedOrder != order else { return }
+        withAnimation(.snappy(duration: 0.3)) { order = sortedOrder }
+        play(.slide)
+    }
+
+    public func nextHand() {
+        guard game.phase == .finished else { return }
+        showResult = false
+        jingleTask?.cancel()
+        wasReady = false
+        withAnimation(.snappy(duration: 0.4)) {
+            match.startNextHand()
+            order = []
+            refresh()
+        }
+        if persists { MatchStore.save(match) }
+        play(.deal)
+        advance()
+    }
+
+    // MARK: Engine plumbing
+
+    private func sorted(_ hand: [Tile]) -> [Tile] {
+        hand.sorted { ($0.face, $0.id) < ($1.face, $1.id) }
+    }
+
+    /// Brings the presentation state back in line with the game after any change.
+    private func refresh() {
+        let hand = game.players[seat].hand
+        let ids = Set(hand.map(\.id))
+        if settings.autoSort || order.isEmpty {
+            var tiles = sorted(hand)
+            if game.phase == .turn, game.current == seat, let d = game.lastDrawnID, let i = tiles.firstIndex(where: { $0.id == d }) {
+                tiles.append(tiles.remove(at: i))
+            }
+            order = tiles.map(\.id)
+        } else {
+            order.removeAll { !ids.contains($0) }
+            order += hand.filter { !order.contains($0.id) }.map(\.id)
+        }
+        selection.removeAll { !ids.contains($0) }
+        if settings.showHelper && game.phase != .finished {
+            plans = Coach.chinesePlans(game, seat: seat)
+            progress = Coach.cardProgress(game, seat: seat)
+        } else {
+            plans = []
+            progress = []
+        }
+        shortfallText = explainShortfall()
+        // The audible half of the closest-hands strip: a cue when the hand first comes within
+        // one tile of mahjong. Like the strip, it is not given once the helper is switched off.
+        let ready = isReady
+        if ready && !wasReady { play(.ready, after: 0.3) }
+        wasReady = ready
+    }
+
+    /// Chinese hands need 8 points to go out. When the tiles make a complete hand that falls
+    /// short, or the tile on offer would, say so rather than leave the player wondering why
+    /// there is no Mahjong button.
+    private func explainShortfall() -> String? {
+        guard !isAmerican, game.phase != .finished else { return nil }
+        func points(_ n: Int) -> String { "\(n) point\(n == 1 ? "" : "s")" }
+        let needed = game.pointsToGoOut
+        switch mode {
+        case .claim:
+            guard let w = game.claimWindow else { return nil }
+            if !claimOptions.contains(.win),
+               let score = game.chineseScore(for: seat, claimed: w.tile, robbing: game.phase == .robKong),
+               !game.canGoOut(score) {
+                return "The \(w.tile.face.name()) would complete your hand, but for only \(points(score.points)). You need \(needed) to go out."
+            }
+            // The tile would make a run with tiles in the hand, but it did not come from the
+            // player before: say why there is no Chow button.
+            let before = (seat + 3) % 4
+            if game.phase == .claims, w.from != before, let suit = w.tile.face.suit, let rank = w.tile.face.rank {
+                let held = Set(game.players[seat].hand.filter { $0.face.suit == suit }.compactMap(\.face.rank))
+                let runs = [(rank - 2, rank - 1), (rank - 1, rank + 1), (rank + 1, rank + 2)]
+                if runs.contains(where: { held.contains($0.0) && held.contains($0.1) }) {
+                    return "No chow: you can only chow a discard from \(name(before)), the player before you."
+                }
+            }
+            return nil
+        case .discard:
+            guard !turnOptions.canWin else { return nil }
+            if let score = game.chineseScore(for: seat) {
+                return game.canGoOut(score) ? nil : "Your hand is complete, but worth only \(points(score.points)). You need \(needed) to go out."
+            }
+            // Just claimed a tile for a set: there is no winning tile to go out on.
+            guard game.lastDrawnID == nil, let score = game.chineseValueAsHeld(for: seat) else { return nil }
+            return game.canGoOut(score)
+                ? "You can only go out on the tile that completes your hand. Discard, and wait for it again."
+                : "Your hand is complete, but worth at most \(points(score.points)). You need \(needed) to go out."
+        default:
+            return nil
+        }
+    }
+
+    /// The closest-hands strip is on and shows a hand that is ready or complete.
+    private var isReady: Bool {
+        guard game.phase != .finished else { return false }
+        return plans.contains { $0.tilesAway <= 1 } || progress.contains { $0.distance <= 1 }
+    }
+
+    /// Plays a sound effect if sound is switched on.
+    private func play(_ effect: SoundPlayer.Effect, after delay: TimeInterval = 0) {
+        guard settings.sound else { return }
+        onSound?(effect)
+        sound.play(effect, after: delay)
+    }
+
+    private func perform(_ action: Action) {
+        apply(action, by: seat)
+        selection = []
+        hint = nil
+        notice = nil
+        callChoices = []
+        refresh()
+        if persists { MatchStore.save(match) }
+        advance()
+    }
+
+    private func apply(_ action: Action, by who: Seat) {
+        // In advanced play the engine asks the human about every discard, not just the useful ones.
+        let asked: [Seat]? = advanced ? [seat] : nil
+        if match.game.alwaysAsked != asked { match.game.alwaysAsked = asked }
+        do {
+            let events = try withAnimation(.snappy(duration: 0.38)) { try match.game.apply(action, by: who) }
+            for e in events { present(e) }
+        } catch {
+            // An illegal action means the UI offered something it should not have; ignore it.
+        }
+    }
+
+    private func present(_ event: GameEvent) {
+        let effect: SoundPlayer.Effect?
+        switch event {
+        case .drew(let s): effect = s == seat ? .draw : nil
+        case .discarded: effect = .discard
+        case .claimed(let s, let kind):
+            effect = kind == .kong ? .kong : .meld
+            say("\(name(s)): \(kind.title)!")
+        case .kong(let s):
+            effect = .kong
+            say("\(name(s)): Kong!")
+        case .jokerExchanged(let s):
+            effect = .jokerSwap
+            say("\(name(s)) swapped for a joker")
+        case .flower(let s):
+            effect = .flower
+            if s != seat { say("\(name(s)) drew a flower") }
+        case .charlestonPassed: effect = .pass
+        case .charlestonEnded:
+            effect = nil
+            say("\(name(game.dealer)) (East) starts")
+        case .won(let s):
+            effect = s == seat ? .win : .winOpponent
+            say(s == seat ? "Mahjong!" : "\(name(s)): Mahjong!")
+        case .wallExhausted:
+            effect = .wallGame
+            say("The wall is empty")
+        case .dealt: effect = nil
+        }
+        if let effect { play(effect) }
+        if settings.haptics { feedbackTick += 1 }
+    }
+
+    private func say(_ text: String) {
+        banner = text
+        bannerTick += 1
+        bannerTask?.cancel()
+        bannerTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.6))
+            if !Task.isCancelled { withAnimation { self?.banner = nil } }
+        }
+    }
+
+    /// Schedules whatever happens next without the human: computer turns, or the end of the hand.
+    private func advance() {
+        stepTask?.cancel()
+        updateCallWindow()
+        promptIfOffered()
+        if game.phase == .finished {
+            finishHand()
+            return
+        }
+        let bots = game.seatsToAct.filter { $0 != seat }
+        if autoplay && game.seatsToAct.contains(seat) {
+            stepTask = Task { [weak self] in
+                try? await Task.sleep(for: .seconds(self?.fastForDemo == true ? 0.05 : self?.settings.speed.botDelay ?? 0.5))
+                guard !Task.isCancelled, let self, let action = Coach.suggestion(self.game, seat: self.seat) else { return }
+                self.perform(action)
+            }
+            return
+        }
+        guard !bots.isEmpty else { return }
+        var delay: Double
+        switch game.phase {
+        case .turn: delay = settings.speed.botDelay
+        case .charleston: delay = 0.3
+        default: delay = settings.speed.botDelay * 0.7
+        }
+        if fastForDemo { delay = 0.05 }
+        stepTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self else { return }
+            self.runBots()
+        }
+    }
+
+    /// A soft cue that a discard can be claimed and the game is waiting for a decision. Not
+    /// given in advanced play, where noticing that is the player's job.
+    private func promptIfOffered() {
+        guard mode == .claim, let w = game.claimWindow else {
+            promptedTileID = nil
+            return
+        }
+        guard promptedTileID != w.tile.id else { return }
+        promptedTileID = w.tile.id
+        if !advanced && !autoplay && !claimOptions.isEmpty { play(.prompt, after: 0.25) }
+    }
+
+    private func runBots() {
+        for s in game.seatsToAct where s != seat {
+            guard game.seatsToAct.contains(s) else { continue }
+            let action = Bot(level: config.botLevels[s - 1]).decide(game, seat: s, rng: &rng)
+            apply(action, by: s)
+        }
+        withAnimation(.snappy(duration: 0.3)) { refresh() }
+        advance()
+    }
+
+    private func finishHand() {
+        match.recordResult()
+        if persists { MatchStore.save(match) }
+        refresh()
+        if statsRecordedFor != match.handNumber, let result = game.result {
+            statsRecordedFor = match.handNumber
+            let over = match.isOver
+            let won = result.winner == seat
+            let first = match.standings.first == seat
+            let score = match.scores[seat]
+            if over { playMatchJingle(won: first, after: result.winner == nil ? .wallGame : won ? .win : .winOpponent) }
+            if persists { settings.updateStats(for: config.rules) { s in
+                s.handsPlayed += 1
+                if won { s.handsWon += 1 }
+                if result.winner == nil { s.wallGames += 1 }
+                if won && result.points > s.bestPoints {
+                    s.bestPoints = result.points
+                    s.bestHand = result.lines.first?.name ?? ""
+                }
+                if over {
+                    s.matchesPlayed += 1
+                    if first { s.matchesWon += 1 }
+                    s.totalScore += score
+                }
+            } }
+        }
+        stepTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(1.1))
+            guard !Task.isCancelled else { return }
+            withAnimation(.snappy) { self?.showResult = true }
+        }
+    }
+
+    /// The match is over: once the sound that ended the last hand has finished, play the
+    /// jingle for winning or losing the match.
+    private func playMatchJingle(won: Bool, after last: SoundPlayer.Effect) {
+        let wait = settings.sound && !SoundPlayer.muted && !fastForDemo ? sound.duration(of: last) + 0.2 : 0
+        jingleTask?.cancel()
+        jingleTask = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(wait))
+            guard !Task.isCancelled else { return }
+            self?.play(won ? .matchWin : .matchLose)
+        }
+    }
+}
+
+/// App-wide state shared by every screen.
+@MainActor @Observable
+public final class AppModel {
+    public enum Sheet: String, Identifiable {
+        case newGame, help, reference, tiles, scores, settings
+        public var id: String { rawValue }
+    }
+
+    public let settings: AppSettings
+    public let themes: ThemeStore
+    public private(set) var session: GameSession?
+    public var sheet: Sheet?
+    public private(set) var hasSavedMatch: Bool
+
+    public init() {
+        settings = AppSettings()
+        themes = ThemeStore()
+        hasSavedMatch = MatchStore.load().map { !$0.isOver } ?? false
+        applyLaunchOptions(ProcessInfo.processInfo.arguments)
+    }
+
+    /// Launch options for demos, screenshots and UI tests:
+    /// `--demo chinese|american` deals a match straight away, `--autoplay` lets the coach play
+    /// your seat, `--fast` speeds the computer players up, `--advanced` turns on advanced calling
+    /// for the demo, `--mute` silences the sound effects, `--sheet <name>` opens a screen.
+    private func applyLaunchOptions(_ args: [String]) {
+        func value(_ flag: String) -> String? {
+            guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
+            return args[i + 1]
+        }
+        guard args.contains(where: { $0.hasPrefix("--") }) else { return }
+        if args.contains("--mute") { SoundPlayer.silent = true }
+        if let rules = value("--demo").flatMap(RuleSet.init(rawValue:)) {
+            let match = Match(config: MatchConfig(rules: rules, hands: 2), seed: UInt64(value("--seed") ?? "") ?? 42)
+            // A demo never touches the player's saved match or statistics.
+            let demo = GameSession(match: match, settings: settings, persists: false)
+            demo.autoplay = args.contains("--autoplay")
+            if args.contains("--advanced") { demo.advancedOverride = true }
+            if args.contains("--fast") { demo.fastForDemo = true }
+            demo.freshDeal = true
+            session = demo
+        }
+        if let name = value("--sheet") { sheet = Sheet(rawValue: name) }
+    }
+
+    public var theme: TableTheme { themes.theme(settings.themeID) }
+    public var tileStyle: TileStyle { themes.tileStyle(settings.tileStyleID) }
+
+    public func startMatch(_ config: MatchConfig) {
+        settings.config = config
+        session?.stop()
+        let match = Match(config: config, seed: UInt64.random(in: 1...UInt64.max / 4))
+        MatchStore.save(match)
+        hasSavedMatch = true
+        sheet = nil
+        let table = GameSession(match: match, settings: settings)
+        table.freshDeal = true
+        session = table
+    }
+
+    public func resumeMatch() {
+        guard let match = MatchStore.load() else { hasSavedMatch = false; return }
+        session = GameSession(match: match, settings: settings)
+    }
+
+    public func leaveTable() {
+        session?.stop()
+        if let s = session, s.persists {
+            MatchStore.save(s.match)
+            hasSavedMatch = !s.match.isOver
+        }
+        session = nil
+    }
+}
