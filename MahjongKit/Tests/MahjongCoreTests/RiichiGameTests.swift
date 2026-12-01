@@ -237,6 +237,45 @@ import Testing
         #expect(g.turnOptions(for: 0)?.concealedKongs.isEmpty == true)
     }
 
+    // MARK: Red fives
+
+    @Test func redFivesAreOneFiveInEachSuitAndOnlyWhenSwitchedOn() throws {
+        #expect(RuleSet.riichi.makeTiles().filter(\.isRed).isEmpty)
+        let red = RuleSet.riichi.makeTiles(redFives: true).filter(\.isRed)
+        #expect(red.map(\.face) == TileFace.parse("5m 5p 5s"))
+        #expect(RuleSet.riichi.makeTiles(redFives: true).count == 136)
+        // A red tile survives saving, and a tile saved before red fives existed still loads.
+        let saved = try JSONEncoder().encode(red[0])
+        let copy = try JSONDecoder().decode(Tile.self, from: saved)
+        #expect(copy.isRed && copy == red[0])
+        let old = try JSONDecoder().decode(Tile.self, from: Data(#"{"id":7,"face":4}"#.utf8))
+        #expect(!old.isRed && old.face == TileFace.parse("5m")[0])
+        let plain = Game(rules: .riichi, seed: 3)
+        func reds(_ g: Game) -> Int { (g.wall + g.players.flatMap(\.hand) + (g.indicators ?? [])).filter(\.isRed).count }
+        #expect(reds(plain) == 0)
+        #expect(reds(Game(rules: .riichi, seed: 3, houseRules: [.redFives])) == 3)
+    }
+
+    @Test func eachRedFiveInAWinningHandIsADora() throws {
+        var checked = 0
+        for seed in 1...60 {
+            var game = Game(rules: .riichi, seed: UInt64(seed), houseRules: [.redFives])
+            var rng = SeededRNG(seed: UInt64(seed))
+            while game.phase != .finished {
+                let seat = try #require(game.seatsToAct.first)
+                _ = try game.apply(Bot(level: .expert).decide(game, seat: seat, rng: &rng), by: seat)
+            }
+            guard let r = game.result, let w = r.winner else { continue }
+            let held = game.players[w].hand + game.players[w].melds.flatMap(\.tiles)
+            let reds = held.filter(\.isRed).count
+            guard reds > 0, !r.lines.contains(where: { $0.points == 13 }) else { continue }
+            checked += 1
+            let dora = r.lines.first { $0.name == "Dora" }?.points ?? 0
+            #expect(dora >= reds, "seed \(seed): \(reds) red fives but \(dora) dora")
+        }
+        #expect(checked >= 3, "some winners should have held a red five, found \(checked)")
+    }
+
     // MARK: Drawn hands
 
     @Test func whenTheWallRunsOutReadyPlayersCollectAndAReadyDealerKeepsTheDeal() throws {

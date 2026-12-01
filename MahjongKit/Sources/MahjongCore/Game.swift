@@ -90,7 +90,7 @@ public struct Game: Codable, Sendable {
         self.prevalentWind = prevalentWind
         self.current = dealer
         var rng = SeededRNG(seed: seed)
-        var tiles = rules.makeTiles()
+        var tiles = rules.makeTiles(redFives: rules == .riichi && houseRules.contains(.redFives))
         tiles.shuffle(using: &rng)
         var players = [PlayerState](repeating: PlayerState(), count: 4)
         for _ in 0..<rules.handSize {
@@ -282,7 +282,7 @@ public struct Game: Codable, Sendable {
     }
 
     /// The facts about a finished or imagined hand that the scorers need.
-    private func win(for seat: Seat, concealed: [TileFace], winning: TileFace, selfDrawn: Bool) -> ChineseWin {
+    private func win(for seat: Seat, concealed: [TileFace], winning: TileFace, selfDrawn: Bool, claimed: Tile? = nil, without: Int? = nil) -> ChineseWin {
         let p = players[seat]
         var w = ChineseWin(concealed: concealed, melds: sets(of: seat), winningTile: winning, selfDrawn: selfDrawn,
                            seatWind: seatWind(seat), prevalentWind: prevalentWind, flowers: p.flowers.count)
@@ -292,7 +292,9 @@ public struct Game: Codable, Sendable {
         w.allowsSevenPairs = plays(.sevenPairs)
         if rules == .riichi {
             let all = concealed + p.melds.flatMap { $0.tiles.map(\.face) }
-            w.dora = doraCount(all, doraIndicators)
+            // Each red five the player actually holds is a dora as well.
+            let held = p.hand.filter { $0.id != without } + p.melds.flatMap(\.tiles) + [claimed].compactMap { $0 }
+            w.dora = doraCount(all, doraIndicators) + held.filter(\.isRed).count
         }
         if let state = riichi?[seat], state.declared {
             w.isRiichi = true
@@ -362,7 +364,7 @@ public struct Game: Codable, Sendable {
             let face = TileFace(index: index)
             let seen = visibleCount(of: face)
             func points(selfDrawn: Bool) -> Int? {
-                var w = win(for: seat, concealed: faces + [face], winning: face, selfDrawn: selfDrawn)
+                var w = win(for: seat, concealed: faces + [face], winning: face, selfDrawn: selfDrawn, without: id)
                 w.isFourthTile = seen == 3
                 return score(w)?.points
             }
@@ -398,7 +400,7 @@ public struct Game: Codable, Sendable {
         }
         let selfDrawn = claimed == nil
         let visible = visibleCount(of: winning)
-        var w = win(for: seat, concealed: faces, winning: winning, selfDrawn: selfDrawn)
+        var w = win(for: seat, concealed: faces, winning: winning, selfDrawn: selfDrawn, claimed: claimed)
         w.isLastTile = wallIsSpent
         w.isReplacement = drewReplacement && selfDrawn
         w.isRobbingKong = robbing

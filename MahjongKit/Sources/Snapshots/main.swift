@@ -52,6 +52,19 @@ MainActor.assumeIsolated {
         render(TileSheet(style: .lacquer, showIndex: true), to: out + "/tiles-lacquer-index.png")
         render(TileSheet(style: .simple, showIndex: false), to: out + "/tiles-simple.png")
     }
+    if which == "red" {
+        // Red fives beside ordinary ones, in each tile set.
+        let row = { (style: TileStyle) in
+            HStack(spacing: 4) {
+                ForEach([4, 13, 22], id: \.self) { i in
+                    TileView(face: TileFace(index: i), width: 64, style: style)
+                    TileView(face: TileFace(index: i), width: 64, style: style, red: true)
+                }
+            }
+        }
+        render(VStack(spacing: 8) { row(.ivory); row(.lacquer); row(.simple) }.padding(16).background(TableTheme.jade.feltCenter.color),
+               to: out + "/red-fives.png")
+    }
     if which == "icons" { Screens.renderIcons(to: out) }
     if which == "play" {
         Screens.playThrough(.chinese, to: out)

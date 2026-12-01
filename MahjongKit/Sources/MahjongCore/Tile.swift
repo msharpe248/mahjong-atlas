@@ -128,10 +128,15 @@ extension TileFace: Codable {
 public struct Tile: Hashable, Codable, Sendable, Identifiable {
     public let id: Int
     public let face: TileFace
+    /// Riichi with red fives: this five is the red one. Absent for every other tile, so that
+    /// saved games from before red fives still load.
+    private var red: Bool?
+    public var isRed: Bool { red == true }
 
-    public init(id: Int, face: TileFace) {
+    public init(id: Int, face: TileFace, red: Bool = false) {
         self.id = id
         self.face = face
+        self.red = red ? true : nil
     }
 }
 
@@ -158,13 +163,15 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         }
     }
 
-    /// A full unshuffled set of tiles for this rule set.
-    public func makeTiles() -> [Tile] {
+    /// A full unshuffled set of tiles for this rule set. With `redFives`, one five in each
+    /// suit is red.
+    public func makeTiles(redFives: Bool = false) -> [Tile] {
         var faces: [TileFace] = []
         for i in 0..<34 { faces += Array(repeating: TileFace(index: i), count: 4) }
         if self != .riichi { for i in 34...41 { faces.append(TileFace(index: i)) } }
         if self == .american { faces += Array(repeating: .joker, count: 8) }
-        return faces.enumerated().map { Tile(id: $0.offset, face: $0.element) }
+        var redLeft: Set<Int> = redFives ? [4, 13, 22] : []
+        return faces.enumerated().map { Tile(id: $0.offset, face: $0.element, red: redLeft.remove($0.element.index) != nil) }
     }
 }
 

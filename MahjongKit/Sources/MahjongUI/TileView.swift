@@ -9,24 +9,42 @@ public struct TileView: View {
     public var style: TileStyle
     public var showIndex: Bool
     public var american: Bool
+    /// A red five: the same tile drawn entirely in red.
+    public var red: Bool
 
-    public init(face: TileFace?, width: CGFloat, style: TileStyle, showIndex: Bool = false, american: Bool = false) {
+    public init(face: TileFace?, width: CGFloat, style: TileStyle, showIndex: Bool = false, american: Bool = false, red: Bool = false) {
         self.face = face
         self.width = width
         self.style = style
         self.showIndex = showIndex
         self.american = american
+        self.red = red
+    }
+
+    /// The style a red tile is drawn in: every ink replaced by the red.
+    private var inks: TileStyle {
+        guard red, face != nil else { return style }
+        var s = style
+        s.ink = s.red
+        s.green = s.red
+        s.blue = s.red
+        return s
     }
 
     public static func height(for width: CGFloat) -> CGFloat { (width * 1.38).rounded() }
 
     public var body: some View {
         Canvas { ctx, size in
-            TileArt.draw(&ctx, size: size, face: face, style: style, showIndex: showIndex, american: american)
+            TileArt.draw(&ctx, size: size, face: face, style: inks, showIndex: showIndex, american: american)
+            // In a tile set whose fives are already drawn in one colour, mark the red one.
+            if red, face != nil, style.glyphs == .simple {
+                let d = size.width * 0.2
+                ctx.fill(Path(ellipseIn: CGRect(x: size.width - d * 1.45, y: d * 0.45, width: d, height: d)), with: .color(style.red.color))
+            }
         }
         .frame(width: width, height: TileView.height(for: width))
         .accessibilityElement()
-        .accessibilityLabel(face?.name(american: american) ?? "Face-down tile")
+        .accessibilityLabel(face.map { (red ? "Red " : "") + $0.name(american: american) } ?? "Face-down tile")
     }
 }
 

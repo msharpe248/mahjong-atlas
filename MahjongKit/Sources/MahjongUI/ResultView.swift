@@ -121,12 +121,12 @@ struct ResultView: View {
         HStack(spacing: width * 0.3) {
             ForEach(p.melds) { meld in
                 HStack(spacing: 1) {
-                    ForEach(meld.tiles) { TileView(face: $0.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american) }
+                    ForEach(meld.tiles) { TileView(face: $0.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: $0.isRed) }
                 }
             }
             HStack(spacing: 1) {
                 ForEach(tiles) { t in
-                    TileView(face: t.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american)
+                    TileView(face: t.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: t.isRed)
                         .overlay {
                             if t.id == result.winningTile?.id {
                                 RoundedRectangle(cornerRadius: width * 0.16).strokeBorder(Color.orange, lineWidth: 2.5)
