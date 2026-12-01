@@ -1,0 +1,48 @@
+name: Report a problem
+description: Something in the app does not work, looks wrong, or crashed.
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for taking the time. This page is public, so please leave out anything personal.
+  - type: input
+    id: version
+    attributes:
+      label: App version
+      description: At the bottom of Settings, under About. For example "Version 1.0 (1)".
+    validations:
+      required: true
+  - type: dropdown
+    id: device
+    attributes:
+      label: Device
+      options:
+        - iPhone
+        - iPad
+        - Mac
+    validations:
+      required: true
+  - type: dropdown
+    id: rules
+    attributes:
+      label: Rule set
+      description: Which rules were you playing, if it happened during a game?
+      options:
+        - Not during a game
+        - Chinese Official
+        - Hong Kong
+        - Taiwanese
+        - Japanese Riichi
+        - Sichuan Bloody Battle
+        - Singaporean
+        - British
+        - Filipino
+        - American
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened
+      description: What you did, what you saw, and what you expected instead. A screenshot helps.
+    validations:
+      required: true

@@ -37,7 +37,9 @@ import Testing
     @Test func theAppsOwnLinksPointAtTheSiteAndTheIssueTracker() {
         #expect(AppInfo.website.absoluteString == "https://irendi.com/mahjong/")
         #expect(AppInfo.privacyPolicy.absoluteString == "https://irendi.com/mahjong/privacy.html")
+        #expect(AppInfo.source.absoluteString == "https://github.com/msharpe248/mahjong-atlas")
         #expect(AppInfo.issues.absoluteString == AppInfo.source.absoluteString + "/issues")
+        #expect(AppInfo.name == "Mahjong Atlas" && AppInfo.supportEmail.hasSuffix("@irendi.com"))
         #expect([AppInfo.website, AppInfo.privacyPolicy, AppInfo.source, AppInfo.issues].allSatisfy { $0.scheme == "https" })
     }
 }

@@ -1,7 +1,7 @@
 import SwiftUI
 import MahjongUI
 
-/// Mahjong for the Mac. All screens and game logic live in the MahjongKit package; this target
+/// Mahjong Atlas for the Mac. All screens and game logic live in the MahjongKit package; this target
 /// supplies the window, the menu bar, the Settings window and platform settings.
 @main
 struct MahjongMacApp: App {
@@ -9,7 +9,7 @@ struct MahjongMacApp: App {
     @State private var model = AppModel()
 
     var body: some Scene {
-        Window("Mahjong", id: "main") {
+        Window(AppInfo.name, id: "main") {
             RootView()
                 .environment(model)
                 .frame(minWidth: 900, minHeight: 620)

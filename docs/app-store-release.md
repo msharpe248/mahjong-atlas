@@ -11,13 +11,14 @@ The words for the listing itself are in `app-store-listing.md`.
 
 Settle these first; several steps cannot be undone easily.
 
-| Decision | Notes |
+| Decision | Status |
 | --- | --- |
-| App name | Must be unique on the App Store, 2 to 30 characters. It is reserved when you create the app record, and can be changed later only with a new version. The name under the icon on the home screen is separate and can stay "Mahjong". |
-| Bundle identifier | For example `com.irendi.mahjong`. **It can never be changed once the app record exists.** Both the iOS and the Mac target use the same one, which is what makes it a single purchase. |
-| SKU | Any private label for your own records, for example `mahjong-1`. Never shown to customers. |
+| App name | **Mahjong Atlas.** Must be unique on the App Store; it is reserved when you create the app record. If App Store Connect says it is taken, see the fallbacks in the listing file. |
+| Bundle identifier | **`com.irendi.mahjong-atlas`**, already set on both app targets. **It can never be changed once the app record exists.** Sharing one identifier is what makes iPhone, iPad and Mac a single purchase. |
+| SKU | Any private label for your own records, for example `mahjong-atlas-1`. Never shown to customers. |
+| Support mailbox | Create `mahjong-atlas-support@irendi.com` before the site goes live. It is printed in the privacy policy, on the support page and in the app's Settings (`AppInfo.supportEmail`). If you choose a different address, change it in those places. |
 | Website live | The privacy policy and support pages must be reachable when you submit. Upload the `site/` folder so that it answers at `https://irendi.com/mahjong/`. |
-| Source published | The app's Settings link to the GitHub repository and its issues page. Create the repository and make it public before the app goes on sale, or those links lead nowhere. |
+| Source published | The app's Settings, the site and the privacy policy link to `github.com/msharpe248/mahjong-atlas` and its issues page. Publish the repository before the app goes on sale (section 1a), or those links lead nowhere. |
 
 ## 1. One-time account setup
 
@@ -41,28 +42,54 @@ until they are finished.
    before launch: your choices are to declare as a trader and publish contact details, declare as
    a non-trader if that is accurate, or leave the EU countries out of the app's availability.
 
-## 2. Put the real identifier in the project
+## 1a. Publish the source on GitHub
 
-Tell Claude the bundle identifier and it will change the project, the UI-test target and the
-scripts together. To do it by hand in Xcode:
+Nothing has been pushed anywhere yet; the repository exists only on this Mac. When you are ready:
+
+1. Look at what will become public. Every commit carries the name and email address from your
+   git configuration, and GitHub shows them. If you would rather not publish that address, switch
+   to GitHub's private "noreply" address *before* the first push; rewriting it afterwards means
+   rewriting public history. The commit messages also end with a `Co-Authored-By` line and a
+   session link added by Claude Code.
+2. Create the repository and push, from the project folder:
+
+   ```
+   gh repo create msharpe248/mahjong-atlas --public --source=. --remote=origin \
+       --description "The four-player game of mahjong for iPhone, iPad and Mac. Nine rule sets."
+   git push -u origin master
+   ```
+
+   (Or create an empty public repository called `mahjong-atlas` on github.com, then
+   `git remote add origin https://github.com/msharpe248/mahjong-atlas.git` and push.)
+3. On GitHub, check that *Issues* is switched on (it is by default), and set the website to
+   `https://irendi.com/mahjong/`.
+
+The issue forms in `.github/ISSUE_TEMPLATE` appear automatically once the repository is on
+GitHub: one for problems, one for rules. GitHub will show the licence as "Other", because the
+Commons Clause makes it more than plain MIT; that is expected.
+
+## 2. Choose your team in the project
+
+The bundle identifier is already `com.irendi.mahjong-atlas` on both app targets. What is left is
+signing:
 
 1. Open `Mahjong.xcodeproj`. Select the project, then the **Mahjong iOS** target, *Signing &
-   Capabilities*. Tick *Automatically manage signing*, choose your team, and set the bundle
-   identifier.
-2. Do the same for the **Mahjong Mac** target, with the *same* bundle identifier.
+   Capabilities*. Tick *Automatically manage signing* and choose your team.
+2. Do the same for the **Mahjong Mac** target.
 3. The version is 1.0 and the build is 1. The build number must go up every time you upload
    another build of the same version.
 
-With automatic signing, Xcode registers the identifier with Apple for you.
+With automatic signing, Xcode registers the identifier with Apple for you. Hyphens are allowed in
+a bundle identifier; underscores are not.
 
 ## 3. Create the app record
 
 In App Store Connect: *Apps*, the **+** button, *New App*.
 
 - **Platforms:** tick iOS and macOS. One record, both platforms: a customer who buys it gets both.
-- **Name:** the App Store name you chose.
+- **Name:** Mahjong Atlas.
 - **Primary language:** English (U.S.) or English (U.K.).
-- **Bundle ID:** pick the identifier from step 2.
+- **Bundle ID:** pick `com.irendi.mahjong-atlas`. If it is not in the list yet, archive once from Xcode (section 8) or register it under *Certificates, Identifiers & Profiles* on the developer site.
 - **SKU:** your private label.
 - **User access:** Full Access.
 

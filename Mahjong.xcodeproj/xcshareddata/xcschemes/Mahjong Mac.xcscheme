@@ -15,7 +15,7 @@
             <BuildableReference
                BuildableIdentifier = "primary"
                BlueprintIdentifier = "A1B2C3D4E5F6000000000015"
-               BuildableName = "Mahjong.app"
+               BuildableName = "Mahjong Atlas.app"
                BlueprintName = "Mahjong Mac"
                ReferencedContainer = "container:Mahjong.xcodeproj">
             </BuildableReference>
@@ -45,7 +45,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A1B2C3D4E5F6000000000015"
-            BuildableName = "Mahjong.app"
+            BuildableName = "Mahjong Atlas.app"
             BlueprintName = "Mahjong Mac"
             ReferencedContainer = "container:Mahjong.xcodeproj">
          </BuildableReference>
@@ -62,7 +62,7 @@
          <BuildableReference
             BuildableIdentifier = "primary"
             BlueprintIdentifier = "A1B2C3D4E5F6000000000015"
-            BuildableName = "Mahjong.app"
+            BuildableName = "Mahjong Atlas.app"
             BlueprintName = "Mahjong Mac"
             ReferencedContainer = "container:Mahjong.xcodeproj">
          </BuildableReference>

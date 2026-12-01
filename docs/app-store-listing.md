@@ -5,24 +5,13 @@ Draft text for the product page, to paste into App Store Connect. The steps are 
 
 ## Name
 
-The name must be unique on the App Store and at most 30 characters, so "Mahjong" alone is not
-available. Having "Mahjong" in the name matters for search. The name under the icon on the home
-screen is set separately in the project and can stay "Mahjong".
+**Mahjong Atlas** (13 characters; the limit is 30).
 
-| Candidate | Why |
-| --- | --- |
-| **Mahjong Atlas** | Says there are many kinds of mahjong in it, which is what sets the app apart. Distinctive and easy to say. First choice. |
-| **House Rules Mahjong** | The same idea in players' own words: your table's rules. Slightly long. |
-| **Honest Mahjong** | Leads with the other selling point: pay once, no tricks. Reads a little defensive. |
-| **Mahjong Table** | Plain and descriptive. The likeliest of these to be taken already. |
-| **Irendi Mahjong** | Uses the site's name, so it is certain to be free. Says nothing about the game. A safe fallback. |
-
-A web search in November 2026 found no app called Mahjong Atlas, House Rules Mahjong or Honest
-Mahjong, but that is not proof. You find out for certain when you create the app record: App Store
-Connect refuses a name that is in use.
-
-Avoid "Four Winds" (a long-established mahjong program has that name) and anything that names
-another company's rules or card.
+The name must be unique on the App Store. A web search in November 2026 found no app of this
+name, but the real check is creating the app record: App Store Connect refuses a name that is in
+use. If that happens, the fallbacks considered were House Rules Mahjong, Honest Mahjong and Irendi
+Mahjong. The name appears in the project (the name under the icon and the Mac app's name), in
+`AppInfo.name`, on the website and in the privacy policy, so a change means changing those too.
 
 ## Subtitle (30 characters)
 
@@ -84,7 +73,7 @@ Do not repeat words that are already in the name or subtitle; Apple indexes thos
 
 ## Notes for App Review
 
-> Mahjong is a single-player board game against three computer opponents. It needs no account and makes no network connections.
+> Mahjong Atlas is a single-player board game against three computer opponents. It needs no account and makes no network connections.
 >
 > To see a game quickly: on the first screen keep the rules as they are and tap Deal. Tap a tile to raise it and tap Discard to throw it; Hint suggests a move.
 >

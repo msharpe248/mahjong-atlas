@@ -486,6 +486,9 @@ private struct MatchTable: View {
 
 /// What the app says about itself.
 public enum AppInfo {
+    /// The app's name, as on the App Store.
+    public static let name = "Mahjong Atlas"
+
     /// Also shown in the Mac's About window, from the same wording in the project settings.
     public static let copyright = "Copyright © 2026 Michael Sharpe"
 
@@ -493,8 +496,10 @@ public enum AppInfo {
     public static let website = URL(string: "https://irendi.com/mahjong/")!
     public static let privacyPolicy = URL(string: "https://irendi.com/mahjong/privacy.html")!
     /// Where the source is published, and where problems are reported.
-    public static let source = URL(string: "https://github.com/msharpe248/mahjong")!
-    public static let issues = URL(string: "https://github.com/msharpe248/mahjong/issues")!
+    public static let source = URL(string: "https://github.com/msharpe248/mahjong-atlas")!
+    public static let issues = URL(string: "https://github.com/msharpe248/mahjong-atlas/issues")!
+    /// For anyone who would rather write than open an issue.
+    public static let supportEmail = "mahjong-atlas-support@irendi.com"
 
     /// "Version 1.0 (1)", from the app's own bundle.
     public static var version: String {
@@ -593,8 +598,9 @@ public struct SettingsView: View {
                 Button("Reset all-time statistics", role: .destructive) { app.settings.resetStats() }
             }
             Section {
-                LabeledContent("Mahjong", value: AppInfo.version)
+                LabeledContent(AppInfo.name, value: AppInfo.version)
                 Link("Report a problem or a rules mistake", destination: AppInfo.issues)
+                Link("Email support", destination: URL(string: "mailto:\(AppInfo.supportEmail)")!)
                 Link("Website", destination: AppInfo.website)
                 Link("Privacy policy", destination: AppInfo.privacyPolicy)
                 Link("Source code and licence", destination: AppInfo.source)
@@ -603,7 +609,7 @@ public struct SettingsView: View {
             } header: {
                 Text("About")
             } footer: {
-                Text("This app collects nothing about you. Problems are reported on GitHub, in public.")
+                Text("This app collects nothing about you. Problems reported on GitHub are public; email is private.")
             }
         }
         .formStyle(.grouped)

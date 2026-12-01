@@ -71,10 +71,12 @@ struct HomeView: View {
                     VStack(spacing: 10) {
                         TileRow("ESWN CFP", width: 34, style: app.tileStyle)
                             .shadow(color: .black.opacity(0.3), radius: 4, y: 3)
-                        Text("Mahjong")
+                        Text(AppInfo.name)
                             .font(.system(size: 54, weight: .heavy, design: .rounded))
                             .foregroundStyle(theme.text.color)
-                        Text("Chinese Official and American rules")
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.6)
+                        Text("The four-player game, \(RuleSet.allCases.count) ways")
                             .font(.headline)
                             .foregroundStyle(theme.secondaryText.color)
                     }

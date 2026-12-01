@@ -1,11 +1,11 @@
 # Privacy policy
 
-**Mahjong for iPhone, iPad and Mac**
+**Mahjong Atlas for iPhone, iPad and Mac**
 Last updated: 30 November 2026
 
 ## The short version
 
-Mahjong collects nothing about you. It has no accounts, no adverts, no analytics and no
+Mahjong Atlas collects nothing about you. It has no accounts, no adverts, no analytics and no
 tracking, and it does not connect to the internet.
 
 ## What the app stores, and where
@@ -36,9 +36,12 @@ developer receives sales totals from Apple, but no information that identifies y
 ## Reporting a problem
 
 Problems and rules questions are reported on GitHub, at
-<https://github.com/msharpe248/mahjong/issues>. That page is public, and anything you write there
+<https://github.com/msharpe248/mahjong-atlas/issues>. That page is public, and anything you write there
 can be read by anyone. Using it needs a GitHub account, and GitHub's own privacy policy applies to
 what you do there. Please do not put personal information in a report.
+
+You can write to <mahjong-atlas-support@irendi.com> instead. Your message and your email address are used only to answer
+you, and are not passed on or added to any list.
 
 The links in the app's Settings open this website and GitHub in your browser. Once you are in
 your browser, those sites' own policies apply.
@@ -62,5 +65,5 @@ the app does with your information would also need a new version of the app.
 
 ## Contact
 
-The developer is Michael Sharpe. Questions about this policy can be raised at
-<https://github.com/msharpe248/mahjong/issues>.
+The developer is Michael Sharpe. Questions about this policy can be sent to
+<mahjong-atlas-support@irendi.com>.

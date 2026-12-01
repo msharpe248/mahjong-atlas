@@ -1,6 +1,6 @@
-# Mahjong
+# Mahjong Atlas
 
-Mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan, Singaporean, British, Filipino and American rules, scoring,
+The four-player game of mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan, Singaporean, British, Filipino and American rules, scoring,
 and one human against three computer players. Swift and SwiftUI only; no third-party code.
 
 ## Layout
@@ -35,8 +35,9 @@ xcodebuild -project Mahjong.xcodeproj -scheme "Mahjong iOS" \
   -destination "platform=iOS Simulator,name=iPhone 17" -collect-test-diagnostics never test
 ```
 
-Before shipping, change `PRODUCT_BUNDLE_IDENTIFIER` (currently `com.example.mahjong`) and set
-your development team on both targets.
+Both app targets use the bundle identifier `com.irendi.mahjong-atlas`, so the App Store treats them
+as one purchase. Set your development team on both targets before archiving; the steps are in
+`docs/app-store-release.md`.
 
 Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|british|filipino|american` deals immediately,
 `--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,

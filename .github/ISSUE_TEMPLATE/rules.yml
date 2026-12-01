@@ -1,0 +1,41 @@
+name: A rule the app gets wrong
+description: The app plays or scores something differently from the rules.
+labels: ["rules"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Mahjong rules vary a great deal from table to table. Before reporting, open Help in the
+        app, choose the rule set, and read the last section, "How this game reads the rules":
+        it lists the choices the app makes where tables differ. If the app is wrong rather than
+        different, or you think it made the wrong choice, please tell us here.
+  - type: dropdown
+    id: rules
+    attributes:
+      label: Rule set
+      options:
+        - Chinese Official
+        - Hong Kong
+        - Taiwanese
+        - Japanese Riichi
+        - Sichuan Bloody Battle
+        - Singaporean
+        - British
+        - Filipino
+        - American
+    validations:
+      required: true
+  - type: textarea
+    id: app
+    attributes:
+      label: What the app does
+      description: The hand, the score or the move, as exactly as you can. A screenshot of the result helps.
+    validations:
+      required: true
+  - type: textarea
+    id: rule
+    attributes:
+      label: What the rule should be
+      description: And where it comes from, if you can say - a rule book, an association, a well-known site, or "how we play in ...".
+    validations:
+      required: true

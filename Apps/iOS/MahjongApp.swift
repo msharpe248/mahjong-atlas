@@ -1,7 +1,7 @@
 import SwiftUI
 import MahjongUI
 
-/// Mahjong for iPhone and iPad. All screens and game logic live in the MahjongKit package;
+/// Mahjong Atlas for iPhone and iPad. All screens and game logic live in the MahjongKit package;
 /// this target only supplies the app entry point, icon and platform settings.
 @main
 struct MahjongApp: App {
