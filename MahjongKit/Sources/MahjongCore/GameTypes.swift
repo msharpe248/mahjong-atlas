@@ -160,12 +160,23 @@ public struct HandResult: Codable, Sendable {
     /// Why a hand ended without anyone winning or the wall running out. Players are written
     /// as `@0` to `@3`, for whoever shows it to put names to.
     public var note: String?
+    /// Singaporean: what was paid on the spot during the hand, for kongs and bonus tiles.
+    public var sidePayments: [SidePayment]?
     /// A heading to use for a hand nobody won, in place of the usual one.
     public var title: String?
     /// Who deals the next hand, where the rules decide that from this one (Sichuan).
     public var nextDealer: Seat?
     /// Riichi: anyone else who won on the same discard.
     public var otherWinners: [OtherWinner]?
+}
+
+/// A payment made on the spot during a hand, outside the scoring of any win.
+public struct SidePayment: Codable, Sendable, Identifiable, Equatable {
+    public var seat: Seat
+    /// What each of the other three players paid.
+    public var each: Int
+    public var reason: String
+    public var id: String { "\(seat)-\(reason)" }
 }
 
 /// A second (or third) player winning on the same discard.
@@ -207,6 +218,8 @@ public enum GameEvent: Sendable, Equatable {
     case suitsVoided
     /// Sichuan: points changed hands at once for a kong.
     case kongPaid(Seat, Int)
+    /// Singaporean: a player was paid at once, for the reason given.
+    case bonusPaid(Seat, Int, String)
 }
 
 public enum GameError: Error, Equatable {

@@ -161,6 +161,29 @@ extension ChineseGoal {
     }()
 }
 
+extension ChineseGoal {
+    /// What a Singaporean hand can aim for. One tai is enough to go out and bonus tiles often
+    /// supply it, so any complete hand is the usual target.
+    static let singaporean: [ChineseGoal] = {
+        var g: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 3, kind: .plain, basic: true)]
+        func pung(_ f: Int) -> RequiredSet { RequiredSet(chow: false, face: f, tiles: [f, f, f]) }
+        func mask(_ allowed: (Int) -> Bool) -> [Bool] { (0..<34).map(allowed) }
+        g.append(ChineseGoal(name: "All Pungs", value: 8, kind: .filter(mask: mask { _ in true }, pungsOnly: true), basic: true))
+        for s in 0..<3 {
+            g.append(ChineseGoal(name: "Half Colour", value: 8, kind: .filter(mask: mask { $0 / 9 == s || $0 >= 27 }, pungsOnly: false), basic: true))
+            g.append(ChineseGoal(name: "Full Colour", value: 24, kind: .filter(mask: mask { $0 / 9 == s }, pungsOnly: false), basic: true))
+        }
+        for pair in [[31, 32], [31, 33], [32, 33]] {
+            g.append(ChineseGoal(name: "Small Three Dragons", value: 12, kind: .template(pair.map(pung), free: 2)))
+        }
+        g.append(ChineseGoal(name: "All Dragons", value: 48, kind: .template([31, 32, 33].map(pung), free: 1)))
+        g.append(ChineseGoal(name: "Half Terminals", value: 16,
+                             kind: .filter(mask: mask { $0 >= 27 || $0 % 9 == 0 || $0 % 9 == 8 }, pungsOnly: true)))
+        g.append(ChineseGoal(name: "Thirteen Wonders", value: 64, kind: .thirteenOrphans))
+        return g
+    }()
+}
+
 /// What a Chinese hand is working toward, for hints and the helper panel.
 public struct ChinesePlan: Sendable, Identifiable {
     public var name: String
@@ -201,9 +224,10 @@ struct ChineseBrain {
         case .taiwanese: all = ChineseGoal.taiwanese
         case .riichi: all = ChineseGoal.riichi(seat: game.seatWind(seat), round: game.prevalentWind)
         case .sichuan: all = ChineseGoal.sichuan
+        case .singaporean: all = ChineseGoal.singaporean
         default: all = ChineseGoal.all
         }
-        if game.plays(.sevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }
+        if game.plays(.sevenPairs) || game.plays(.singaporeSevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }
         self.goals = level == .beginner ? all.filter(\.basic) : all
     }
 

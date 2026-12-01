@@ -124,6 +124,30 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
+            case .singaporean: ScoringTable(rows: SingaporeTai.allCases.map(ScoringRow.init), search: search, intro: "Add up the tai for everything that applies. A hand needs \(SingaporeScorer.minimumTai) tai to go out, unless the match uses relaxed scoring, and none counts for more than \(SingaporeScorer.limit). Flowers and animals count toward the tai you need.") {
+                Section("What a hand pays") {
+                    ForEach(0...SingaporeScorer.limit, id: \.self) { tai in
+                        LabeledContent("\(tai) tai", value: "\(SingaporeScorer.base(tai: tai))")
+                    }
+                    Text("Claimed from a discard, the player who threw the tile pays twice this and the other two pay it once. Drawn yourself, all three pay twice this.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Paid on the spot") {
+                    LabeledContent("A kong", value: "2 from everyone")
+                    LabeledContent("Cat and mouse", value: "2 from everyone")
+                    LabeledContent("Rooster and centipede", value: "2 from everyone")
+                    LabeledContent("Your own flower and season", value: "2 from everyone")
+                    LabeledContent("All four animals, flowers or seasons", value: "4 from everyone")
+                    Text("A pair that arrives in the deal is paid 4 instead of 2. These payments are kept even if the hand is drawn.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Paying for everyone") {
+                    Text("A player whose discard hands an opponent a big hand pays that hand for all three: the pung that completes all three dragons or all four winds; a dragon or scoring wind that takes what the opponent has on show to \(SingaporeScorer.limit) tai; a tile of the suit to a player showing three sets of it, who wins a Full Colour hand on it; or, with fewer than four tiles left to draw, a winning tile nobody has discarded before.")
+                }
+                .font(.subheadline)
+            }
             case .american: CardList(search: search)
             }
         }
@@ -143,6 +167,10 @@ struct ScoringRow: Identifiable {
     var value: Int
     var group: String
     var summary: String
+
+    init(_ f: SingaporeTai) {
+        (id, name, localName, value, group, summary) = (f.rawValue, f.name, f.chineseName, f.tai, f.group.rawValue, f.summary)
+    }
 
     init(_ f: HongKongFaan) {
         (id, name, localName, value, group, summary) = (f.rawValue, f.name, f.chineseName, f.faan, f.group.rawValue, f.summary)

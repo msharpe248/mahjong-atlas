@@ -138,7 +138,7 @@ struct PlayerBadge: View {
                             .background(look.theme.accent.color, in: Capsule())
                     }
                 }
-                Text("\(session.match.scores[seat])")
+                Text("\(session.runningScore(seat))")
                     .font(.system(size: (compact ? 11 : 12) * k, weight: .medium).monospacedDigit())
                     .foregroundStyle(look.theme.secondaryText.color)
             }
@@ -149,7 +149,7 @@ struct PlayerBadge: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(look.theme.accent.color, lineWidth: active ? 2 : 0))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.match.scores[seat]) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(active ? ", to play" : "")")
+        .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.runningScore(seat)) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(active ? ", to play" : "")")
     }
 }
 

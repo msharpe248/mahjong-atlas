@@ -637,4 +637,38 @@ import MahjongCore
         #expect(s.handTiles.count == 13)
         s.stop()
     }
+
+    // MARK: Singaporean
+
+    @Test @MainActor func singaporeanPaymentsOnTheSpotShowInTheRunningScoreAndRefusalsExplainATileGoneBy() throws {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.sound = false
+        settings.advancedCalls = true
+        // You hold the cat and the mouse from the deal, and wait on the 2 or 5 of Dots.
+        let idle = TileFace.parse("147m 147p 147s ESWN")
+        let kept = TileFace.parse("2s 2s 2s 2s 3s 3s 3s 3s 6s 6s 6s 6s 8p 8p 8p")
+        let draws = TileFace.parse("9s 5p 5p 9s 9s 9s 9s 9s 9s 9s")
+        var game = Game(rules: .singaporean, hands: [TileFace.parse("123m 456m 789m 2p 5p 1a 2a"), idle, idle, idle],
+                        wall: TileFace.parse("2p 5p") + kept + draws.reversed(), dealer: 0)
+        game.alwaysAsked = [0]
+        // You throw the tile you drew, let the first 5 of Dots go by, and then a second is thrown.
+        try game.apply(.discard(try #require(game.lastDrawnID)), by: 0)
+        try game.apply(.discard(try #require(game.lastDrawnID)), by: 1)
+        #expect(game.claimOptions(for: 0).contains(.win))
+        try game.apply(.claim(.pass), by: 0)
+        try game.apply(.discard(try #require(game.lastDrawnID)), by: 2)
+        var match = Match(config: MatchConfig(rules: .singaporean, hands: 1), seed: 7)
+        match.game = game
+        let s = GameSession(match: match, settings: settings, persists: false)
+        #expect((0..<4).map(s.runningScore) == [12, -4, -4, -4])
+        #expect(s.mode == .claim && s.claimOptions.isEmpty)
+        s.call(.mahjong)
+        #expect(s.notice == "A 5 Dots has already gone by since your last turn, so you cannot win on one until you have drawn.")
+        s.call(.pung)
+        #expect(s.notice == "A 5 Dots has already gone by since your last turn, so you cannot pung one until you have drawn.")
+        s.stop()
+    }
 }

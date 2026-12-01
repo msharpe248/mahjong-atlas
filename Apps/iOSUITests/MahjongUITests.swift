@@ -243,6 +243,20 @@ final class MahjongUITests: XCTestCase {
         attach(app, "sichuan-result")
     }
 
+    @MainActor
+    func testASingaporeanHandPlaysThroughAndTheAnimalsAreInTheTileGuide() {
+        var app = launch("--demo", "singaporean", "--seed", "12", "--sheet", "tiles")
+        XCTAssertTrue(app.staticTexts["Animals"].waitForExistence(timeout: 10) || {
+            app.swipeUp(); app.swipeUp(); app.swipeUp()
+            return app.staticTexts["Animals"].waitForExistence(timeout: 5)
+        }(), "The tile guide should list the animal tiles")
+        attach(app, "singapore-tile-guide")
+        app.terminate()
+        app = launch("--demo", "singaporean", "--seed", "12", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        attach(app, "singapore-result")
+    }
+
     // MARK: - Advanced play
 
     @MainActor

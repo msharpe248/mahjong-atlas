@@ -224,6 +224,10 @@ public final class GameSession {
         if freshDeal {
             freshDeal = false
             play(.deal)
+            // Singaporean: a pair of bonus tiles in the deal has already been paid for.
+            if let paid = game.sidePaid?.first {
+                say("\(collects(paid.seat)) \(3 * paid.each): \(paid.reason.prefix(1).lowercased() + paid.reason.dropFirst())")
+            }
         }
         advance()
     }
@@ -326,12 +330,17 @@ public final class GameSession {
         case .mahjong:
             if options.contains(.win) { claim(.win) } else { refuse(whyNotMahjong(on: w.tile), falseCall: call) }
         case .pung:
-            choose(options.filter { $0 == .pung }, otherwise: "To pung the \(tile) you need two of them in your hand.")
+            let gone = game.hasGoneBy(w.tile.face, for: seat) && handTiles.filter { $0.face == w.tile.face }.count >= 2
+            choose(options.filter { $0 == .pung }, otherwise: gone
+                   ? "A \(tile) has already gone by since your last turn, so you cannot pung one until you have drawn."
+                   : "To pung the \(tile) you need two of them in your hand.")
         case .kong:
             choose(options.filter { $0 == .kong }, otherwise: "To kong the \(tile) you need three of them in your hand.")
         case .chow:
             let before = (seat + 3) % 4
-            let reason = w.from == before
+            let reason = w.from == before && game.threwLast(w.tile.face, seat: seat)
+                ? "You threw a \(tile) yourself last turn, so you cannot chow it back."
+                : w.from == before
                 ? "You have no two tiles that make a run with the \(tile)."
                 : "You can only chow from \(name(before)), the player before you."
             choose(options.filter { if case .chow = $0 { true } else { false } }, otherwise: reason)
@@ -391,6 +400,10 @@ public final class GameSession {
         let with = claimed.map { "The \($0.face.name(american: isAmerican)) does not complete" } ?? "You do not hold"
         if isAmerican {
             return claimed == nil ? "Your tiles do not match a hand on the card." : "\(with) a hand on the card."
+        }
+        if let claimed, game.phase != .robKong, game.hasGoneBy(claimed.face, for: seat),
+           let score = game.handScore(for: seat, claimed: claimed), game.canGoOut(score) {
+            return "A \(claimed.face.name()) has already gone by since your last turn, so you cannot win on one until you have drawn."
         }
         if let score = game.handScore(for: seat, claimed: claimed, robbing: game.phase == .robKong), !game.canGoOut(score) {
             return "That hand is worth only \(rules.amount(score.points)). You need \(game.pointsToGoOut) to go out."
@@ -769,11 +782,22 @@ public final class GameSession {
             say("\(name(game.dealer)) starts")
         case .kongPaid(let s, let amount):
             effect = nil
-            say("\(name(s)) collects \(amount) for the kong")
+            say("\(collects(s)) \(amount) for the kong")
+        case .bonusPaid(let s, let amount, let reason):
+            effect = nil
+            say("\(collects(s)) \(amount): \(reason.prefix(1).lowercased() + reason.dropFirst())")
         case .dealt: effect = nil
         }
         if let effect { play(effect) }
         if settings.haptics { feedbackTick += 1 }
+    }
+
+    private func collects(_ s: Seat) -> String { s == seat ? "You collect" : "\(name(s)) collects" }
+
+    /// A player's score including anything already paid during the hand in progress
+    /// (Sichuan and Singaporean pay kongs and bonus tiles on the spot).
+    public func runningScore(_ seat: Seat) -> Int {
+        match.scores[seat] + (match.currentHandRecorded ? 0 : game.ledger?[seat] ?? 0)
     }
 
     private func say(_ text: String) {

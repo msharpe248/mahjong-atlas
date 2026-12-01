@@ -163,8 +163,127 @@ private struct Painter {
             }
         } else if face.isJoker {
             joker(in: r)
+        } else if face.isAnimal {
+            animal(face, in: CGRect(x: r.minX, y: r.minY, width: r.width, height: r.height * 0.68))
+            let glyph = ["貓", "鼠", "雞", "蜈"][face.index - 43]
+            text(glyph, size: min(r.width * 0.42, r.height * 0.3), color: style.ink.color, at: point(0.5, 0.84, in: r))
         } else {
             flower(face, in: r)
+        }
+    }
+
+    // MARK: Animals (Singaporean bonus tiles)
+
+    func disc(_ c: CGPoint, _ radius: CGFloat, _ color: Color) {
+        ctx.fill(Path(ellipseIn: CGRect(x: c.x - radius, y: c.y - radius, width: radius * 2, height: radius * 2)), with: .color(color))
+    }
+
+    func oval(_ c: CGPoint, _ w: CGFloat, _ h: CGFloat, _ color: Color) {
+        ctx.fill(Path(ellipseIn: CGRect(x: c.x - w / 2, y: c.y - h / 2, width: w, height: h)), with: .color(color))
+    }
+
+    /// Cat, mouse, rooster or centipede, drawn to fill `r`.
+    func animal(_ face: TileFace, in r: CGRect) {
+        let u = min(r.width, r.height) * 0.95
+        let c = CGPoint(x: r.midX, y: r.midY)
+        func p(_ x: CGFloat, _ y: CGFloat) -> CGPoint { CGPoint(x: c.x + x * u, y: c.y + y * u) }
+        func line(_ points: [CGPoint], _ color: Color, _ width: CGFloat) {
+            var path = Path()
+            path.addLines(points)
+            ctx.stroke(path, with: .color(color), style: StrokeStyle(lineWidth: u * width, lineCap: .round, lineJoin: .round))
+        }
+        let ink = style.ink.color, red = style.red.color, green = style.green.color, blue = style.blue.color, paper = style.face.color
+        switch face.index {
+        case 43:
+            // A cat sitting, seen from the front, tail curled to one side.
+            var tail = Path()
+            tail.move(to: p(0.2, 0.36))
+            tail.addQuadCurve(to: p(0.4, 0.02), control: p(0.5, 0.36))
+            ctx.stroke(tail, with: .color(ink), style: StrokeStyle(lineWidth: u * 0.09, lineCap: .round))
+            oval(p(0, 0.24), u * 0.5, u * 0.46, ink)
+            for side: CGFloat in [-1, 1] {
+                var ear = Path()
+                ear.move(to: p(side * 0.26, -0.44)); ear.addLine(to: p(side * 0.07, -0.3)); ear.addLine(to: p(side * 0.25, -0.14)); ear.closeSubpath()
+                ctx.fill(ear, with: .color(ink))
+            }
+            disc(p(0, -0.14), u * 0.25, ink)
+            for side: CGFloat in [-1, 1] {
+                oval(p(side * 0.1, -0.18), u * 0.1, u * 0.085, green)
+                oval(p(side * 0.1, -0.18), u * 0.03, u * 0.08, ink)
+                line([p(side * 0.07, -0.06), p(side * 0.3, -0.1)], paper, 0.018)
+                line([p(side * 0.07, -0.04), p(side * 0.3, 0.0)], paper, 0.018)
+            }
+            disc(p(0, -0.07), u * 0.03, red)
+            oval(p(0, 0.3), u * 0.2, u * 0.28, paper)
+        case 44:
+            // A mouse in profile, nose to the right.
+            var tail = Path()
+            tail.move(to: p(-0.3, 0.16))
+            tail.addCurve(to: p(-0.34, -0.36), control1: p(-0.56, 0.16), control2: p(-0.52, -0.2))
+            ctx.stroke(tail, with: .color(red), style: StrokeStyle(lineWidth: u * 0.045, lineCap: .round))
+            oval(p(-0.06, 0.1), u * 0.58, u * 0.4, blue)
+            var head = Path()
+            head.move(to: p(0.08, -0.1))
+            head.addQuadCurve(to: p(0.46, 0.14), control: p(0.34, -0.1))
+            head.addQuadCurve(to: p(0.08, 0.28), control: p(0.3, 0.3))
+            head.closeSubpath()
+            ctx.fill(head, with: .color(blue))
+            disc(p(0.1, -0.16), u * 0.15, blue)
+            disc(p(0.1, -0.16), u * 0.085, red)
+            disc(p(0.27, 0.04), u * 0.035, paper)
+            disc(p(0.46, 0.14), u * 0.04, ink)
+            line([p(0.4, 0.17), p(0.5, 0.28)], ink, 0.015)
+            line([p(0.38, 0.19), p(0.42, 0.32)], ink, 0.015)
+            for x: CGFloat in [-0.2, 0.08] { line([p(x, 0.28), p(x + 0.05, 0.36)], ink, 0.05) }
+        case 45:
+            // A rooster: dark body, red comb and wattle, a fan of tail feathers.
+            let plumes: [(end: CGPoint, bend: CGPoint, color: Color)] = [
+                (p(-0.5, 0.2), p(-0.34, 0.3), blue), (p(-0.54, -0.06), p(-0.42, 0.14), green), (p(-0.42, -0.3), p(-0.48, -0.02), blue),
+            ]
+            for plume in plumes {
+                var feather = Path()
+                feather.move(to: p(-0.12, 0.08))
+                feather.addQuadCurve(to: plume.end, control: plume.bend)
+                ctx.stroke(feather, with: .color(plume.color), style: StrokeStyle(lineWidth: u * 0.1, lineCap: .round))
+            }
+            var body = Path()
+            body.move(to: p(0.22, -0.2))
+            body.addQuadCurve(to: p(-0.2, 0.22), control: p(0.36, 0.3))
+            body.addQuadCurve(to: p(0.22, -0.2), control: p(-0.3, -0.12))
+            ctx.fill(body, with: .color(ink))
+            var wing = Path()
+            wing.move(to: p(0.1, -0.02))
+            wing.addQuadCurve(to: p(-0.14, 0.18), control: p(0.14, 0.2))
+            wing.addQuadCurve(to: p(0.1, -0.02), control: p(-0.12, 0.0))
+            ctx.fill(wing, with: .color(red))
+            for (x, y) in [(0.14, -0.42), (0.23, -0.46), (0.32, -0.42)] { disc(p(x, y), u * 0.065, red) }
+            disc(p(0.24, -0.28), u * 0.14, ink)
+            oval(p(0.33, -0.14), u * 0.08, u * 0.13, red)
+            disc(p(0.27, -0.31), u * 0.03, paper)
+            var beak = Path()
+            beak.move(to: p(0.36, -0.33)); beak.addLine(to: p(0.5, -0.26)); beak.addLine(to: p(0.35, -0.22)); beak.closeSubpath()
+            ctx.fill(beak, with: .color(red))
+            line([p(-0.02, 0.22), p(-0.02, 0.42), p(0.07, 0.44)], ink, 0.04)
+            line([p(0.1, 0.2), p(0.12, 0.4), p(0.21, 0.42)], ink, 0.04)
+        default:
+            // A centipede: a curving line of segments, each with a pair of legs.
+            let n = 12
+            var spine: [CGPoint] = []
+            for i in 0..<n {
+                let t = CGFloat(i) / CGFloat(n - 1)
+                spine.append(p(sin(t * .pi * 1.7) * 0.15, -0.38 + t * 0.8))
+            }
+            for i in 1..<n {
+                let a = spine[max(i - 1, 0)], b = spine[min(i + 1, n - 1)]
+                let dx = b.x - a.x, dy = b.y - a.y
+                let len = max(sqrt(dx * dx + dy * dy), 0.001)
+                let nx = -dy / len * u * 0.15, ny = dx / len * u * 0.15
+                line([CGPoint(x: spine[i].x - nx, y: spine[i].y - ny), CGPoint(x: spine[i].x + nx, y: spine[i].y + ny)], ink, 0.028)
+            }
+            for i in stride(from: n - 1, through: 1, by: -1) { disc(spine[i], u * (i == n - 1 ? 0.05 : 0.065), i % 2 == 0 ? green : blue) }
+            line([spine[0], p(-0.14, -0.52)], ink, 0.022)
+            line([spine[0], p(0.14, -0.52)], ink, 0.022)
+            disc(spine[0], u * 0.09, red)
         }
     }
 
@@ -378,6 +497,9 @@ private struct Painter {
             }
         } else if face.isJoker {
             joker(in: r)
+        } else if face.isAnimal {
+            // The picture says it all, so it gets the whole tile.
+            animal(face, in: r.insetBy(dx: 0, dy: r.height * 0.08))
         } else {
             let n = face.flowerNumber ?? 1
             blossom(at: top, radius: big * 0.34, petals: face.index >= 38 ? style.green.color : style.red.color, center: style.face.color)

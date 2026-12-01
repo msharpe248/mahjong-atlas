@@ -17,6 +17,7 @@ struct ResultView: View {
                     VStack(spacing: 10) {
                         header(result)
                         details(result)
+                        sidePayments(result)
                     }
                     .frame(maxWidth: .infinity)
                     VStack(spacing: 12) {
@@ -32,6 +33,7 @@ struct ResultView: View {
                 VStack(spacing: 14) {
                     header(result)
                     details(result)
+                    sidePayments(result)
                     payments(result)
                     penaltyNote
                     matchOutcome
@@ -188,6 +190,21 @@ struct ResultView: View {
                 Text("\(result.points)").font(.system(size: 17, weight: .heavy).monospacedDigit())
             }
             .padding(.top, 6)
+        }
+    }
+
+    /// Singaporean: what was paid on the spot during the hand, which the totals include.
+    @ViewBuilder private func sidePayments(_ result: HandResult?) -> some View {
+        if let paid = result?.sidePayments, !paid.isEmpty {
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Paid during the hand").font(.system(size: 13, weight: .bold))
+                Text(paid.map { "\($0.seat == session.seat ? "You" : session.name($0.seat)): \($0.reason.prefix(1).lowercased() + $0.reason.dropFirst()), \($0.each) from each player" }.joined(separator: " · "))
+                    .font(.system(size: 13))
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .accessibilityElement(children: .combine)
         }
     }
 

@@ -138,6 +138,28 @@ import MahjongUI
             render(table(app, Match(config: MatchConfig(rules: .sichuan, hands: 4), seed: 31), size: CGSize(width: 1240, height: 820)),
                    to: out + "/sichuan-choose-mac.png", scale: 1)
         }
+        if which == "all" || which == "singapore" {
+            // The four animal tiles, large and at table size, in every tile style.
+            let faces = (1...4).map(TileFace.animal) + [TileFace(index: 18), TileFace(index: 34)]
+            let sheet = VStack(alignment: .leading, spacing: 16) {
+                ForEach(app.themes.tileStyles) { style in
+                    HStack(spacing: 10) {
+                        ForEach(faces, id: \.index) { TileView(face: $0, width: 120, style: style) }
+                        ForEach(faces, id: \.index) { TileView(face: $0, width: 44, style: style) }
+                        ForEach(faces, id: \.index) { TileView(face: $0, width: 22, style: style) }
+                    }
+                }
+            }
+            .padding(24)
+            .background(Color(red: 0.1, green: 0.35, blue: 0.25))
+            render(sheet, to: out + "/singapore-animals.png", scale: 1)
+            let match = midGame(.singaporean, seed: 12, minDiscards: 40)
+            render(table(app, match, size: CGSize(width: 1240, height: 820)), to: out + "/singapore-mac.png", scale: 1)
+            render(table(app, match, size: CGSize(width: 393, height: 780)), to: out + "/singapore-phone-tall.png")
+            var done = midGame(.singaporean, seed: 12, minDiscards: 10_000)
+            done.recordResult()
+            render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/singapore-result-mac.png", scale: 1)
+        }
         if which == "all" || which == "result" {
             var done = midGame(.chinese, seed: 21, minDiscards: 10_000)
             done.recordResult()

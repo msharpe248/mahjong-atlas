@@ -40,6 +40,10 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
     /// Riichi: a hand can be called off early: nine different terminals and honors on the
     /// first turn, four identical first wind discards, four riichi, or four kongs.
     case abortiveDraws
+    /// Singaporean: seven pairs are a complete hand.
+    case singaporeSevenPairs
+    /// Singaporean: setting down pungs of all three dragons, or of all four winds, wins at once.
+    case instantSets
 
     public var id: String { rawValue }
 
@@ -47,6 +51,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         switch self {
         case .sevenPairs: .hongKong
         case .redFives, .abortiveDraws: .riichi
+        case .singaporeSevenPairs, .instantSets: .singaporean
         }
     }
 
@@ -55,6 +60,8 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .sevenPairs: "Seven pairs win"
         case .redFives: "Red fives"
         case .abortiveDraws: "Abortive draws"
+        case .singaporeSevenPairs: "Seven pairs win"
+        case .instantSets: "Dragon and wind sets win at once"
         }
     }
 
@@ -62,6 +69,8 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         switch self {
         case .sevenPairs: "Seven pairs count as a complete hand, worth 4 faan."
         case .redFives: "One five in each suit is red, and each red five in a winning hand is a dora."
+        case .singaporeSevenPairs: "Seven pairs count as a complete hand. They score nothing themselves, so the tai must come from bonus tiles or a one-suit hand."
+        case .instantSets: "Setting down pungs or kongs of all three dragons, or of all four winds, wins the hand on the spot, whatever the other tiles are. Otherwise the player who feeds the last of them pays for everyone."
         case .abortiveDraws: "A hand is called off, with no payment, on four identical first wind discards, four riichi, or four kongs between players; and a player dealt nine different terminals and honors may call it off."
         }
     }
@@ -90,6 +99,7 @@ extension RuleSet {
         case .chinese: ChineseScorer.minimumPoints
         case .hongKong: HongKongScorer.minimumFaan
         case .riichi: 1
+        case .singaporean: SingaporeScorer.minimumTai
         case .taiwanese, .sichuan, .american: 0
         }
     }
@@ -98,7 +108,7 @@ extension RuleSet {
     public func amount(_ n: Int) -> String {
         switch self {
         case .hongKong: "\(n) faan"
-        case .taiwanese: "\(n) tai"
+        case .taiwanese, .singaporean: "\(n) tai"
         case .riichi: "\(n) han"
         case .sichuan: "\(n) fan"
         default: "\(n) point\(n == 1 ? "" : "s")"
@@ -109,7 +119,7 @@ extension RuleSet {
     public var unit: String {
         switch self {
         case .hongKong: "faan"
-        case .taiwanese: "tai"
+        case .taiwanese, .singaporean: "tai"
         case .riichi: "han"
         case .sichuan: "fan"
         default: "points"
@@ -130,6 +140,7 @@ extension RuleSet {
     public var reserve: Int {
         switch self {
         case .taiwanese: 16
+        case .singaporean: 15
         // The four replacement tiles for kongs. The ten indicator tiles of the dead wall are
         // set aside at the deal and are not in the wall at all.
         case .riichi: 4
@@ -138,5 +149,6 @@ extension RuleSet {
     }
     /// The dealer can keep the deal: after winning, and after a drawn hand (in riichi, only
     /// a drawn hand the dealer was ready in).
-    public var dealerRepeats: Bool { self == .taiwanese || self == .riichi }
+    /// Singaporean: the hand itself says whether the deal moves (see `HandResult.dealerKeeps`).
+    public var dealerRepeats: Bool { self == .taiwanese || self == .riichi || self == .singaporean }
 }

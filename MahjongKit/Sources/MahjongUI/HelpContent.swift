@@ -22,7 +22,7 @@ struct HelpTopic: Identifiable, Hashable {
     var american = false
     var sections: [Section]
 
-    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, americanPlay, americanScoring, controls]
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, americanPlay, americanScoring, controls]
 
     static let tiles = HelpTopic(
         id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
@@ -300,6 +300,65 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
             Section(heading: "The next hand", bullets: [
                 "The first player to win deals the next hand. If nobody won, the deal stays where it was.",
+            ]),
+        ])
+
+    static let singaporean = HelpTopic(
+        id: "singaporean", title: "Singaporean", icon: "pawprint.fill",
+        summary: "Four animal tiles, and payments on the spot for kongs and bonus pairs.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "Singaporean mahjong is played like Hong Kong mahjong: draw and discard, chow from the player before you, pung and kong from anyone. It adds four animal tiles to the set, making 148, and it pays some things the moment they happen.",
+            ], bullets: [
+                "The cat, mouse, rooster and centipede are bonus tiles. Like flowers, they are set aside and replaced.",
+                "The last fifteen tiles of the wall are never drawn. When the wall is down to them, the hand is a draw.",
+                "The very last tile is not discarded. If it does not win, the hand ends there.",
+                "Only one player can win on a discard: the nearest in turn after the player who threw it.",
+            ], tiles: [
+                Example(caption: "The animals", notation: "1234a"),
+            ]),
+            Section(heading: "Scoring", body: [
+                "Add up the tai for everything in the hand. You need 1 tai to go out, and no hand counts for more than 5. Bonus tiles count, so a flower or an animal can be the tai that lets a plain hand out. The full table is under Winning Hands.",
+            ], bullets: [
+                "Each animal is 1 tai. Each flower or season with your seat's number is 1 tai: 1 East, 2 South, 3 West, 4 North.",
+                "A pung of dragons, of your own wind or of the round's wind is 1 tai each.",
+                "All Chows is 1 tai, or 4 (Ping Hu) with no bonus tiles at all. The pair must not be a scoring one, and a hand won on a discard must have been waiting for more than one tile.",
+                "All Pungs and Half Colour are 2 tai; Full Colour is 4.",
+            ]),
+            Section(heading: "What a hand pays", body: [
+                "A hand is worth 1, doubled for each tai: 2, 4, 8, 16 and 32 at the limit.",
+            ], bullets: [
+                "On a discard, the player who threw the tile pays double and the other two pay once.",
+                "Drawn yourself, all three pay double.",
+            ]),
+            Section(heading: "Paid on the spot", body: [
+                "These are paid by all three players as soon as they happen, and are kept whatever becomes of the hand.",
+            ], bullets: [
+                "A kong: 2 from everyone.",
+                "The cat with the mouse, or the rooster with the centipede: 2 from everyone, or 4 if both arrived in the deal.",
+                "The flower and the season that both carry your seat's number: the same.",
+                "All four animals, all four flowers or all four seasons: 4 from everyone.",
+            ]),
+            Section(heading: "Paying for everyone", body: [
+                "Throw a dangerous tile and you may have to pay a hand for all three players.",
+            ], bullets: [
+                "The discard that lets a player set down the last of the three dragons or four winds: you pay if they go on to win by drawing, or on another of your discards.",
+                "A dragon or scoring wind that takes what a player has on show to 5 tai: the same.",
+                "A tile of the suit to a player showing three sets of that suit, who wins a Full Colour hand on it.",
+                "With fewer than four tiles left to draw, a winning tile that nobody has discarded before.",
+            ]),
+            Section(heading: "Tiles that have gone by", bullets: [
+                "If a tile has been thrown since you last drew or called, you may not win or pung on another one like it until you have drawn again. That includes a tile you threw yourself.",
+                "You may not chow the same tile you threw last.",
+            ]),
+            Section(heading: "The deal", bullets: [
+                "The deal passes on after every win, and after a drawn hand in which someone made a kong. After a drawn hand with no kong, the same player deals again.",
+            ]),
+            Section(heading: "Options", body: [
+                "Two rules can be switched on when you start a match.",
+            ], bullets: [
+                "Seven pairs win: seven pairs count as a complete hand. They score nothing themselves.",
+                "Dragon and wind sets win at once: setting down pungs of all three dragons, or all four winds, ends the hand in your favour at the limit, whatever your other tiles are.",
             ]),
         ])
 

@@ -22,7 +22,8 @@ public enum Dragon: Int, Codable, CaseIterable, Sendable {
 /// The picture on a tile. Many physical tiles share a face.
 ///
 /// Index layout: 0–8 characters, 9–17 dots, 18–26 bamboo, 27–30 winds (E S W N),
-/// 31–33 dragons (red, green, white), 34–37 flowers, 38–41 seasons, 42 joker.
+/// 31–33 dragons (red, green, white), 34–37 flowers, 38–41 seasons, 42 joker,
+/// 43–46 the Singaporean animals (cat, mouse, rooster, centipede).
 public struct TileFace: Hashable, Sendable, Comparable, CustomStringConvertible {
     public let index: Int
 
@@ -31,7 +32,7 @@ public struct TileFace: Hashable, Sendable, Comparable, CustomStringConvertible 
     public static let jokerIndex = 42
 
     public init(index: Int) {
-        precondition((0...42).contains(index), "bad tile index \(index)")
+        precondition((0...46).contains(index), "bad tile index \(index)")
         self.index = index
     }
 
@@ -52,6 +53,12 @@ public struct TileFace: Hashable, Sendable, Comparable, CustomStringConvertible 
     public var isWind: Bool { (27...30).contains(index) }
     public var isDragon: Bool { (31...33).contains(index) }
     public var isFlower: Bool { (34...41).contains(index) }
+    /// Cat, mouse, rooster or centipede: a bonus tile in Singaporean play.
+    public var isAnimal: Bool { (43...46).contains(index) }
+    /// Set aside and replaced when drawn, in the rules that use it: a flower, season or animal.
+    public var isBonus: Bool { isFlower || isAnimal }
+    /// The four animals, in order: cat, mouse, rooster, centipede.
+    public static func animal(_ n: Int) -> TileFace { TileFace(index: 42 + n) }
     public var isJoker: Bool { index == 42 }
     public var suit: Suit? { isSuited ? Suit(rawValue: index / 9) : nil }
     /// 1–9 for suited tiles.
@@ -73,6 +80,7 @@ public struct TileFace: Hashable, Sendable, Comparable, CustomStringConvertible 
         if let w = wind { return "\(w.name) Wind" }
         if let d = dragon { return american && d == .white ? "Soap (White Dragon)" : "\(d.name) Dragon" }
         if isJoker { return "Joker" }
+        if isAnimal { return ["Cat", "Mouse", "Rooster", "Centipede"][index - 43] }
         if american { return "Flower" }
         let names = ["Plum", "Orchid", "Chrysanthemum", "Bamboo", "Spring", "Summer", "Autumn", "Winter"]
         return names[index - 34]
@@ -84,10 +92,11 @@ public struct TileFace: Hashable, Sendable, Comparable, CustomStringConvertible 
         if let s = suit, let r = rank { return "\(r)\(["m", "p", "s"][s.rawValue])" }
         if let w = wind { return w.letter }
         if let d = dragon { return ["C", "F", "P"][d.rawValue] }
-        return isJoker ? "J" : "H\(index - 33)"
+        return isJoker ? "J" : isAnimal ? "A\(index - 42)" : "H\(index - 33)"
     }
 
-    /// Parses compact notation such as `"123m 456p 99s EEE CC"`.
+    /// Parses compact notation such as `"123m 456p 99s EEE CC"`. Flowers and seasons can be
+    /// numbered `1h`–`8h` (5–8 are the seasons) and the animals `1a`–`4a`.
     public static func parse(_ text: String) -> [TileFace] {
         var out: [TileFace] = []
         var digits: [Int] = []
@@ -97,6 +106,12 @@ public struct TileFace: Hashable, Sendable, Comparable, CustomStringConvertible 
             case "m", "p", "s":
                 let suit: Suit = ch == "m" ? .characters : ch == "p" ? .dots : .bamboo
                 out += digits.map { .suited(suit, $0) }
+                digits = []
+            case "h":
+                out += digits.filter { (1...8).contains($0) }.map { TileFace(index: 33 + $0) }
+                digits = []
+            case "a":
+                out += digits.filter { (1...4).contains($0) }.map(TileFace.animal)
                 digits = []
             case "E": out.append(.wind(.east))
             case "S": out.append(.wind(.south))
@@ -141,7 +156,7 @@ public struct Tile: Hashable, Codable, Sendable, Identifiable {
 }
 
 public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
-    case chinese, hongKong, taiwanese, riichi, sichuan, american
+    case chinese, hongKong, taiwanese, riichi, sichuan, singaporean, american
 
     public var id: String { rawValue }
     public var title: String {
@@ -151,6 +166,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         case .taiwanese: "Taiwanese"
         case .riichi: "Japanese Riichi"
         case .sichuan: "Sichuan Bloody Battle"
+        case .singaporean: "Singaporean"
         case .american: "American"
         }
     }
@@ -161,6 +177,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         case .taiwanese: "144 tiles · sixteen-tile hands of five sets · the dealer keeps the deal by winning"
         case .riichi: "136 tiles · riichi, dora and furiten · a hand needs a yaku"
         case .sichuan: "108 tiles · give up a suit · no chows · play on until three have won"
+        case .singaporean: "148 tiles · four animal tiles · payments on the spot for kongs and bonus pairs"
         case .american: "152 tiles · jokers · Charleston · hands from the card"
         }
     }
@@ -173,6 +190,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         for i in 0..<(self == .sichuan ? 27 : 34) { faces += Array(repeating: TileFace(index: i), count: 4) }
         if self != .riichi && self != .sichuan { for i in 34...41 { faces.append(TileFace(index: i)) } }
         if self == .american { faces += Array(repeating: .joker, count: 8) }
+        if self == .singaporean { faces += (1...4).map(TileFace.animal) }
         var redLeft: Set<Int> = redFives ? [4, 13, 22] : []
         return faces.enumerated().map { Tile(id: $0.offset, face: $0.element, red: redLeft.remove($0.element.index) != nil) }
     }
