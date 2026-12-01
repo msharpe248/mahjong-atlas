@@ -158,6 +158,14 @@ struct HelpTopic: Identifiable, Hashable {
                 "Win by self-draw: every player pays you the table amount.",
                 "Win on a discard: the player who threw the tile pays twice the table amount, and nobody else pays.",
             ]),
+            Section(heading: "How this game reads the rules", body: [
+                "Hong Kong mahjong has no single rule book, and tables differ on the points below. This is what the game does.",
+            ], bullets: [
+                "Payment follows the common half-doubling table shown above. A win on a discard is paid by the player who threw the tile alone, at twice the table amount; some tables have all three players pay.",
+                "The minimum of 3 faan and the limit of 10 are usual but not universal. Relaxed scoring removes the minimum.",
+                "Seven pairs are not a hand in the standard game. Where you switch them on, this game counts them as 4 faan.",
+                "Only one player wins on a discard: the nearest in turn after the player who threw it.",
+            ]),
         ])
 
     static let taiwanese = HelpTopic(
@@ -199,6 +207,13 @@ struct HelpTopic: Identifiable, Hashable {
             Section(heading: "Winning on flowers", bullets: [
                 "Holding all eight flowers and seasons wins the hand at once, for 8 tai from every player.",
                 "Holding seven wins at once from whoever holds the eighth, for 8 tai from that player alone.",
+            ]),
+            Section(heading: "How this game reads the rules", body: [
+                "The amounts in Taiwanese mahjong are agreed by each table. This is what the game uses.",
+            ], bullets: [
+                "Each player who pays owes a base of 3 plus 1 for each tai. Tables set their own base and their own value for a tai.",
+                "The dealer's extra is 1 tai, plus 2 for each hand in a row the deal has been kept.",
+                "Only one player wins on a discard: the nearest in turn after the player who threw it.",
             ]),
         ])
 
@@ -259,6 +274,16 @@ struct HelpTopic: Identifiable, Hashable {
                 "If the wall runs out and every tile you discarded was a terminal or an honor, with none of them called, you are paid as for a self-drawn mangan.",
                 "If you discard the tile that gives another player their third dragon pung or fourth wind pung, and they go on to win with all three dragons or all four winds, you pay for it: the whole hand if they draw the winning tile, half if someone else discards it.",
             ]),
+            Section(heading: "How this game reads the rules", body: [
+                "Riichi clubs and sites differ on a number of smaller rules. This is what the game does.",
+            ], bullets: [
+                "All Simples counts in an open hand as well as a concealed one.",
+                "Four han with 30 fu stays at 7,700 (11,600 for the dealer); it is not rounded up to a mangan.",
+                "Thirteen han or more from yaku and dora count as a yakuman. Two yakuman in one hand are paid twice.",
+                "If more than one player can win on a discard, all of them do. Some tables give it only to the nearest.",
+                "Red fives and abortive draws are played only if you switch them on.",
+                "A match lasts the number of hands you choose. Scores can go below zero without ending it, and there are no placement bonuses at the end.",
+            ]),
         ])
 
     static let sichuan = HelpTopic(
@@ -300,6 +325,17 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
             Section(heading: "The next hand", bullets: [
                 "The first player to win deals the next hand. If nobody won, the deal stays where it was.",
+            ]),
+            Section(heading: "How this game reads the rules", body: [
+                "Written rules for Sichuan mahjong leave a good deal to the table. Where they do, this is what the game does.",
+            ], bullets: [
+                "You name the suit you give up after seeing your tiles, and its tiles must all be thrown before you may throw anything else.",
+                "After a win, play carries on with the player after the winner; if several won on the same discard, after the last of them in turn.",
+                "A hand is never paid more than three fan, which is 8.",
+                "A player caught at the end still holding the suit they gave up pays each ready player that full 8.",
+                "A player who is not ready pays each ready player the most that player's hand could have won, and returns their kong payments.",
+                "The first player to win deals next. If nobody won, the same player deals again.",
+                "Not played here: exchanging three tiles with another player before the hand; the heavenly and earthly hands (winning on the deal or on the first discard); and handing kong money on when the tile thrown after a kong gives someone else the win.",
             ]),
         ])
 
@@ -360,6 +396,23 @@ struct HelpTopic: Identifiable, Hashable {
                 "Seven pairs win: seven pairs count as a complete hand. They score nothing themselves.",
                 "Dragon and wind sets win at once: setting down pungs of all three dragons, or all four winds, ends the hand in your favour at the limit, whatever your other tiles are.",
             ]),
+            Section(heading: "Winning on flowers", bullets: [
+                "Holding all eight flowers and seasons wins the hand at once, whatever your other tiles. It is paid at the limit, as a hand you drew yourself.",
+                "Holding seven wins as soon as another player has the eighth, which is handed over. That player pays as if they had thrown you the winning tile.",
+            ]),
+            Section(heading: "How this game reads the rules", body: [
+                "These rules follow one published set of Singapore rules. Where it is silent or unclear, or where tables are known to differ, this is what the game does.",
+            ], bullets: [
+                "Every kong is paid 2 by each player, a concealed one included. The published rules name a payment only for a kong made on a discard and for adding to a pung.",
+                "The flower pair that is paid on the spot is the flower and season of your own seat. The published wording could also be read as the round's wind.",
+                "A hand worth more than 5 tai is paid as 5. The published rules set the limit but do not say what becomes of bigger hands.",
+                "The deal passes on after every win, the dealer's own included, as the published rules say. Many tables let a dealer who wins deal again.",
+                "When you pay for everyone, you pay the whole of what all three players would have paid between them.",
+                "Robbing a kong is paid like a win on a discard, by the player who was making the kong.",
+                "The limit of 5 and the minimum of 1 are the usual settings; other tables change them. Relaxed scoring removes the minimum.",
+                "Seven pairs, where you switch them on, have no tai of their own: the published rules allow the hand but give it no value.",
+                "Dragon and wind sets winning at once, where you switch it on, is paid at the limit: like a win on the discard that completed the last set, or like a self-drawn hand if you completed it from your own tiles.",
+            ]),
         ])
 
     static let british = HelpTopic(
@@ -418,6 +471,19 @@ struct HelpTopic: Identifiable, Hashable {
             ], tiles: [
                 Example(caption: "Two jokers finish this hand: one makes the pung of fives, one pairs the dragon", notation: "222m 55m 777p EEE C JJ"),
             ]),
+            Section(heading: "How this game reads the rules", body: [
+                "These are the British Mah-Jong Association rules as set out in a club handbook. Where the handbook is silent or brief, this is what the game does.",
+            ], bullets: [
+                "East pays double and is paid double in every settlement, including between two losers. The handbook says it only of East going out.",
+                "The handbook says you may not go out unless you called on an earlier turn. Because the game calls for you the moment your hand is ready, that never stops you.",
+                "“Concealed” means no set was claimed from a discard. The tile you go out on may still be a discard, except for Buried Treasure, which must be drawn.",
+                "Your own flower and season go by your seat: 1 for East, 2 South, 3 West, 4 North, whatever the wind of the round.",
+                "A special hand with sets exposed is worth 500. If the same tiles score more as an ordinary hand with its doubles, you are paid that instead.",
+                "The five special ways of going out, from Heaven's Blessing to Twofold Fortune, are paid the limit of 1,000. The handbook lists them without a figure.",
+                "Flowers on a special hand score 4 each with their own doubles, added to the fixed amount, even where that takes it past 1,000.",
+                "The original call is kept only while the hand is unchanged: every tile drawn is thrown, and no kong is made.",
+                "In a goulash, four joker tiles are always added (the handbook lets the 2 of Bamboo stand in where a set has none). A joker can help you claim a pung or a kong from a discard, but a kong declared from your own hand needs four real tiles. A joker cannot be a fifth copy of a tile. For a player who does not go out, each joker turns a pair into a pung.",
+            ]),
         ])
 
     static let filipino = HelpTopic(
@@ -465,6 +531,23 @@ struct HelpTopic: Identifiable, Hashable {
                 "Joker: after the deal a tile is turned up from the back of the wall, and for that hand every tile like it is a joker. A joker can stand for any suit tile in your hand, and can help make a pong or kang you claim. Your jokers are marked with a star. A discarded joker is dead: nobody may take it. Hold all four and you win on the spot (pop eye), paid as a plain hand drawn from the wall.",
                 "Jai alai pot: every hand won earns a marker, or two for bunot. The first player to five markers collects a full stake of 4 from each of the others.",
                 "Doubles double the hand: two dice are rolled for each hand, and if they match, every payment in it is doubled.",
+            ]),
+            Section(heading: "How this game reads the rules", body: [
+                "Filipino mahjong is a house game: there is no rule book, and written accounts disagree. This is what the game does.",
+            ], bullets: [
+                "Going out is worth 4, with extras of 1 and 2: a full stake, a quarter and a half. Your own table may use other amounts.",
+                "Payments made at once come from all three players. The written accounts give the amounts but not who pays.",
+                "A secret or a sagasa is paid twice what a kang from a discard is. One written account has it the other way round.",
+                "Flowers are not paid for tile by tile: only a hand with none, and a thirteenth flower. No account gives a price for a single flower.",
+                "In seven pairs and a set, the set may be a pong or a run, and may be one you have already shown.",
+                "The extras for your wait are given automatically; you do not have to announce the wait. Paningit takes the place of Single, not both.",
+                "A quick win is one made while five or fewer tiles have been discarded in the hand, by all players together.",
+                "Only one player wins on a discard: the nearest in turn after the player who threw it. A player who can go out on the tile you add for a sagasa may take it.",
+                "The round's wind has no effect on play or payment.",
+                "Joker: all four copies of the tile turned up are jokers, and the tile is the first suit tile from the back of the wall. A joker may be part of a pong or kang you claim, but not a run you claim. The written accounts say only that the tile “can represent any other suit tile”.",
+                "Pop eye, holding all four jokers, is paid as a plain hand drawn from the wall: 4, doubled, from each player. The account that mentions it gives no amount.",
+                "Jai alai: the pot is settled as a full stake of 4 from each of the other three players when someone reaches five markers. Markers beyond five are carried over.",
+                "Doubles on the dice apply to that one hand, including what is paid at once during it.",
             ]),
         ])
 

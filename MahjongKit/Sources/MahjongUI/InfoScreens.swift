@@ -263,6 +263,10 @@ private struct ScoringTable<Footer: View>: View {
         return List {
             Section {
                 Text(intro).font(.subheadline).foregroundStyle(.secondary)
+                // Rules vary between tables; Help says which reading the game uses.
+                Text("Tables differ on some of these rules. Help sets out how this game reads them, at the end of the topic for these rules.")
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
             }
             ForEach(groups, id: \.self) { group in
                 let members = shown.filter { $0.group == group }

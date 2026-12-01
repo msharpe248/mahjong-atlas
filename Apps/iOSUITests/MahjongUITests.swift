@@ -303,6 +303,24 @@ final class MahjongUITests: XCTestCase {
         attach(app, "filipino-joker")
     }
 
+    @MainActor
+    func testHelpSaysHowTheGameReadsRulesThatVary() {
+        let app = launch("--sheet", "help")
+        // The topic is some way down the list of topics; scroll to it.
+        let topic = app.staticTexts["British"]
+        XCTAssertTrue(app.staticTexts["Hong Kong"].waitForExistence(timeout: 10), "Help should list the rule sets")
+        for _ in 0..<6 where !topic.isHittable { app.swipeUp() }
+        XCTAssertTrue(topic.isHittable, "Help should list the British rules")
+        topic.tap()
+        let heading = app.staticTexts["How this game reads the rules"]
+        XCTAssertTrue(app.staticTexts["How it differs"].waitForExistence(timeout: 5), "The topic should open")
+        // The whole topic is built at once, so the heading exists before it is on screen.
+        for _ in 0..<25 where !heading.isHittable { app.swipeUp() }
+        XCTAssertTrue(heading.isHittable, "The topic should end by saying how the game reads the rules")
+        app.swipeUp()
+        attach(app, "help-readings")
+    }
+
     // MARK: - Advanced play
 
     @MainActor
