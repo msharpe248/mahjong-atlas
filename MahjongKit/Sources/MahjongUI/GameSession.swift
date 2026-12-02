@@ -1100,7 +1100,17 @@ public final class AppModel {
             demo.freshDeal = true
             session = demo
         }
-        if let name = value("--sheet") { sheet = Sheet(rawValue: name) }
+        if let name = value("--sheet") {
+            #if os(macOS)
+            // Once the window has drawn what lies behind the sheet.
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(1.2))
+                self?.sheet = Sheet(rawValue: name)
+            }
+            #else
+            sheet = Sheet(rawValue: name)
+            #endif
+        }
     }
 
     public var theme: TableTheme { themes.theme(settings.themeID) }
