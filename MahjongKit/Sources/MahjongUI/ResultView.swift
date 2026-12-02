@@ -100,6 +100,15 @@ struct ResultView: View {
                 Text(subtitle(result!))
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+                if let note = Self.beaten(result!, seat: session.seat, name: session.name) {
+                    // The player called for the winning tile too, and lost it.
+                    Text(note)
+                        .font(.footnote.weight(.semibold))
+                        .multilineTextAlignment(.center)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 2)
+                        .accessibilityIdentifier("result-beaten")
+                }
             } else if let title = result?.title {
                 // Sichuan: the wall ran out before anyone won, and the hand was settled.
                 Text(title)
@@ -147,6 +156,17 @@ struct ResultView: View {
                     .multilineTextAlignment(.center)
             }
         }
+    }
+
+    /// What became of the player's own call for the tile that won the hand, if they made one:
+    /// another player's Mahjong came before theirs, or beat the set they asked for.
+    nonisolated static func beaten(_ r: HandResult, seat: Seat, name: (Seat) -> String) -> String? {
+        guard let winner = r.winner, let mine = r.beaten?.first(where: { $0.seat == seat }) else { return nil }
+        if mine.claim == .win {
+            let thrower = r.loser.map { " after \(name($0))" } ?? ""
+            return "You called Mahjong on the same tile. \(name(winner)) is nearer in turn\(thrower), so the hand is \(name(winner))'s."
+        }
+        return "You called a \(GameSession.word(for: mine.claim)) on that tile. Mahjong comes first."
     }
 
     private func subtitle(_ r: HandResult) -> String {

@@ -1,14 +1,14 @@
 import SwiftUI
 import MahjongCore
 
-/// A hand on the Australian sheet laid out with the player's own tiles: each part of it with the
-/// tiles already in place, the ones still to come outlined, and the tiles the hand cannot use.
-/// Opened by pressing a hand in the closest-hands strip.
+/// A hand from the closest-hands strip laid out with the player's own tiles: each part of it
+/// with the tiles already in place, the ones still to come outlined, and the tiles the hand
+/// cannot use. Opened by pressing a hand in the strip, in every rule set.
 public struct SheetHandView: View {
     @Environment(\.look) private var look
-    var hand: AustralianHand
+    var name: String
     /// Nil once the sets on the table have ruled the hand out.
-    var layout: AustralianLayout?
+    var layout: HandLayout?
     var close: (() -> Void)?
 
     /// The width of a tile; everything else follows from it.
@@ -18,8 +18,8 @@ public struct SheetHandView: View {
     /// darker on a light background, where plain orange is hard to read as text.
     private var toCome: Color { scheme == .dark ? .orange : Color(red: 0.76, green: 0.36, blue: 0) }
 
-    public init(hand: AustralianHand, layout: AustralianLayout?, tile: CGFloat = 24, close: (() -> Void)? = nil) {
-        self.hand = hand
+    public init(name: String, layout: HandLayout?, tile: CGFloat = 24, close: (() -> Void)? = nil) {
+        self.name = name
         self.layout = layout
         self.tile = tile
         self.close = close
@@ -28,7 +28,7 @@ public struct SheetHandView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(alignment: .firstTextBaseline, spacing: 8) {
-                Text(hand.name).font(.headline)
+                Text(name).font(.headline)
                 if let layout {
                     Text(Self.distance(layout.away))
                         .font(.subheadline.weight(.semibold))
@@ -45,10 +45,17 @@ public struct SheetHandView: View {
                     .accessibilityIdentifier("sheet-hand-close")
                 }
             }
-            Text(hand.text + " " + Self.claims(hand.exposure))
-                .font(.footnote)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
+            if let card = layout?.card {
+                // American: the line as the card writes it.
+                CardPatternText(hand: card, size: 15)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if let layout {
+                Text(layout.text)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
             if let layout {
                 Flow(spacing: 10, lineSpacing: 8) {
                     ForEach(Array(layout.groups.enumerated()), id: \.offset) { _, group in part(group) }
@@ -93,17 +100,9 @@ public struct SheetHandView: View {
         }
     }
 
-    nonisolated static func claims(_ exposure: AustralianHand.Exposure) -> String {
-        switch exposure {
-        case .concealed: "Concealed: every tile comes from the wall, though the last may be a discard."
-        case .pungs: "Pungs and kongs may be claimed."
-        case .basic: "Pungs, kongs and one chow may be claimed."
-        }
-    }
-
     // MARK: Parts
 
-    private func part(_ group: AustralianLayout.Group) -> some View {
+    private func part(_ group: HandLayout.Group) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             Flow(spacing: 1.5, lineSpacing: 2) {
                 ForEach(Array(group.slots.enumerated()), id: \.offset) { _, slot in
@@ -174,7 +173,7 @@ public struct SheetHandView: View {
     }
 
     /// One part of the hand in words, for VoiceOver.
-    nonisolated static func spoken(_ group: AustralianLayout.Group, american: Bool = false) -> String {
+    nonisolated static func spoken(_ group: HandLayout.Group, american: Bool = false) -> String {
         func names(_ faces: [TileFace], _ joiner: String = ", ") -> String {
             faces.map { $0.name(american: american) }.joined(separator: joiner)
         }

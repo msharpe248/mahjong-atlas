@@ -111,9 +111,20 @@ import MahjongCore
             let block = layout.blockSize
             #expect(block.width <= space.width + 0.5 && block.height <= space.height + 0.5, "\(space)")
             #expect(layout.tile >= 20, "\(space) gives \(layout.tile)")
-            #expect(layout.recentColumns * layout.recentRows >= TidyLayout.recentCount)
+            #expect(layout.recentCount == 10 || layout.recentCount == 7)
             #expect(layout.chartColumns * layout.chartRows >= 36)
         }
+    }
+
+    @Test func aPhoneHeldUprightKeepsSevenLooseDiscardsInOneRow() {
+        // The middle of the table on a phone: narrow for its height.
+        let phone = TidyLayout.best(in: CGSize(width: 374, height: 342), maxTile: 56)
+        #expect(phone.stacked && phone.recentRows == 1 && phone.recentCount == 7)
+        // Larger tiles than ten in a row or two rows of five would allow there.
+        #expect(phone.tile >= 38)
+        // Where the height decides the size, ten cost nothing and are kept.
+        let short = TidyLayout.best(in: CGSize(width: 600, height: 300), maxTile: 56)
+        #expect(short.recentCount == 10)
     }
 
     @Test func aShortWideSpaceUsesTheThreeRowChartAndATallOneStacks() {
@@ -135,7 +146,7 @@ import MahjongCore
                 }
             }
             // The recent discards sit clear of the chart.
-            let recent = (0..<TidyLayout.recentCount).map { layout.recentCenter($0) }
+            let recent = (0..<layout.recentCount).map { layout.recentCenter($0) }
             for r in recent {
                 #expect(!centres.contains { abs($0.x - r.x) < layout.pitch.width - 0.5 && abs($0.y - r.y) < layout.pitch.height - 0.5 })
             }

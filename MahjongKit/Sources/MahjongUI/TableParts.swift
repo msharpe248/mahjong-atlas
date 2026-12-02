@@ -20,6 +20,8 @@ final class TableDrag {
 
     /// The discard area, in the table's coordinate space.
     var pileFrame: CGRect = .zero
+    /// The rows of the player's own tiles, in the same space.
+    var handFrame: CGRect = .zero
     /// A tile that may be discarded is being dragged.
     var active = false
     /// ...and it is currently over the discard area.
@@ -28,6 +30,63 @@ final class TableDrag {
     func end() {
         active = false
         overPile = false
+    }
+}
+
+/// What letting go of a tile dragged from the hand does.
+enum HandDrop: Equatable {
+    case discard
+    /// Move the tile this many places along the hand.
+    case move(by: Int)
+    case nothing
+
+    /// The tile that was dragged and the hand it is in.
+    struct Hand {
+        /// The tile's place in the hand, counting from 0.
+        var index: Int
+        var count: Int
+        /// Tiles in a full row, and how many rows the hand is shown in (two on a phone held upright).
+        var perRow: Int
+        var rows: Int
+        /// The width of a tile, and the distance from one row down to the next.
+        var tile: CGFloat
+        var rowPitch: CGFloat
+        /// Where the rows of tiles are.
+        var frame: CGRect
+    }
+
+    /// - Parameters:
+    ///   - location: where the finger was when it let go.
+    ///   - predicted: where the drag would have come to rest had it carried on.
+    ///   - pile: the discard area; empty if the table has not placed it.
+    nonisolated static func decide(translation t: CGSize, location: CGPoint, predicted: CGPoint, pile: CGRect,
+                                   hand: Hand, canDiscard: Bool) -> HandDrop {
+        let pitch = hand.tile + 1.5
+        let perRow = max(1, hand.perRow)
+        let row = hand.index / perRow
+        let rowCount = max(1, (hand.count + perRow - 1) / perRow)
+        func size(_ r: Int) -> Int { min(perRow, hand.count - r * perRow) }
+        let targetRow = hand.rows > 1 ? min(max(row + Int((t.height / hand.rowPitch).rounded()), 0), rowCount - 1) : row
+        // Let go over another row of the hand: the tile is being put there, however fast it was
+        // moving. Without this a tile carried from the lower row to the upper one was thrown,
+        // because a drag that is still moving is headed for the discards beyond.
+        let amongTiles = targetRow != row && hand.frame.insetBy(dx: -hand.tile, dy: 0).contains(location)
+        // Dropped on the discards, or swiped firmly enough towards them to get there.
+        let dropped = pile.contains(location)
+        let upward = t.height < -hand.tile * 0.9 && abs(t.height) > abs(t.width)
+        let swiped = upward && !amongTiles && (pile.isEmpty || pile.contains(predicted))
+        if canDiscard && (dropped || swiped) { return .discard }
+        if dropped { return .nothing }
+        if amongTiles {
+            // Rows are centred, so a shorter row sits half a tile in from a longer one.
+            let x = (CGFloat(hand.index % perRow) - CGFloat(size(row) - 1) / 2) * pitch + t.width
+            let column = min(max(Int((x / pitch + CGFloat(size(targetRow) - 1) / 2).rounded()), 0), size(targetRow) - 1)
+            let to = targetRow * perRow + column
+            return to == hand.index ? .nothing : .move(by: to - hand.index)
+        }
+        guard abs(t.width) > hand.tile * 0.6, abs(t.width) > abs(t.height) else { return .nothing }
+        let by = Int((t.width / pitch).rounded())
+        return by == 0 ? .nothing : .move(by: by)
     }
 }
 

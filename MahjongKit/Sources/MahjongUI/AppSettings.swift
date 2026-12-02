@@ -15,7 +15,7 @@ public enum GameSpeed: String, Codable, CaseIterable, Identifiable, Sendable {
 
 /// How the discards are laid out in the middle of the table.
 public enum DiscardStyle: String, Codable, CaseIterable, Identifiable, Sendable {
-    /// The last ten lie loose in the order thrown; earlier ones are sorted, one of each tile with a count.
+    /// The latest (ten, or seven on a narrow screen) lie loose in the order thrown; earlier ones are sorted, one of each tile with a count.
     case tidy
     /// Every discard in one loose pile, in the order thrown.
     case pile

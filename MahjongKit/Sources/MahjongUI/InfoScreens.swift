@@ -595,7 +595,7 @@ public struct SettingsView: View {
             } header: {
                 Text("Table")
             } footer: {
-                Text("Tidy keeps the last ten discards loose in the order thrown and sorts the earlier ones, one of each tile with a count. Loose pile keeps every discard in the order thrown. By player shows who threw what.")
+                Text("Tidy keeps the latest discards loose in the order thrown (ten of them, or seven on a narrow screen) and sorts the earlier ones, one of each tile with a count. Loose pile keeps every discard in the order thrown. By player shows who threw what.")
             }
             Section("Tiles") {
                 Picker("Tile set", selection: $settings.tileStyleID) {

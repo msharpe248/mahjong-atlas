@@ -305,6 +305,26 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testAHandInTheStripOpensLaidOutInOtherRuleSets() {
+        // Not only the Australian sheet: a scoring pattern, and a line of the American card.
+        for (rules, seed) in [("chinese", "7"), ("riichi", "23"), ("american", "5")] {
+            let app = rules == "american" ? launch("--demo", rules, "--seed", seed, "--autoplay", "--fast", "--pause-at", "8")
+                                          : launch("--demo", rules, "--seed", seed)
+            XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+            let chip = app.buttons.matching(identifier: "sheet-hand-chip").firstMatch
+            XCTAssertTrue(chip.waitForExistence(timeout: 30), "\(rules): the strip should show the nearest hands")
+            chip.tap()
+            let away = app.staticTexts["sheet-hand-away"]
+            XCTAssertTrue(away.waitForExistence(timeout: 5), "\(rules): pressing a hand should show it laid out")
+            XCTAssertTrue(away.label.contains("away") || away.label == "complete", "\(rules): found \(away.label)")
+            attach(app, "\(rules)-hand-laid-out")
+            app.buttons["sheet-hand-close"].tap()
+            XCTAssertTrue(away.waitForNonExistence(timeout: 5), "\(rules): Close should put it away")
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testAnAustralianHandIsPlayedFromTheSheet() {
         var app = launch("--demo", "australian", "--seed", "8")
         XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))

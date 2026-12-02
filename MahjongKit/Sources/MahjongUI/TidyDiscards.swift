@@ -15,8 +15,11 @@ struct TidyLayout: Equatable {
     /// Tile width.
     var tile: CGFloat
 
-    /// How many of the latest discards are left lying loose.
-    static let recentCount = 10
+    /// The most of the latest discards that are left lying loose.
+    static let mostRecent = 10
+    /// How many are: ten, or seven where the space is narrow and one row of seven lets every
+    /// tile be larger than two rows of five would.
+    var recentCount: Int { min(Self.mostRecent, recentColumns * recentRows) }
     /// The gap between the chart and the recent discards, in tile widths (or heights, if stacked).
     static let gap: CGFloat = 0.5
 
@@ -25,7 +28,10 @@ struct TidyLayout: Equatable {
     var pitch: CGSize { CGSize(width: (tile * 1.08).rounded(), height: (tileHeight * 1.07).rounded()) }
 
     private static let shapes: [(Int, Int, Int, Int, Bool)] = [
-        (9, 4, 3, 4, false), (12, 3, 4, 3, false), (9, 4, 10, 1, true), (9, 4, 5, 2, true), (12, 3, 10, 1, true),
+        (9, 4, 3, 4, false), (12, 3, 4, 3, false), (9, 4, 10, 1, true), (12, 3, 10, 1, true),
+        // A phone held upright: the width decides the size of the tiles, and seven loose ones in
+        // a row are no wider than the chart. Listed last, so ten are kept wherever they cost nothing.
+        (9, 4, 7, 1, true),
     ]
 
     private static func units(_ s: (Int, Int, Int, Int, Bool)) -> (across: CGFloat, down: CGFloat) {
@@ -89,8 +95,9 @@ struct TidyLayout: Equatable {
     }
 }
 
-/// The discards, kept tidy: the last ten lie loose in the order thrown, and everything thrown
-/// before that is sorted into a chart with one of each tile and a count.
+/// The discards, kept tidy: the latest (ten, or seven where the space is narrow) lie loose in the
+/// order thrown, and everything thrown before that is sorted into a chart with one of each tile
+/// and a count.
 struct TidyDiscards: View {
     @Environment(\.look) private var look
     var session: GameSession
@@ -101,7 +108,7 @@ struct TidyDiscards: View {
         let pile = session.game.pile
         let layout = TidyLayout.best(in: size, maxTile: maxTile)
         let d = layout.tile
-        let recentStart = max(0, pile.count - TidyLayout.recentCount)
+        let recentStart = max(0, pile.count - layout.recentCount)
         let groups = Dictionary(grouping: pile.prefix(recentStart)) { TidyLayout.key(for: $0.face) }
         // Indian: a joker thrown away is a flower or season, and has a place of its own.
         let keys = Array(0..<34) + (look.american ? [34, 35] : session.jokersCanBeTaken ? [34] : [])

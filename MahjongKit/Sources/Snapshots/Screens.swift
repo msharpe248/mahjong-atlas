@@ -219,12 +219,29 @@ import MahjongUI
             let tiles = TileFace.parse("468m 347p 5567s EE CF")
             for name in ["Teachers", "Anything", "Windy Seas", "Scrambled Eggs", "Five Odd Honours", "Unique Wonder", "Royal Ruby"] {
                 guard let hand = AustralianScorer.hands.first(where: { $0.name == name }) else { continue }
-                let layout = AustralianScorer.layout(hand, counts: tiles.counts34, melds: [])
+                let layout = AustralianScorer.layout(hand, counts: tiles.counts34, melds: []).map {
+                    HandLayout(name: hand.name, text: hand.text + " " + hand.exposure.note, away: $0.away, groups: $0.groups, spare: $0.spare)
+                }
                 for scheme in [ColorScheme.light, .dark] {
                     let file = name.lowercased().replacingOccurrences(of: " ", with: "-") + (scheme == .dark ? "-dark" : "")
-                    render(SheetHandView(hand: hand, layout: layout) {}
+                    render(SheetHandView(name: hand.name, layout: layout) {}
                         .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.96))
                         .environment(\.colorScheme, scheme), to: out + "/australian-hand-\(file).png")
+                }
+            }
+        }
+        if which == "all" || which == "hands" {
+            // The hands in the closest-hands strip laid out, in the other rule sets.
+            let games: [(RuleSet, UInt64, Int)] = [(.chinese, 21, 24), (.riichi, 5, 20), (.hongKong, 14, 30), (.british, 4, 30),
+                                                   (.indian, 8, 24), (.sichuan, 31, 20), (.taiwanese, 9, 30), (.american, 5, 20)]
+            for (rules, seed, discards) in games {
+                let game = midGame(rules, seed: seed, minDiscards: discards).game
+                var layouts = Coach.chinesePlans(game, seat: 0).compactMap { game.handLayout(named: $0.name, for: 0) }
+                layouts += Coach.cardProgress(game, seat: 0).compactMap { game.cardLayout($0.hand.id, for: 0) }
+                for (n, layout) in layouts.enumerated() {
+                    render(SheetHandView(name: layout.name, layout: layout) {}
+                        .background(Color(white: 0.96))
+                        .environment(\.colorScheme, .light), to: out + "/hand-\(rules.rawValue)-\(n).png")
                 }
             }
         }

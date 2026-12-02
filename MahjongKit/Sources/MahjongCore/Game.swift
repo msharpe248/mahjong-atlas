@@ -1026,12 +1026,20 @@ public struct Game: Codable, Sendable {
             if rob { completeAddKong(w.from, w.tile, &ev) } else { draw(next(after: w.from), replacement: false, &ev) }
             return
         }
+        // Everyone else who called for the tile, in turn order: their calls lost to this one.
+        var beaten = (1...3).map { (w.from + $0) % 4 }.compactMap { s -> BeatenClaim? in
+            guard s != seat, let c = w.responses[s], c != .pass else { return nil }
+            return BeatenClaim(seat: s, claim: c)
+        }
         if claim == .win {
             // In riichi everyone who claims the win gets it; the nearest in turn is paid the
             // counters and the stakes. Elsewhere only the nearest wins.
             let all = (1...3).map { (w.from + $0) % 4 }.filter { w.responses[$0] == .win }
-            finishWin(seat, claimed: w.tile, loser: w.from, rob: rob,
-                      also: rules == .riichi || rules == .sichuan ? all.filter { $0 != seat } : [], &ev)
+            let also = rules == .riichi || rules == .sichuan ? all.filter { $0 != seat } : []
+            finishWin(seat, claimed: w.tile, loser: w.from, rob: rob, also: also, &ev)
+            beaten.removeAll { also.contains($0.seat) }
+            if !beaten.isEmpty { result?.beaten = beaten }
+            for b in beaten { ev.append(.outranked(b.seat, b.claim, by: seat, claim)) }
             return
         }
         let handIDs: [Int]
@@ -1057,6 +1065,7 @@ public struct Game: Codable, Sendable {
         players[seat].melds.append(Meld(kind: kind, tiles: tiles, face: face, concealed: false,
                                         from: w.from, claimedTileID: w.tile.id))
         ev.append(.claimed(seat, kind))
+        for b in beaten { ev.append(.outranked(b.seat, b.claim, by: seat, claim)) }
         steady?[seat] = false
         letGo?[seat] = []
         if kind != .chow { noteFeeder(seat, of: w.tile.face, from: w.from) }

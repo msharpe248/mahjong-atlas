@@ -43,7 +43,7 @@ public final class GameSession {
     /// discarded and it is their turn, leaving a game in progress on screen.
     var autoplayUntil: Int?
     var fastForDemo = false
-    /// For demos and screenshots: the Australian hand to open laid out with the player's tiles,
+    /// For demos and screenshots: the hand in the strip to open laid out with the player's tiles,
     /// by name, or "nearest" for the first one in the strip. Used once.
     var demoHand: String?
 
@@ -842,6 +842,10 @@ public final class GameSession {
         case .won(let s):
             effect = s == seat ? .win : .winOpponent
             say(s == seat ? "Mahjong!" : "\(name(s)): Mahjong!")
+        case .outranked(let loser, let wanted, let winner, let with):
+            // Only the player's own call: it explains why the tile they asked for went elsewhere.
+            effect = nil
+            if loser == seat { say(Self.outranked(by: name(winner), with: with, wanted: wanted), for: 3) }
         case .wallExhausted:
             effect = .wallGame
             say("The wall is empty")
@@ -882,12 +886,32 @@ public final class GameSession {
         match.scores[seat] + (match.currentHandRecorded ? 0 : game.ledger?[seat] ?? 0)
     }
 
-    private func say(_ text: String) {
+    /// What a call is for, as it is said at the table.
+    nonisolated static func word(for claim: Claim) -> String {
+        switch claim {
+        case .win: "Mahjong"
+        case .chow: "chow"
+        case .pung: "pung"
+        case .kong: "kong"
+        case .expose(let ids): Meld.Kind.ofSize(ids.count + 1).rawValue
+        case .pass: "pass"
+        }
+    }
+
+    /// Why the player's call for a discard came to nothing: a higher call beats a lower one,
+    /// and between two alike the player nearer in turn comes first.
+    nonisolated static func outranked(by winner: String, with: Claim, wanted: Claim) -> String {
+        let theirs = word(for: with)
+        return with.priority > wanted.priority ? "\(winner)'s \(theirs) beats your \(word(for: wanted))"
+                                                : "\(winner)'s \(theirs) comes before yours"
+    }
+
+    private func say(_ text: String, for seconds: Double = 1.6) {
         banner = text
         bannerTick += 1
         bannerTask?.cancel()
         bannerTask = Task { [weak self] in
-            try? await Task.sleep(for: .seconds(1.6))
+            try? await Task.sleep(for: .seconds(seconds))
             if !Task.isCancelled { withAnimation { self?.banner = nil } }
         }
     }
@@ -1069,7 +1093,7 @@ public final class AppModel {
     /// `--demo chinese|american` deals a match straight away, `--autoplay` lets the coach play
     /// your seat, `--fast` speeds the computer players up, `--advanced` turns on advanced calling
     /// for the demo, `--mute` silences the sound effects, `--sheet <name>` opens a screen,
-    /// `--hand <name>|nearest` opens an Australian hand laid out with the player's tiles.
+    /// `--hand <name>|nearest` opens a hand in the strip laid out with the player's tiles.
     private func applyLaunchOptions(_ args: [String]) {
         func value(_ flag: String) -> String? {
             guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }

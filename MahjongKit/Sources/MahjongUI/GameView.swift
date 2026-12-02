@@ -549,17 +549,18 @@ private struct CompactOpponent: View {
             } else {
                 HStack(spacing: 1) {
                     // Three players share the width of a phone, so these are very small.
-                    ForEach(p.hand) { StandingPiece(tile: $0, length: p.hand.count > 14 ? 6 : 7, thickness: 7) }
+                    ForEach(p.hand) { StandingPiece(tile: $0, length: p.hand.count > 14 ? 6 : 7, thickness: 9) }
                 }
             }
             ForEach(p.melds) { meld in
                 HStack(spacing: 1) {
                     ForEach(Array(meld.tiles.enumerated()), id: \.element.id) { i, tile in
-                        Piece(tile: tile, faceUp: !(meld.concealed && (i == 0 || i == meld.tiles.count - 1)), width: 17)
+                        // As large as a kong allows in a third of the narrowest phone.
+                        Piece(tile: tile, faceUp: !(meld.concealed && (i == 0 || i == meld.tiles.count - 1)), width: 22)
                     }
                 }
             }
-            if !p.flowers.isEmpty { WrappedTiles(tiles: p.flowers, columns: 6, width: 14) }
+            if !p.flowers.isEmpty { WrappedTiles(tiles: p.flowers, columns: 6, width: 17) }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
     }
@@ -611,27 +612,31 @@ private struct HumanArea: View {
     }
 }
 
-/// The human's concealed tiles. Tap to select, tap again (or drag up) to discard, drag sideways to
-/// rearrange.
+/// The human's concealed tiles. Tap to select, tap again (or drag up) to discard, drag to
+/// rearrange: along the row, or from one row to the other where there are two.
 struct HandView: View {
     var session: GameSession
     var tileWidth: CGFloat
     var rows: Int
+    @Environment(TableDrag.self) private var table
 
     var body: some View {
         let tiles = session.handTiles
         let drawn = session.drawnTileID
         let perRow = rows == 1 ? max(tiles.count, 1) : (session.rules.handSize + 2) / 2
+        let places = Dictionary(uniqueKeysWithValues: tiles.enumerated().map { ($1.id, $0) })
         VStack(spacing: 4) {
             ForEach(0..<max(1, (tiles.count + perRow - 1) / perRow), id: \.self) { row in
                 HStack(spacing: 1.5) {
                     ForEach(tiles.dropFirst(row * perRow).prefix(perRow)) { tile in
-                        HandTile(session: session, tile: tile, width: tileWidth)
+                        HandTile(session: session, tile: tile, width: tileWidth,
+                                 index: places[tile.id] ?? 0, count: tiles.count, perRow: perRow, rows: rows)
                             .padding(.leading, tile.id == drawn && rows == 1 ? tileWidth * 0.3 : 0)
                     }
                 }
             }
         }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(TableDrag.space)) } action: { table.handFrame = $0 }
         .frame(minHeight: TileView.height(for: tileWidth) * CGFloat(rows == 1 ? 1 : 2) + (rows == 1 ? 0 : 4), alignment: .bottom)
         .padding(.top, tileWidth * 0.3)
     }
@@ -642,6 +647,11 @@ private struct HandTile: View {
     var session: GameSession
     var tile: Tile
     var width: CGFloat
+    /// Where the tile is in the hand, and how the hand is laid out.
+    var index: Int
+    var count: Int
+    var perRow: Int
+    var rows: Int
     @Environment(TableDrag.self) private var table
     @State private var drag: CGSize = .zero
     @State private var hovering = false
@@ -685,18 +695,17 @@ private struct HandTile: View {
                         }
                     }
                     .onEnded { value in
-                        let t = value.translation
-                        let canDiscard = session.mode == .discard
-                        // Dropped on the discards, or swiped firmly enough towards them to get there.
-                        let dropped = table.pileFrame.contains(value.location)
-                        let upward = t.height < -width * 0.9 && abs(t.height) > abs(t.width)
-                        let swiped = upward && (table.pileFrame.isEmpty || table.pileFrame.contains(value.predictedEndLocation))
+                        let hand = HandDrop.Hand(index: index, count: count, perRow: perRow, rows: rows, tile: width,
+                                                 rowPitch: TileView.height(for: width) + 4, frame: table.handFrame)
+                        let drop = HandDrop.decide(translation: value.translation, location: value.location,
+                                                   predicted: value.predictedEndLocation, pile: table.pileFrame,
+                                                   hand: hand, canDiscard: session.mode == .discard)
                         table.end()
                         withAnimation(.snappy(duration: 0.2)) { drag = .zero }
-                        if canDiscard && (dropped || swiped) {
-                            session.discard(tile.id)
-                        } else if !dropped && abs(t.width) > width * 0.6 && abs(t.width) > abs(t.height) {
-                            session.move(tile.id, by: Int((t.width / (width + 1.5)).rounded()))
+                        switch drop {
+                        case .discard: session.discard(tile.id)
+                        case .move(let by): session.move(tile.id, by: by)
+                        case .nothing: break
                         }
                     }
             )
@@ -717,8 +726,13 @@ private struct HandTile: View {
 private struct HelperStrip: View {
     @Environment(\.look) private var look
     var session: GameSession
-    /// Australian: the hand on the sheet being shown laid out with the player's tiles.
-    @State private var shown: AustralianHand?
+    /// A hand in the strip that can be opened: a named one, or a line of the American card.
+    enum Entry: Equatable {
+        case plan(String)
+        case card(Int)
+    }
+    /// The hand being shown laid out with the player's tiles.
+    @State private var shown: Entry?
     @Environment(\.horizontalSizeClass) private var widthClass
 
     var body: some View {
@@ -728,7 +742,7 @@ private struct HelperStrip: View {
                 chips.frame(maxWidth: .infinity, alignment: .leading)
                 ScrollView(.horizontal, showsIndicators: false) { chips }
             }
-            .frame(height: 22)
+            .frame(height: Self.height)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Closest hands")
             .task {
@@ -740,8 +754,11 @@ private struct HelperStrip: View {
                 }
                 try? await Task.sleep(for: .seconds(0.6))
                 session.demoHand = nil
-                let named = AustralianScorer.hands.first { $0.name == name }
-                shown = named ?? session.plans.lazy.compactMap { p in AustralianScorer.hands.first { $0.name == p.name } }.first
+                if session.plans.contains(where: { $0.name == name }) {
+                    shown = .plan(name)
+                } else {
+                    shown = session.plans.first.map { .plan($0.name) } ?? session.progress.first.map { .card($0.hand.id) }
+                }
             }
         }
     }
@@ -756,15 +773,15 @@ private struct HelperStrip: View {
 
     /// Whether this hand's panel is open: each chip carries its own, so the panel points at the
     /// chip that was pressed.
-    private func showing(_ hand: AustralianHand) -> Binding<Bool> {
-        Binding(get: { shown?.name == hand.name }, set: { if !$0, shown?.name == hand.name { shown = nil } })
+    private func showing(_ entry: Entry) -> Binding<Bool> {
+        Binding(get: { shown == entry }, set: { if !$0, shown == entry { shown = nil } })
     }
 
-    private func panel(_ hand: AustralianHand) -> some View {
+    private func panel(_ entry: Entry) -> some View {
         // Worked out afresh each time, so it follows the hand as tiles come and go.
         ViewThatFits(in: .vertical) {
-            sheetHand(hand)
-            ScrollView { sheetHand(hand) }
+            sheetHand(entry)
+            ScrollView { sheetHand(entry) }
         }
         // The strip keeps its chips to one line; the panel's text wraps.
         .lineLimit(nil)
@@ -774,15 +791,45 @@ private struct HelperStrip: View {
         .presentationBackground(.background)
     }
 
-    private func sheetHand(_ hand: AustralianHand) -> some View {
+    private func sheetHand(_ entry: Entry) -> some View {
         // Larger where there is a large screen to read it on.
         #if os(macOS)
         let tile: CGFloat = 30
         #else
         let tile: CGFloat = widthClass == .regular ? 31 : 24
         #endif
-        return SheetHandView(hand: hand, layout: session.game.australianLayout(hand, for: session.seat), tile: tile) { shown = nil }
+        let name: String, layout: HandLayout?
+        switch entry {
+        case .plan(let plan):
+            name = plan
+            layout = session.game.handLayout(named: plan, for: session.seat)
+        case .card(let id):
+            name = Game.card.hand(id).category
+            layout = session.game.cardLayout(id, for: session.seat)
+        }
+        return SheetHandView(name: name, layout: layout, tile: tile) { shown = nil }
             .environment(\.look, look)
+    }
+
+    /// The strip is a little taller where it is pressed with a finger, and each chip takes
+    /// presses over its whole height.
+    #if os(macOS)
+    private static let height: CGFloat = 22
+    #else
+    private static let height: CGFloat = 30
+    #endif
+
+    /// A chip that opens its hand laid out with the player's tiles.
+    private func opening<Chip: View>(_ entry: Entry, @ViewBuilder chip: () -> Chip) -> some View {
+        Button { shown = entry } label: { chip().frame(height: Self.height).contentShape(Rectangle()) }
+            .buttonStyle(.plain)
+            .accessibilityHint("Shows this hand laid out with your tiles")
+            .accessibilityIdentifier("sheet-hand-chip")
+            .popover(isPresented: showing(entry), attachmentAnchor: .rect(.bounds), arrowEdge: Self.arrowEdge) { panel(entry) }
+    }
+
+    private var chevron: some View {
+        Image(systemName: "chevron.up").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.7))
     }
 
     private var chips: some View {
@@ -797,40 +844,33 @@ private struct HelperStrip: View {
             }
             if let value = session.handValue { HandValueChip(value: value, needed: session.game.pointsToGoOut, rules: session.rules) }
             ForEach(session.progress) { p in
-                HStack(spacing: 6) {
-                    CardPatternText(hand: p.hand, size: 12, onDark: true)
-                    Text(p.distance == 0 ? "Mahjong" : "\(p.distance) away")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(look.theme.accent.color)
-                    Text("\(p.hand.value) pts")
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.white.opacity(0.7))
+                opening(.card(p.hand.id)) {
+                    HStack(spacing: 6) {
+                        CardPatternText(hand: p.hand, size: 12, onDark: true)
+                        Text(p.distance == 0 ? "Mahjong" : "\(p.distance) away")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(look.theme.accent.color)
+                        Text("\(p.hand.value) pts")
+                            .font(.system(size: 11, weight: .medium))
+                            .foregroundStyle(.white.opacity(0.7))
+                        chevron
+                    }
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.black.opacity(0.45), in: Capsule())
                 }
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Color.black.opacity(0.45), in: Capsule())
             }
             ForEach(session.plans) { p in
-                // Australian: a hand on the sheet opens to show it laid out with your tiles.
-                let sheet = session.rules == .australian ? AustralianScorer.hands.first { $0.name == p.name } : nil
-                let chip = HStack(spacing: 5) {
-                    Text(p.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
-                    Text(p.tilesAway <= 1 ? (p.tilesAway == 0 ? (session.completeButShort ? "complete, too few \(session.rules.unit)" : "complete") : "ready") : "\(p.tilesAway) away")
-                        .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(look.theme.accent.color)
-                    if sheet != nil {
-                        Image(systemName: "chevron.up").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.7))
+                // Every hand in the strip opens to show it laid out with your tiles.
+                opening(.plan(p.name)) {
+                    HStack(spacing: 5) {
+                        Text(p.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
+                        Text(p.tilesAway <= 1 ? (p.tilesAway == 0 ? (session.completeButShort ? "complete, too few \(session.rules.unit)" : "complete") : "ready") : "\(p.tilesAway) away")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(look.theme.accent.color)
+                        chevron
                     }
-                }
-                .padding(.horizontal, 8).padding(.vertical, 3)
-                .background(Color.black.opacity(0.45), in: Capsule())
-                if let sheet {
-                    Button { shown = sheet } label: { chip }
-                        .buttonStyle(.plain)
-                        .accessibilityHint("Shows this hand laid out with your tiles")
-                        .accessibilityIdentifier("sheet-hand-chip")
-                        .popover(isPresented: showing(sheet), attachmentAnchor: .rect(.bounds), arrowEdge: Self.arrowEdge) { panel(sheet) }
-                } else {
-                    chip
+                    .padding(.horizontal, 8).padding(.vertical, 3)
+                    .background(Color.black.opacity(0.45), in: Capsule())
                 }
             }
         }

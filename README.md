@@ -46,12 +46,23 @@ Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwan
 one of the rule set's options for the demo (for example `--rule filipinoJoker`; it can be repeated),
 `--goulash` deals a British or Australian goulash, `--joker-on-table` opens an Indian hand at a turn where a joker
 can be taken back from the table (`DemoScenes`), `--pause-at <n>` stops `--autoplay` at your turn once
-that many tiles have been discarded, and `--hand <name>|nearest` opens an Australian hand laid out
-with your tiles. A `--demo` match is never saved and does not count towards the statistics.
+that many tiles have been discarded, and `--hand <name>|nearest` opens a hand in the
+closest-hands strip laid out with your tiles. A `--demo` match is never saved and does not count towards the statistics.
 
 On the Mac, give each option that takes a value its value straight after it and put the options
 that take none last (`--demo australian --seed 11 --hand nearest --mute`): AppKit reads a word left
 over at the end as a file to open, and the app then starts without its window.
+
+## A hand laid out with your tiles
+
+Pressing a hand in the closest-hands strip opens it laid out with the player's tiles
+(`SheetHandView`, drawn from a `HandLayout`): each part with the tiles in place, the ones still to
+come, and the tiles the hand has no use for. `Game.handLayout(named:for:)` makes it for the named
+hands of every rule set but the American, and `Game.cardLayout(_:for:)` for a line of the American
+card. Each is built from the same reading that gave the strip its number of tiles away, so the two
+cannot disagree: `Shanten.reading` for sets and a pair, `IndianScorer.nearest` for the Indian game,
+`AustralianScorer.layout` for the sheet, and the card's own tally of naturals and jokers.
+`HandLayoutTests` plays hands in every rule set and checks each one shown.
 
 ## How the table is laid out
 
@@ -60,7 +71,7 @@ table with room to spare, meaning a Mac window or an iPad but never a phone, sca
 opponents and the hand with the window and shows the wall (`WallView.swift`) round the discards.
 `WallRing` draws the stacks of tiles wherever they can be a sensible size, and `WallLayout`
 maps the engine's wall array onto the ring, so the wall wears away from the right place. Discards have three styles (`DiscardStyle`): tidy (`TidyDiscards.swift`:
-the last ten loose, earlier ones in a chart with counts), one loose pile, or by player.
+the latest ten loose, or seven on a narrow screen, earlier ones in a chart with counts), one loose pile, or by player.
 The other players' concealed tiles are drawn standing on end and seen from above (`TileEdge`):
 a thin strip, the pale body of the tile with its coloured back towards the middle of the table.
 That takes much less room than a tile lying face-down, and the room goes to the sets and the
@@ -112,8 +123,7 @@ ways up.
   claimed on the way to it (`AustralianHand.Exposure`), and a claim that would leave nothing on
   the sheet is not offered. Asked to keep the reading it found, the search also gives
   `AustralianScorer.layout`: a hand part by part with the tiles in place, the ones still to come
-  and the tiles it has no use for, which `SheetHandView` draws when a hand in the closest-hands
-  strip is pressed. Points go on each player's own score, for Mahjong, for fishing
+  and the tiles it has no use for. Points go on each player's own score, for Mahjong, for fishing
   (`Game.calling`) and for flowers and kongs; a hand won is crossed off the winner's sheet for the
   rest of the match (`Match.crossedOff`).
 - `RiichiScorer` scores yaku in han with fu and the points table. Riichi's extra rules live in

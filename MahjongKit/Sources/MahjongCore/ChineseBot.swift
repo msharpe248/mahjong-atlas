@@ -319,7 +319,7 @@ struct ChineseBrain {
         return naturalDistance(goal, s).map { max(0, $0 - s.jokers) }
     }
 
-    private func naturalDistance(_ goal: ChineseGoal, _ s: State) -> Int? {
+    func naturalDistance(_ goal: ChineseGoal, _ s: State) -> Int? {
         let careful = level == .expert
         if goal.closedOnly && s.melds.contains(where: { !$0.concealed }) { return nil }
         switch goal.kind {
@@ -629,13 +629,10 @@ struct ChineseBrain {
 
     /// The patterns this hand is closest to, for the helper panel.
     func plans(limit: Int) -> [ChinesePlan] {
-        let s = state
         var seen = Set<String>()
         var out: [ChinesePlan] = []
         // The goals of the rules being played (this is always asked of an expert, who has them all).
-        let scored = goals.compactMap { g in distance(g, s).map { (g, $0) } }
-            .sorted { utility($0.0, $0.1) > utility($1.0, $1.1) }
-        for (g, d) in scored where seen.insert(g.name).inserted {
+        for (g, d) in ranked(state) where seen.insert(g.name).inserted {
             out.append(ChinesePlan(name: g.name, tilesAway: d))
             if out.count == limit { break }
         }

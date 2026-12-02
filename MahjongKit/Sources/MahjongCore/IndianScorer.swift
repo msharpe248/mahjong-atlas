@@ -176,6 +176,21 @@ public enum IndianScorer {
     /// hand that is fishing. A joker finishes any two tiles that are two thirds of a set, one
     /// joker to a set, and is no use to the pair.
     public static func distance(_ counts: [Int], need: Int, jokers: Int = 0) -> Int {
+        nearest(counts, need: need, jokers: jokers, record: false).distance
+    }
+
+    /// One piece of the nearest way to a hand: a whole set, two thirds of one, or the pair.
+    struct Step {
+        enum Kind { case whole, part, pair }
+        var kind: Kind
+        var tiles: [Int]
+    }
+
+    /// The count behind `distance`, and when `record` is set the pieces that give it, in the
+    /// order found. Jokers go to the first of the part-made sets.
+    static func nearest(_ counts: [Int], need: Int, jokers: Int, record: Bool) -> (distance: Int, steps: [Step]) {
+        var path: [Step] = []
+        var bestPath: [Step] = []
         var c = Array(counts.prefix(34))
         let target = 2 * need + 1
         var best = 0
@@ -193,7 +208,10 @@ public enum IndianScorer {
             let made = sets + filled
             let hasPair = pair == 1 || (pair == 2 && crochets > 0)
             let value = 2 * made + min(partials - filled, need - made) + (hasPair ? 1 : 0)
-            if value > best { best = value }
+            if value > best {
+                best = value
+                if record { bestPath = path }
+            }
             if best >= target { return }
             // The most the tiles left could add: pairs of tiles a joker turns into sets, then
             // sets of three, then one part-made set, and a pair if there is none yet.
@@ -218,7 +236,9 @@ public enum IndianScorer {
                 guard sets < need else { return }
                 with(tiles) {
                     sets += 1; if crochet { crochets += 1 }
+                    if record { path.append(Step(kind: .whole, tiles: tiles)) }
                     go(p)
+                    if record { path.removeLast() }
                     sets -= 1; if crochet { crochets -= 1 }
                 }
             }
@@ -226,7 +246,9 @@ public enum IndianScorer {
                 guard sets + partials < need else { return }
                 with(tiles) {
                     partials += 1; if crochet { crochets += 1 }
+                    if record { path.append(Step(kind: .part, tiles: tiles)) }
                     go(p)
+                    if record { path.removeLast() }
                     partials -= 1; if crochet { crochets -= 1 }
                 }
             }
@@ -234,7 +256,9 @@ public enum IndianScorer {
                 guard pair == 0 else { return }
                 with(tiles) {
                     pair = knit ? 2 : 1
+                    if record { path.append(Step(kind: .pair, tiles: tiles)) }
                     go(p)
+                    if record { path.removeLast() }
                     pair = 0
                 }
             }
@@ -275,7 +299,21 @@ public enum IndianScorer {
             c[t] = held; remaining += held
         }
         go(0)
-        return target - min(best, target)
+        return (target - min(best, target), bestPath)
+    }
+
+    /// What three tiles make in this game, or nil if they are not a set.
+    static func kind(of tiles: [Int]) -> IndianGroup? {
+        guard tiles.count == 3 else { return nil }
+        let t = tiles.sorted()
+        if t[0] == t[2] { return .pung }
+        guard t[2] < 27 else { return nil }
+        let ranks = t.map { $0 % 9 }.sorted(), suits = Set(t.map { $0 / 9 })
+        let row = ranks[1] == ranks[0] + 1 && ranks[2] == ranks[1] + 1
+        if suits.count == 1 { return row ? .chow : nil }
+        guard suits.count == 3 else { return nil }
+        if row { return .mixedChow }
+        return ranks[0] == ranks[2] ? .crochet : nil
     }
 
     // MARK: Sets with a joker in them

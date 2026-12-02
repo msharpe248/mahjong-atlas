@@ -73,12 +73,12 @@ struct HelpTopic: Identifiable, Hashable {
                 "Draw a tile from the wall, then discard one face-up. Before discarding you may declare a win, or declare a kong if you hold all four of a tile.",
             ]),
             Section(heading: "Claiming a discard", body: [
-                "Discards go face-up into the middle of the table, and the newest one glows. The last ten lie in the order thrown, newest last; earlier ones are sorted into a chart with one of each tile and a count, such as ×3, so you can see at a glance what has gone. Settings can keep every discard loose, or show each player's separately. On a Mac or iPad the wall stands round the discards and is taken down as tiles are drawn, so you can see how much is left. When someone discards, other players may claim that tile to finish a set. The claimed set is laid face-up and stays that way.",
+                "Discards go face-up into the middle of the table, and the newest one glows. The latest lie in the order thrown, newest last (ten of them, or seven on a narrow screen); earlier ones are sorted into a chart with one of each tile and a count, such as ×3, so you can see at a glance what has gone. Settings can keep every discard loose, or show each player's separately. On a Mac or iPad the wall stands round the discards and is taken down as tiles are drawn, so you can see how much is left. When someone discards, other players may claim that tile to finish a set. The claimed set is laid face-up and stays that way.",
             ], bullets: [
                 "Chow: only from the player just before you.",
                 "Pung or Kong: from anyone.",
                 "Win (Mahjong): from anyone, to complete your hand.",
-                "If several players want the same tile, a win beats a pung or kong, which beats a chow.",
+                "If several players want the same tile, a win beats a pung or kong, which beats a chow. When your own call loses the tile, the table says whose call beat it, and the result of a hand says so if another player's Mahjong came before yours.",
                 "After a chow or pung you discard without drawing. After a kong you draw a replacement tile.",
             ]),
             Section(heading: "Kongs", bullets: [
@@ -788,7 +788,7 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
             Section(heading: "Help while you play", bullets: [
                 "Hint asks the expert computer player what it would do.",
-                "The strip above your tiles shows the hands or scoring patterns you are closest to. You can turn it off in Settings. In Australian play, pressing a hand in the strip shows it laid out with your tiles and marks what is missing.",
+                "The strip above your tiles shows the hands or scoring patterns you are closest to. You can turn it off in Settings. Press one to see it laid out with your own tiles: each part of the hand with the tiles you have, the ones still to come outlined in orange, and underneath the tiles that hand has no use for. It shows the nearest way to make the hand; there can be others just as near. A question mark stands for a tile that could be any of a great many, as when a set has only its first tile. The number of tiles away counts every tile still to come, so a hand that keeps to one suit is further off than its sets alone suggest when few of that suit are held.",
                 "The menu button on the table opens the rules, the list of winning hands, the Tile Guide and the scores without leaving the game.",
             ]),
         ])

@@ -42,7 +42,9 @@ public enum Claim: Codable, Sendable, Hashable {
     /// American: the ids of the hand tiles (naturals and jokers) that join the discard.
     case expose([Int])
 
-    var priority: Int {
+    /// Which call takes a tile that more than one player wants: the higher number. Between
+    /// equals it is the player nearest in turn after the one who threw it.
+    public var priority: Int {
         switch self {
         case .pass: 0
         case .chow: 1
@@ -185,6 +187,14 @@ public struct HandResult: Codable, Sendable {
     public var arrangement: [[Int]]?
     /// Riichi: anyone else who won on the same discard.
     public var otherWinners: [OtherWinner]?
+    /// Players who called the winning tile too and lost it to the winner.
+    public var beaten: [BeatenClaim]?
+}
+
+/// A call for a discard that lost out to another player's.
+public struct BeatenClaim: Codable, Sendable, Equatable {
+    public var seat: Seat
+    public var claim: Claim
 }
 
 /// A payment made on the spot during a hand, outside the scoring of any win.
@@ -240,6 +250,9 @@ public enum GameEvent: Sendable, Equatable {
     case calling(Seat, Bool)
     /// Singaporean: a player was paid at once, for the reason given.
     case bonusPaid(Seat, Int, String)
+    /// A player's call for the discard lost to another's: who called and what for, then who
+    /// took the tile and with what. It follows the event for the call that won.
+    case outranked(Seat, Claim, by: Seat, Claim)
 }
 
 public enum GameError: Error, Equatable {
