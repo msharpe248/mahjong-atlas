@@ -21,7 +21,7 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 
 ## Promotional text (170 characters; can be changed without a new version)
 
-> The four-player game of mahjong, eleven ways. One small payment for iPhone, iPad and Mac. No subscription, no adverts, no account.
+> Four-player mahjong in eleven regional variants. Play against three computer players, from beginner to expert. Pay once for iPhone, iPad and Mac. No adverts, no account.
 
 ## Description
 
@@ -63,7 +63,7 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 >
 > Your match is saved on your device as you play, along with your statistics for each rule set.
 >
-> The source code is public. Problems and rules questions are welcome at the support page.
+> Problems and rules questions are welcome at the support page.
 
 ## Keywords (100 characters, comma-separated, no spaces needed)
 
