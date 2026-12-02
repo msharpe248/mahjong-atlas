@@ -232,6 +232,7 @@ Uploaded so far, both apps each time, on 2 December 2026:
 | --- | --- | --- |
 | 1.0 (1) | `build-1.0-1` | The first upload. |
 | 1.0 (2) | `build-1.0-2` | Findings from trying build 1 on a phone: tiles can be dragged between the two rows of the hand without being thrown, the phone's loose discards are one row of seven, every hand in the closest-hands strip opens laid out with your tiles, and the table says when your call for a discard lost to another player's. |
+| 1.0 (3) | `build-1.0-3` | A table on its side: on a phone the side players' names sit down the sides with their tiles and the chart of discards is two rows the width of the table, with the loose discards in a row beneath; on an iPad or a Mac the wall is a rectangle, the chart has three rows and the player at the top has more room. A new shuffle and tile slide, and the players say Chow, Pung, Kong, Flower and Mahjong aloud, with a voice to choose for each player in Settings. |
 
 Choose the newest build in each version page's *Build* box before submitting. The archives are
 in Xcode's Organizer (*Window → Organizer*); keep them, because they hold the symbols needed to
