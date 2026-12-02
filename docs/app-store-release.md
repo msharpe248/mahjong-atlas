@@ -18,7 +18,7 @@ Settle these first; several steps cannot be undone easily.
 | SKU | Any private label for your own records, for example `mahjong-atlas-1`. Never shown to customers. |
 | Support mailbox | Create `mahjong-atlas-support@irendi.com` before the site goes live. It is printed in the privacy policy, on the support page and in the app's Settings (`AppInfo.supportEmail`). If you choose a different address, change it in those places. |
 | Website live | The privacy policy and support pages must be reachable when you submit. Upload the `site/` folder so that it answers at `https://irendi.com/mahjong/`. |
-| Source published | The app's Settings, the site and the privacy policy link to `github.com/msharpe248/mahjong-atlas` and its issues page. Publish the repository before the app goes on sale (section 1a), or those links lead nowhere. |
+| Source published | Done on 2 December 2026. The app's Settings, the site and the privacy policy link to `github.com/msharpe248/mahjong-atlas` and its issues page. |
 
 ## 1. One-time account setup
 
@@ -44,30 +44,18 @@ until they are finished.
 
 ## 1a. Publish the source on GitHub
 
-The repository is on GitHub already, at `github.com/msharpe248/mahjong-atlas`, but it is
-**private**: only you can see it. The app's links to the source and to the issues page lead
-nowhere for anyone else until it is public. When you are ready:
+Done: the repository at `github.com/msharpe248/mahjong-atlas` was made public on 2 December 2026,
+with *Issues* switched on and the website set to `https://irendi.com/mahjong/`. The app's links to
+the source and to the issues page answer for anyone.
 
-1. Look at what will become public. Every commit carries an author name and email address, and
-   GitHub shows them. This repository is set up so that the address is your GitHub private
-   "noreply" address, not a real one: it is in the repository's own git settings, and the
-   existing commits use it too. Check with `git log --format='%an <%ae>' | sort -u`, and make any
-   clone you commit from use the same address (`git config user.email ...` inside the clone),
-   because your global git settings are separate. The commit messages also end with a
-   `Co-Authored-By` line and a session link added by Claude Code.
-2. Be content with the licence (`LICENSE`: MIT with the Commons Clause). It is hard to take back
-   once people have copies.
-3. Make it public, from the project folder:
+Two things to keep in mind from now on, because every push is public:
 
-   ```
-   gh repo edit msharpe248/mahjong-atlas --visibility public --accept-visibility-change-consequences \
-       --homepage "https://irendi.com/mahjong/" \
-       --description "The four-player game of mahjong for iPhone, iPad and Mac. Eleven rule sets."
-   ```
-
-   (Or on github.com: the repository's *Settings*, the *Danger Zone* at the bottom, *Change
-   visibility*.)
-4. Check that *Issues* is switched on (it is by default).
+- Every commit carries an author name and email address, and GitHub shows them. This repository
+  is set up so that the address is your GitHub private "noreply" address, not a real one. Check
+  with `git log --format='%an <%ae>' | sort -u`, and make any clone you commit from use the same
+  address (`git config user.email ...` inside the clone), because your global git settings are
+  separate.
+- The commit messages end with a `Co-Authored-By` line and a session link added by Claude Code.
 
 The issue forms in `.github/ISSUE_TEMPLATE` appear automatically once the repository is on
 GitHub: one for problems, one for rules. GitHub will show the licence as "Other", because the
