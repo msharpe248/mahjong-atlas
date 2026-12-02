@@ -44,46 +44,56 @@ until they are finished.
 
 ## 1a. Publish the source on GitHub
 
-Nothing has been pushed anywhere yet; the repository exists only on this Mac. When you are ready:
+The repository is on GitHub already, at `github.com/msharpe248/mahjong-atlas`, but it is
+**private**: only you can see it. The app's links to the source and to the issues page lead
+nowhere for anyone else until it is public. When you are ready:
 
 1. Look at what will become public. Every commit carries an author name and email address, and
    GitHub shows them. This repository is set up so that the address is your GitHub private
    "noreply" address, not a real one: it is in the repository's own git settings, and the
-   existing commits use it too. Check with `git log --format='%an <%ae>' | sort -u` before the
-   first push, and make any clone you commit from use the same address
-   (`git config user.email ...` inside the clone), because your global git settings are separate.
-   The commit messages also end with a `Co-Authored-By` line and a session link added by
-   Claude Code.
-2. Create the repository and push, from the project folder:
+   existing commits use it too. Check with `git log --format='%an <%ae>' | sort -u`, and make any
+   clone you commit from use the same address (`git config user.email ...` inside the clone),
+   because your global git settings are separate. The commit messages also end with a
+   `Co-Authored-By` line and a session link added by Claude Code.
+2. Be content with the licence (`LICENSE`: MIT with the Commons Clause). It is hard to take back
+   once people have copies.
+3. Make it public, from the project folder:
 
    ```
-   gh repo create msharpe248/mahjong-atlas --public --source=. --remote=origin \
+   gh repo edit msharpe248/mahjong-atlas --visibility public --accept-visibility-change-consequences \
+       --homepage "https://irendi.com/mahjong/" \
        --description "The four-player game of mahjong for iPhone, iPad and Mac. Eleven rule sets."
-   git push -u origin master
    ```
 
-   (Or create an empty public repository called `mahjong-atlas` on github.com, then
-   `git remote add origin https://github.com/msharpe248/mahjong-atlas.git` and push.)
-3. On GitHub, check that *Issues* is switched on (it is by default), and set the website to
-   `https://irendi.com/mahjong/`.
+   (Or on github.com: the repository's *Settings*, the *Danger Zone* at the bottom, *Change
+   visibility*.)
+4. Check that *Issues* is switched on (it is by default).
 
 The issue forms in `.github/ISSUE_TEMPLATE` appear automatically once the repository is on
 GitHub: one for problems, one for rules. GitHub will show the licence as "Other", because the
 Commons Clause makes it more than plain MIT; that is expected.
 
-## 2. Choose your team in the project
+## 2. Sign Xcode in to your developer account
 
-The bundle identifier is already `com.irendi.mahjong-atlas` on both app targets. What is left is
-signing:
+The project already names the bundle identifier (`com.irendi.mahjong-atlas`, both app targets) and
+the team (`VMSX33UB7F`, set once for the whole project; it is the team of the Developer ID
+certificate on this Mac). If the app should be sold by a different team, change `DEVELOPMENT_TEAM`
+under the project's build settings.
 
-1. Open `Mahjong.xcodeproj`. Select the project, then the **Mahjong iOS** target, *Signing &
-   Capabilities*. Tick *Automatically manage signing* and choose your team.
-2. Do the same for the **Mahjong Mac** target.
+What is left is to let Xcode use the account, because signing for the App Store needs it:
+
+1. Xcode, *Settings*, *Accounts*, the **+** button, *Apple Account*. Sign in with the Apple
+   Account that holds the developer membership.
+2. Open `Mahjong.xcodeproj`, select the project, then the **Mahjong iOS** target, *Signing &
+   Capabilities*. *Automatically manage signing* should be ticked, the team shown, and no error
+   underneath. Check the **Mahjong Mac** target in the same way.
 3. The version is 1.0 and the build is 1. The build number must go up every time you upload
    another build of the same version.
 
-With automatic signing, Xcode registers the identifier with Apple for you. Hyphens are allowed in
-a bundle identifier; underscores are not.
+With automatic signing, Xcode registers the identifier with Apple and makes the certificates for
+you. A "Developer ID Application" certificate is for Mac apps given out *outside* the App Store;
+it plays no part here. Everyday debug builds of the Mac app are signed "to run locally" and need
+no account; release builds, which is what an archive is, are signed with the team.
 
 ## 3. Create the app record
 
@@ -92,7 +102,7 @@ In App Store Connect: *Apps*, the **+** button, *New App*.
 - **Platforms:** tick iOS and macOS. One record, both platforms: a customer who buys it gets both.
 - **Name:** Mahjong Atlas.
 - **Primary language:** English (U.S.) or English (U.K.).
-- **Bundle ID:** pick `com.irendi.mahjong-atlas`. If it is not in the list yet, archive once from Xcode (section 8) or register it under *Certificates, Identifiers & Profiles* on the developer site.
+- **Bundle ID:** pick `com.irendi.mahjong-atlas`. It is registered with Apple already: exporting a trial build on 1 December 2026 made Xcode register it.
 - **SKU:** your private label.
 - **User access:** Full Access.
 
@@ -193,6 +203,23 @@ Apple emails you if it finds a problem. The export-compliance question is alread
 project (the app uses no encryption of its own), so you should not be asked.
 
 Apple currently requires uploads to be built with Xcode 26 or later. This Mac has Xcode 27.1.
+
+The same from Terminal, in the project folder. Both steps were tried on 1 December 2026 and signed
+correctly (an "Apple Distribution" certificate that Apple keeps for the team, and a store
+provisioning profile for the identifier):
+
+```
+xcodebuild -project Mahjong.xcodeproj -scheme "Mahjong iOS" -destination "generic/platform=iOS" \
+    -configuration Release -archivePath build/MahjongAtlas-iOS.xcarchive -allowProvisioningUpdates archive
+xcodebuild -exportArchive -archivePath build/MahjongAtlas-iOS.xcarchive \
+    -exportOptionsPlist ExportOptions.plist -exportPath build/export-iOS -allowProvisioningUpdates
+```
+
+For the Mac, use the scheme `Mahjong Mac` and the destination `generic/platform=macOS`.
+`ExportOptions.plist` holds `method` = `app-store-connect`, `signingStyle` = `automatic`, `teamID`
+= `VMSX33UB7F`, and `destination` = `export` to make the `.ipa` or `.pkg` on this Mac without
+sending it, or `upload` to send it to App Store Connect. An upload needs the app record of
+section 3 to exist first.
 
 ## 9. Test with TestFlight
 
