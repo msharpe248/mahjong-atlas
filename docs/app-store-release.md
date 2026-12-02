@@ -226,11 +226,21 @@ xcodebuild -exportArchive -archivePath build/MahjongAtlas-iOS.xcarchive \
     -exportOptionsPlist ExportOptions.plist -exportPath build/export-iOS -allowProvisioningUpdates
 ```
 
+Type `umask 022` in that Terminal window first. This Mac's own setting (027) makes new files
+unreadable to other users, and Apple refuses a Mac package like that: "The installer package
+includes files that are only readable by the root user." It was the code signature's list of
+resources, which is written at archive time, so the archive has to be made again under 022, not
+only the export.
+
 For the Mac, use the scheme `Mahjong Mac` and the destination `generic/platform=macOS`.
 `ExportOptions.plist` holds `method` = `app-store-connect`, `signingStyle` = `automatic`, `teamID`
 = `VMSX33UB7F`, and `destination` = `export` to make the `.ipa` or `.pkg` on this Mac without
 sending it, or `upload` to send it to App Store Connect. An upload needs the app record of
 section 3 to exist first.
+
+Version 1.0, build 1 of both apps was uploaded on 2 December 2026 from the commit tagged
+`build-1.0-1`. The archives are in Xcode's Organizer (*Window → Organizer*); keep them, because
+they hold the symbols needed to read a crash report.
 
 ## 9. Test with TestFlight
 
