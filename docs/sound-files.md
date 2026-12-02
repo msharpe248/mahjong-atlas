@@ -114,12 +114,10 @@ two voices, a woman's and a man's, and five words in each: ten files.
 
 ## Provenance
 
-- **Second delivery, 2 December 2026**: `mahjong-sound-updates.zip`, from the project owner,
-  held the two replacement effects and the ten spoken calls. **How these twelve files were
-  made, and the terms they come under, have not been written down here yet.** The statement
-  quoted below is about the first delivery only. Recorded speech can carry rights of its own
-  (the speaker's, or the terms of the voice a generator used), so this needs the project
-  owner's note before the files ship.
+- **Second delivery, 2 December 2026**: `mahjong-sound-updates.zip` held the two replacement
+  effects and the ten spoken calls. The project owner made them in the same place as the
+  first delivery: generated with ChatGPT (OpenAI). The statement quoted below was given with
+  the first 22 files; no separate one was passed on with these twelve.
 - **Source of the first delivery**: all 22 files were generated with ChatGPT (OpenAI) by the
   project owner and delivered on 30 November 2026 as a ZIP containing only the WAVs. To have
   one remade, the brief is that file's row in the tables above together with the Format
