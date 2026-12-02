@@ -113,11 +113,16 @@ Under *General → App Information*:
 - **Subtitle:** up to 30 characters. See the listing file.
 - **Category:** Games, with the subcategories Board and Card (or Board alone).
 - **Content rights:** the app does not contain or show third-party content.
-- **Age rating:** fill in the questionnaire. Answer "none" throughout, except *simulated
-  gambling*, which is **infrequent**: the game is played for points, and some rule sets talk of
-  stakes and a pot. There is no real-money gambling, no loot boxes, no purchases inside the app,
-  no web access and no user-generated content. That gives 13+. Apple added questions on
-  16 November 2026; answer those as they are worded.
+- **Age rating:** fill in the questionnaire. Answer "none" throughout, including *simulated
+  gambling*. Apple defines that as "betting or wagering without using real money or in-game
+  currency that can be exchanged for real money", and nothing in the app is a bet: the player
+  never stakes anything on an outcome, there is no currency or chips, and the numbers that move
+  between players at the end of a hand are the score. There is no real-money gambling, no loot
+  boxes, no purchases inside the app, no web access and no user-generated content. The answer
+  matters beyond the age shown: Australia gives any app with simulated gambling its own R 18+
+  rating. If a reviewer reads the words "stake" and "pot" in the Filipino rules differently, they
+  will say so and the answer can be changed then. Apple added questions on 16 November 2026;
+  answer those as they are worded.
 - **Privacy policy URL:** `https://irendi.com/mahjong/privacy.html`. Required.
 
 ## 5. Price and where it is sold

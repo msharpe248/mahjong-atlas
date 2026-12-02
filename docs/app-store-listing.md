@@ -85,7 +85,7 @@ Do not repeat words that are already in the name or subtitle; Apple indexes thos
 
 ## Answers for the forms
 
-**Age rating:** simulated gambling, infrequent. Everything else, none. Result: 13+.
+**Age rating:** none to every question, simulated gambling included: the app has scoring in points and no betting. See the release notes for the reasoning.
 
 **App privacy:** data is not collected.
 
