@@ -12,10 +12,15 @@ any file can be remade, or a new one commissioned, without reverse-engineering t
   the first number that is missing; with no numbered files it loads `name.wav`.
 - **To replace a sound**, overwrite the file, keeping its name. **To add a variation**, add the
   next number (`tile_discard_5.wav`). No code changes are needed for either.
+- The spoken calls are looked up by call and voice: `call_pung_female.wav`, `call_pung_male.wav`.
+  Everything in the package's resources ends up in one folder, so two files cannot share a name:
+  a delivery laid out as `voices/female/call_pung.wav` is renamed on the way in.
 - A sound whose file is missing falls back to a simple synthesised stand-in (tile clacks and a
-  chime) where one exists, and is silent otherwise. Nothing breaks if a file is removed.
+  chime) where one exists, and is silent otherwise. A spoken call whose file is missing is not
+  said. Nothing breaks if a file is removed.
 - `GameSession.swift` decides when each effect plays. Relative loudness is set per effect in
-  `SoundPlayer.Effect.gain`, so a remade file does not need to match the old one's level exactly.
+  `SoundPlayer.Effect.gain`, and per voice in `SoundPlayer.Voice.gain`, so a remade file does
+  not need to match the old one's level exactly.
 
 ## Format
 
@@ -34,8 +39,10 @@ any file can be remade, or a new one commissioned, without reverse-engineering t
 
 ## The files
 
-All 22 were delivered on 30 November 2026 (`mahjong-sound-effects.zip`) and are in use. The
-"Delivered" column is what arrived, as a reference for a remake.
+The 22 effects were delivered on 30 November 2026 (`mahjong-sound-effects.zip`) and are in use.
+Two of them, `shuffle_deal` and `tile_slide`, were replaced on 2 December 2026
+(`mahjong-sound-updates.zip`), which also brought the ten spoken calls. The "Delivered" column
+is what arrived, as a reference for a remake.
 
 ### Tiles and melds
 
@@ -48,14 +55,14 @@ All 22 were delivered on 30 November 2026 (`mahjong-sound-effects.zip`) and are 
 | `flower_reveal` | 0.3–0.6 s | 0.40 s, mono | A flower or season is set aside and replaced during play (Chinese rules), by any player. |
 | `joker_swap` | 0.3–0.5 s | 0.30 s, mono | American joker exchange: two quick tile clicks. |
 | `charleston_pass` | 0.3–0.6 s | 0.45 s, mono | Each Charleston pass: tiles slid across the felt. |
-| `shuffle_deal` | 2–4 s | 3.18 s, stereo | Start of each hand: tiles being washed and dealt. Play carries on underneath it. |
+| `shuffle_deal` | 2–4 s | 3.50 s, stereo (second version; the first was 3.18 s and louder throughout) | Start of each hand: tiles being washed and dealt. Play carries on underneath it. |
 
 ### Your own hand
 
 | File | Brief | Delivered | When it plays |
 | --- | --- | --- | --- |
 | `tile_select` | under 0.1 s | 0.08 s, mono | Raising or lowering a tile in your hand, and picking tiles for a Charleston pass: a soft tick. |
-| `tile_slide` | 0.1–0.2 s | 0.16 s, mono | Rearranging a tile in your rack, or sorting the hand. |
+| `tile_slide` | 0.1–0.2 s | 0.17 s, mono (second version) | Rearranging a tile in your rack, or sorting the hand. |
 | `claim_prompt` | 0.2–0.4 s | 0.24 s, mono | You are offered a discard (chow, pung, kong or mahjong): a soft cue that a decision is waiting, a quarter of a second after the discard lands. Not played in advanced play, where noticing the chance is the player's job. |
 | `hand_ready` | 0.3–0.6 s | 0.45 s, mono | Your hand comes within one tile of mahjong. It is the audible half of the "closest hands" strip, so it is not played when that helper is switched off. It plays again only if the hand stops being ready and becomes ready again. |
 
@@ -69,27 +76,54 @@ All 22 were delivered on 30 November 2026 (`mahjong-sound-effects.zip`) and are 
 | `match_win` | 2–4 s | 3.22 s, stereo | The last hand of the match has ended and you finished first. Starts just after the sound that ended the hand (`win`, `win_opponent` or `wall_game`) has finished. |
 | `match_lose` | 2–4 s | 2.59 s, stereo | As `match_win`, when an opponent finished first. |
 
-## Not made yet: spoken calls
+## Spoken calls
 
-Optional. Nothing in the app plays these today; they would need wiring in.
+One word, said by the player who makes the call, on top of the tile sound for it. There are
+two voices, a woman's and a man's, and five words in each: ten files.
 
-| File | When it would play |
-| --- | --- |
-| `call_chow` | The claiming player calls a chow in Chinese play ("Chi", or the English word). |
-| `call_pung` | The claiming player calls a pung ("Peng", or the English word). |
-| `call_kong` | The claiming player calls a kong ("Gang", or the English word). |
-| `call_mahjong` | The winner's call ("Hu" or "Mahjong!"). |
-| `call_flower` | Declaring a flower. |
+| File | Delivered (female / male) | When it is said |
+| --- | --- | --- |
+| `call_chow_female`, `call_chow_male` | 0.47 s / 0.53 s, mono | A player claims a discard for a chow. |
+| `call_pung_female`, `call_pung_male` | 0.54 s / 0.52 s, mono | A player claims a discard for a pung, or makes an American exposure of three. |
+| `call_kong_female`, `call_kong_male` | 0.51 s / 0.54 s, mono | A kong: claimed from a discard, declared from the hand, or added to an exposed pung. |
+| `call_mahjong_female`, `call_mahjong_male` | 0.60 s / 0.73 s, mono | A player goes out. It sounds together with `win` or `win_opponent`. |
+| `call_flower_female`, `call_flower_male` | 0.58 s / 0.68 s, mono | A flower or season is set aside and replaced during play. Flowers set aside at the deal are not announced. |
 
-One voice needs five files; a distinct voice for each of the three opponents triples that.
-Naming every discard aloud, as American players do, would be about 40 files per voice, so that is
-best left for later.
+- **Brief for a remake**: one word, 0.4–0.8 s, mono, said as a player would at the table:
+  clear and unhurried, not shouted. The Format section applies, except that speech is much
+  denser than a tile clack: these arrived peaking at −3 dBFS like the effects but about 6 to
+  8 dB louder on average, and the woman's voice about 2 dB louder than the man's. The gains
+  in `SoundPlayer.Voice.gain` allow for both.
+- **The words** are taken to be the English ones on the table's banners: Chow, Pung, Kong,
+  Mahjong, Flower. The same recordings are used in every rule set, as the banners are. An
+  American exposure of five or six has no word recorded and is not announced.
+- **Who has which voice** is a setting (Settings, Voices): each of the four players can have
+  the woman's voice, the man's, or none. To begin with the three other players have the voices
+  that suit the names they start out with (Mei and Sofia the woman's, Arthur the man's) and the
+  player's own calls are silent. The voice belongs to the seat, so it stays put if a player is
+  renamed in New Game. Spoken calls can be switched off altogether there, and are off whenever
+  sound effects are.
+- **One player's calls follow one another** and do not overlap: a kong and the flower drawn to
+  replace its tile happen at the same moment, and are said one after the other. A call that
+  would have to wait more than a second and a half is dropped. Different players can speak at
+  the same time.
+- **Not made**: a distinct voice for each opponent (two of the three share the woman's voice);
+  the words some rule sets use instead (riichi's pon, chii, kan, ron and tsumo, for example);
+  and naming every discard aloud, as American players do, which would be about 40 files a
+  voice.
 
 ## Provenance
 
-- **Source**: all 22 files were generated with ChatGPT (OpenAI) by the project owner and
-  delivered on 30 November 2026 as a ZIP containing only the WAVs. To have one remade, the
-  brief is that file's row in the tables above together with the Format section.
+- **Second delivery, 2 December 2026**: `mahjong-sound-updates.zip`, from the project owner,
+  held the two replacement effects and the ten spoken calls. **How these twelve files were
+  made, and the terms they come under, have not been written down here yet.** The statement
+  quoted below is about the first delivery only. Recorded speech can carry rights of its own
+  (the speaker's, or the terms of the voice a generator used), so this needs the project
+  owner's note before the files ship.
+- **Source of the first delivery**: all 22 files were generated with ChatGPT (OpenAI) by the
+  project owner and delivered on 30 November 2026 as a ZIP containing only the WAVs. To have
+  one remade, the brief is that file's row in the tables above together with the Format
+  section.
 - **Licence**: ChatGPT's own statement when it delivered the files, as passed on by the
   project owner:
 

@@ -1,10 +1,11 @@
 import AVFoundation
 
-/// Short sound effects.
+/// Short sound effects, and the calls the players say aloud.
 ///
 /// Each effect is one or more recordings in `Resources/Sounds` (see `docs/sound-files.md` for
 /// the brief they were made to). An effect whose recording is missing falls back to a simple
-/// synthesised sound where there is one, and is silent otherwise.
+/// synthesised sound where there is one, and is silent otherwise. A spoken call whose
+/// recording is missing is simply not said.
 @MainActor
 final class SoundPlayer {
     /// The raw value is the file name, without the `.wav` extension or the variation number.
@@ -42,6 +43,25 @@ final class SoundPlayer {
         }
     }
 
+    /// A recorded voice for the spoken calls.
+    enum Voice: String, CaseIterable, Sendable {
+        case female, male
+
+        /// The two voices were recorded at different loudness; this evens them out, and sets
+        /// them a little above the tile sounds they are heard with.
+        var gain: Float { self == .female ? 0.6 : 0.8 }
+    }
+
+    /// A call said aloud by the player who makes it. The raw value is the start of the file
+    /// name: the recording for a voice is `call_chow_female.wav`, and so on.
+    enum Call: String, CaseIterable, Sendable {
+        case chow = "call_chow"
+        case pung = "call_pung"
+        case kong = "call_kong"
+        case mahjong = "call_mahjong"
+        case flower = "call_flower"
+    }
+
     /// Skips playback altogether. Set by unit tests.
     static var muted = false
     /// Plays everything at zero volume, so the whole audio path still runs. Set by the `--mute`
@@ -57,6 +77,9 @@ final class SoundPlayer {
     /// Several players, so that sounds overlap instead of queueing behind a long one.
     private var voices: [(node: AVAudioPlayerNode, busyUntil: Date)] = []
     private var buffers: [Effect: [AVAudioPCMBuffer]] = [:]
+    private var calls: [String: AVAudioPCMBuffer] = [:]
+    /// When each speaker's last call ends, so that one player's calls follow one another.
+    private var speakingUntil: [Int: Date] = [:]
     private var lastVariation: [Effect: Int] = [:]
     private var ready = false
 
@@ -87,7 +110,14 @@ final class SoundPlayer {
             let recorded = Self.recordings(of: effect, in: bundle).compactMap { Self.load($0) }
             buffers[effect] = recorded.isEmpty ? [Self.synthesize(effect)].compactMap { $0 } : recorded
         }
+        for voice in Voice.allCases {
+            for call in Call.allCases {
+                if let url = Self.recording(of: call, in: voice, bundle: bundle) { calls[Self.key(call, voice)] = Self.load(url) }
+            }
+        }
     }
+
+    private static func key(_ call: Call, _ voice: Voice) -> String { "\(call.rawValue)_\(voice.rawValue)" }
 
     /// Plays an effect, picking one of its variations at random without repeating the last one.
     func play(_ effect: Effect, after delay: TimeInterval = 0) {
@@ -111,8 +141,10 @@ final class SoundPlayer {
         var pick = Int.random(in: 0..<variations.count)
         if variations.count > 1, pick == lastVariation[effect] { pick = (pick + 1) % variations.count }
         lastVariation[effect] = pick
-        let buffer = variations[pick]
+        return start(variations[pick], gain: effect.gain)
+    }
 
+    private func start(_ buffer: AVAudioPCMBuffer, gain: Float) -> Bool {
         if !engine.isRunning {
             do { try engine.start() } catch { return false }
         }
@@ -121,11 +153,56 @@ final class SoundPlayer {
         let index = voices.firstIndex { $0.busyUntil <= now }
             ?? voices.indices.min { voices[$0].busyUntil < voices[$1].busyUntil } ?? 0
         let node = voices[index].node
-        node.volume = effect.gain
+        node.volume = gain
         node.scheduleBuffer(buffer, at: nil, options: .interrupts)
         if !node.isPlaying { node.play() }
         voices[index].busyUntil = now + Double(buffer.frameLength) / Self.format.sampleRate
         return true
+    }
+
+    // MARK: Spoken calls
+
+    /// The longest a call waits for the same player's earlier call to finish. A call that
+    /// would have to wait longer is dropped: by then the moment has passed.
+    static let longestWait: TimeInterval = 1.5
+
+    /// Says a call in a voice. Calls by the same `speaker` (a seat) follow one another instead
+    /// of sounding together, as when a kong is followed at once by the flower drawn for it.
+    /// - Returns: How long from now the call starts, or `nil` if it is not said at all.
+    @discardableResult
+    func speak(_ call: Call, in voice: Voice, speaker: Int) -> TimeInterval? {
+        guard !Self.muted else { return nil }
+        return schedule(call, in: voice, speaker: speaker)
+    }
+
+    /// Says a call, whatever `muted` says.
+    @discardableResult
+    func schedule(_ call: Call, in voice: Voice, speaker: Int, now: Date = Date()) -> TimeInterval? {
+        prepare()
+        guard let buffer = calls[Self.key(call, voice)] else { return nil }
+        let wait = max(0, (speakingUntil[speaker] ?? .distantPast).timeIntervalSince(now))
+        guard wait <= Self.longestWait else { return nil }
+        speakingUntil[speaker] = now + wait + Double(buffer.frameLength) / Self.format.sampleRate + 0.05
+        if wait > 0 {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(wait))
+                _ = self?.start(buffer, gain: voice.gain)
+            }
+        } else {
+            _ = start(buffer, gain: voice.gain)
+        }
+        return wait
+    }
+
+    /// How long a call lasts in a voice, in seconds; zero if there is no recording of it.
+    func duration(of call: Call, in voice: Voice) -> TimeInterval {
+        prepare()
+        return Double(calls[Self.key(call, voice)]?.frameLength ?? 0) / Self.format.sampleRate
+    }
+
+    /// The recording of a call in a voice: `call_pung_male.wav`.
+    nonisolated static func recording(of call: Call, in voice: Voice, bundle: Bundle) -> URL? {
+        bundle.url(forResource: "\(call.rawValue)_\(voice.rawValue)", withExtension: "wav")
     }
 
     /// How many effects are sounding at this moment.

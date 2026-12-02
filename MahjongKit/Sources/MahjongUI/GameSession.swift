@@ -122,6 +122,8 @@ public final class GameSession {
     private let sound = SoundPlayer()
     /// Called with every sound effect the session asks for (for tests).
     var onSound: ((SoundPlayer.Effect) -> Void)?
+    /// Called with every call the session has said aloud, the voice and who said it (for tests).
+    var onCall: ((SoundPlayer.Call, SoundPlayer.Voice, Seat) -> Void)?
     /// The hand has just been dealt and the table has not been shown yet: play the deal.
     var freshDeal = false
     /// Whether the hand was one tile from mahjong when last looked at.
@@ -790,6 +792,15 @@ public final class GameSession {
         sound.play(effect, after: delay)
     }
 
+    /// Says a call aloud in the voice of the player who made it, if spoken calls are on and
+    /// that player has a voice.
+    private func speak(_ call: SoundPlayer.Call, by who: Seat) {
+        guard settings.sound, settings.spokenCalls,
+              let voice = settings.voice((who - seat + 4) % 4).recorded else { return }
+        onCall?(call, voice, who)
+        sound.speak(call, in: voice, speaker: who)
+    }
+
     private func perform(_ action: Action) {
         apply(action, by: seat)
         selection = []
@@ -814,7 +825,9 @@ public final class GameSession {
         }
     }
 
-    private func present(_ event: GameEvent) {
+    /// Shows and sounds something that has happened in the game. Not private, so that tests
+    /// can check what each event sounds like.
+    func present(_ event: GameEvent) {
         let effect: SoundPlayer.Effect?
         switch event {
         case .drew(let s): effect = s == seat ? .draw : nil
@@ -822,6 +835,13 @@ public final class GameSession {
         case .claimed(let s, let kind):
             effect = kind == .kong ? .kong : .meld
             say("\(name(s)): \(kind.title)!")
+            // The word on the banner, said aloud. There is no recording for an American quint.
+            switch kind {
+            case .chow: speak(.chow, by: s)
+            case .pung: speak(.pung, by: s)
+            case .kong: speak(.kong, by: s)
+            case .quint, .sextet: break
+            }
         case .riichi(let s):
             effect = .meld
             let call = rules == .riichi ? "Riichi!" : "Ready!"
@@ -829,12 +849,14 @@ public final class GameSession {
         case .kong(let s):
             effect = .kong
             say("\(name(s)): Kong!")
+            speak(.kong, by: s)
         case .jokerExchanged(let s):
             effect = .jokerSwap
             say(rules == .indian ? (s == seat ? "You took a joker back" : "\(name(s)) took a joker back") : "\(name(s)) swapped for a joker")
         case .flower(let s):
             effect = .flower
             if s != seat { say("\(name(s)) drew a flower") }
+            speak(.flower, by: s)
         case .charlestonPassed: effect = .pass
         case .charlestonEnded:
             effect = nil
@@ -842,6 +864,7 @@ public final class GameSession {
         case .won(let s):
             effect = s == seat ? .win : .winOpponent
             say(s == seat ? "Mahjong!" : "\(name(s)): Mahjong!")
+            speak(.mahjong, by: s)
         case .outranked(let loser, let wanted, let winner, let with):
             // Only the player's own call: it explains why the tile they asked for went elsewhere.
             effect = nil

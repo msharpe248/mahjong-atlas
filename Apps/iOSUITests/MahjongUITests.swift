@@ -168,6 +168,43 @@ final class MahjongUITests: XCTestCase {
         XCTAssertEqual(app.keyboards.count, 0)
     }
 
+    /// Settings has a voice for each of the four players, under a switch for spoken calls.
+    /// (That the switch starts on, and who starts with which voice, is checked in `SoundTests`:
+    /// here an earlier run may have left the simulator's settings changed.)
+    @MainActor
+    func testSettingsOfferAVoiceForEachPlayer() {
+        let app = launch("--sheet", "settings")
+        let spoken = app.switches["Spoken calls"]
+        XCTAssertTrue(app.switches.firstMatch.waitForExistence(timeout: 10), "Settings should open")
+        let voice = { (player: Int) in app.descendants(matching: .any).matching(identifier: "voice-\(player)").firstMatch }
+        // Scroll a little at a time, without a flick: the section is near the end of Settings,
+        // and a flick carries the switch up under the title bar, where a tap lands on Done.
+        let nudge = {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.62))
+                .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.45)))
+        }
+        for _ in 0..<40 where !(spoken.exists && voice(3).exists && voice(3).isHittable) { nudge() }
+        XCTAssertTrue(spoken.exists, "Settings should have a switch for spoken calls")
+        XCTAssertGreaterThan(spoken.frame.minY, app.buttons["Done"].frame.maxY, "The switch should be clear of the title bar")
+        // The switch itself is at the right-hand end of its row, which on an iPad is a long way
+        // from the middle.
+        let flip = { spoken.coordinate(withNormalizedOffset: CGVector(dx: 0.95, dy: 0.5)).tap() }
+        if (spoken.value as? String) != "1" { flip() }
+        XCTAssertEqual(spoken.value as? String, "1")
+        for _ in 0..<10 where !(voice(3).exists && voice(3).isHittable) { nudge() }
+        attach(app, "settings-voices")
+        for player in 0..<4 { XCTAssertTrue(voice(player).exists, "Player \(player) should have a voice to choose") }
+        // Switched off, there is nothing to choose.
+        flip()
+        XCTAssertEqual(spoken.value as? String, "0")
+        XCTAssertFalse(voice(0).waitForExistence(timeout: 2), "With spoken calls off the voices are put away")
+        attach(app, "settings-voices-off")
+        // And on again, as it was found.
+        flip()
+        XCTAssertEqual(spoken.value as? String, "1")
+        XCTAssertTrue(voice(3).waitForExistence(timeout: 2))
+    }
+
     @MainActor
     func testSettingsEndWithTheCopyrightNotice() {
         let app = launch("--sheet", "settings")

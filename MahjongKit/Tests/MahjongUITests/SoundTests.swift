@@ -21,6 +21,43 @@ import MahjongCore
         }
     }
 
+    @Test func everyCallIsRecordedInBothVoices() throws {
+        for voice in SoundPlayer.Voice.allCases {
+            for call in SoundPlayer.Call.allCases {
+                let url = try #require(SoundPlayer.recording(of: call, in: voice, bundle: SoundPlayer.recordingsBundle),
+                                       "no recording of \(call.rawValue) in the \(voice.rawValue) voice")
+                #expect(url.lastPathComponent == "\(call.rawValue)_\(voice.rawValue).wav")
+                let buffer = try #require(SoundPlayer.load(url), "\(url.lastPathComponent) does not load")
+                #expect(buffer.format.channelCount == 2 && buffer.format.sampleRate == 44_100)
+                // One word: long enough to be a word, short enough not to hold up the game.
+                let seconds = Double(buffer.frameLength) / 44_100
+                #expect(seconds > 0.3 && seconds < 1, "\(url.lastPathComponent) lasts \(seconds) s")
+            }
+        }
+        // The effects and the calls are looked up by different names, so neither hides the other.
+        let effects = Set(SoundPlayer.Effect.allCases.map(\.rawValue))
+        #expect(SoundPlayer.Call.allCases.allSatisfy { !effects.contains($0.rawValue) })
+    }
+
+    @Test @MainActor func onePlayersCallsFollowOneAnotherAndDifferentPlayersSpeakTogether() {
+        let player = SoundPlayer(volume: 0)
+        let now = Date()
+        let kong = player.duration(of: .kong, in: .female)
+        #expect(kong > 0.3)
+        #expect(player.schedule(.kong, in: .female, speaker: 1, now: now) == 0, "nothing to wait for")
+        // The flower drawn to replace the kong's tile, at the same moment: said after it.
+        let wait = player.schedule(.flower, in: .female, speaker: 1, now: now)
+        #expect(abs((wait ?? -1) - (kong + 0.05)) < 0.001)
+        // Another player does not wait for the first.
+        #expect(player.schedule(.pung, in: .male, speaker: 2, now: now) == 0)
+        // A third call queues behind the second; a fourth would come too late to mean anything.
+        let third = player.schedule(.flower, in: .female, speaker: 1, now: now)
+        #expect(abs((third ?? -1) - (kong + 0.05 + player.duration(of: .flower, in: .female) + 0.05)) < 0.001)
+        #expect(player.schedule(.flower, in: .female, speaker: 1, now: now) == nil)
+        // Once they have finished, the player speaks at once again.
+        #expect(player.schedule(.chow, in: .female, speaker: 1, now: now.addingTimeInterval(10)) == 0)
+    }
+
     @Test func tileSoundsComeInVariations() {
         let bundle = SoundPlayer.recordingsBundle
         #expect(SoundPlayer.recordings(of: .draw, in: bundle).count == 3)
@@ -91,7 +128,8 @@ import MahjongCore
 
     /// Seat 3 has just discarded the 5 Bamboo and it is for the human (seat 0) to react, if
     /// they are asked.
-    @MainActor private func afterFiveBamboo(holding hand: String, advanced: Bool = false, helper: Bool = true) throws -> (GameSession, Log) {
+    @MainActor private func afterFiveBamboo(holding hand: String, advanced: Bool = false, helper: Bool = true,
+                                            settings chosen: AppSettings? = nil) throws -> (GameSession, Log) {
         let filler = TileFace.parse("147m 258p 369s ESWN")
         var game = Game(rules: .chinese,
                         hands: [TileFace.parse(hand), filler, filler, TileFace.parse("5s 147m 258p 369s ESW")],
@@ -101,7 +139,7 @@ import MahjongCore
         try game.apply(.discard(five.id), by: 3)
         var match = Match(config: MatchConfig(rules: .chinese, hands: 1), seed: 7)
         match.game = game
-        let options = settings(advanced: advanced)
+        let options = chosen ?? settings(advanced: advanced)
         options.showHelper = helper
         let s = GameSession(match: match, settings: options, persists: false)
         let log = Log()
@@ -223,6 +261,109 @@ import MahjongCore
         #expect(s.game.players[0].melds.count == 1)
         #expect(!log.effects.contains(.ready), "the cue belongs to the closest-hands helper")
         s.stop()
+    }
+
+    // MARK: Spoken calls
+
+    @MainActor final class Spoken {
+        var calls: [String] = []
+        func heard(_ call: SoundPlayer.Call, _ voice: SoundPlayer.Voice, _ seat: Seat) {
+            calls.append("\(seat) \(voice.rawValue) \(call.rawValue.dropFirst(5))")
+        }
+    }
+
+    @MainActor private func listening(_ options: AppSettings) -> (GameSession, Spoken) {
+        let match = Match(config: MatchConfig(rules: .chinese, hands: 1), seed: 7)
+        let s = GameSession(match: match, settings: options, persists: false)
+        let spoken = Spoken()
+        s.onCall = spoken.heard
+        return (s, spoken)
+    }
+
+    @Test @MainActor func theOtherPlayersSayTheirCallsEachInTheirOwnVoice() {
+        let (s, spoken) = listening(settings())
+        #expect(s.seat == 0)
+        s.present(.claimed(1, .chow))
+        s.present(.claimed(2, .pung))
+        s.present(.claimed(3, .kong))
+        s.present(.kong(2))
+        s.present(.flower(1))
+        s.present(.won(3))
+        // Mei and Sofia, as the players start out named, have the woman's voice and Arthur the man's.
+        #expect(spoken.calls == ["1 female chow", "2 male pung", "3 female kong", "2 male kong", "1 female flower", "3 female mahjong"])
+        // An American quint has no word recorded: the tiles are heard and nothing is said.
+        s.present(.claimed(1, .quint))
+        #expect(spoken.calls.count == 6)
+    }
+
+    @Test @MainActor func yourOwnCallsAreSilentUntilYouChooseAVoice() throws {
+        let options = settings()
+        let (s, spoken) = listening(options)
+        s.present(.claimed(0, .pung))
+        s.present(.won(0))
+        #expect(spoken.calls.isEmpty)
+        options.setVoice(.male, for: 0)
+        s.present(.claimed(0, .pung))
+        s.present(.flower(0))
+        #expect(spoken.calls == ["0 male pung", "0 male flower"])
+    }
+
+    @Test @MainActor func aRealCallAtTheTableIsSpoken() throws {
+        // The human pungs the 5 Bamboo with a voice chosen: the tiles go down and the word is said.
+        let (s, log) = try afterFiveBamboo(holding: "55s 19m 19p ESWN CFP")
+        let spoken = Spoken()
+        s.onCall = spoken.heard
+        s.start()
+        s.claim(s.claimOptions.first { $0 == .pung }!)
+        #expect(log.effects == [.prompt, .meld])
+        #expect(spoken.calls.isEmpty, "silent by default")
+        s.stop()
+
+        let options = settings()
+        options.setVoice(.female, for: 0)
+        let (again, _) = try afterFiveBamboo(holding: "55s 19m 19p ESWN CFP", settings: options)
+        again.onCall = spoken.heard
+        again.start()
+        again.claim(again.claimOptions.first { $0 == .pung }!)
+        #expect(spoken.calls == ["0 female pung"])
+        again.stop()
+    }
+
+    @Test @MainActor func voicesCanBeChangedSilencedOrSwitchedOffAltogether() {
+        let options = settings()
+        let (s, spoken) = listening(options)
+        options.setVoice(.male, for: 1)
+        options.setVoice(.none, for: 2)
+        s.present(.claimed(1, .pung))
+        s.present(.claimed(2, .pung))
+        #expect(spoken.calls == ["1 male pung"], "the player opposite has been silenced")
+        options.spokenCalls = false
+        s.present(.claimed(1, .pung))
+        #expect(spoken.calls.count == 1, "spoken calls are off")
+        options.spokenCalls = true
+        options.sound = false
+        s.present(.claimed(1, .pung))
+        #expect(spoken.calls.count == 1, "all sound is off")
+    }
+
+    @Test @MainActor func theChoiceOfVoicesIsKeptAndAnOlderSettingsFileGetsTheUsualOnes() throws {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defer { defaults.removePersistentDomain(forName: name) }
+        // Settings saved before there were voices.
+        defaults.set(try JSONSerialization.data(withJSONObject: ["sound": true, "themeID": "jade"]), forKey: "mahjong.settings.v1")
+        let old = AppSettings(defaults: defaults)
+        #expect(old.spokenCalls)
+        #expect((0..<4).map { old.voice($0) } == [.none, .female, .male, .female])
+        old.setVoice(.female, for: 0)
+        old.setVoice(.none, for: 3)
+        old.spokenCalls = false
+        let reopened = AppSettings(defaults: defaults)
+        #expect((0..<4).map { reopened.voice($0) } == [.female, .female, .male, .none])
+        #expect(!reopened.spokenCalls)
+        // A player who is not at the table has no voice, and setting one changes nothing.
+        reopened.setVoice(.male, for: 7)
+        #expect(reopened.voice(7) == .none)
     }
 
     @Test @MainActor func theMatchEndsWithAJingleAfterTheLastHand() async throws {

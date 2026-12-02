@@ -32,6 +32,33 @@ public enum DiscardStyle: String, Codable, CaseIterable, Identifiable, Sendable 
     }
 }
 
+/// The voice a player's calls are said in, if they are said at all.
+public enum CallVoice: String, Codable, CaseIterable, Identifiable, Sendable {
+    case none, female, male
+
+    public var id: String { rawValue }
+    public var title: String {
+        switch self {
+        case .none: "Silent"
+        case .female: "Woman's voice"
+        case .male: "Man's voice"
+        }
+    }
+
+    var recorded: SoundPlayer.Voice? {
+        switch self {
+        case .none: nil
+        case .female: .female
+        case .male: .male
+        }
+    }
+
+    /// You, then the three other players in the order they are named in New Game. The others'
+    /// voices suit the names they start with (Mei, Arthur, Sofia); your own calls are silent
+    /// until you choose a voice.
+    public static let defaults: [CallVoice] = [.none, .female, .male, .female]
+}
+
 public struct RuleStats: Codable, Sendable, Equatable {
     public var handsPlayed = 0
     public var handsWon = 0
@@ -54,6 +81,8 @@ public final class AppSettings {
         var separateDiscards = false
         var discardStyle = DiscardStyle.tidy
         var sound = true
+        var spokenCalls = true
+        var voices = CallVoice.defaults
         var haptics = true
         var speed = GameSpeed.normal
         var showHelper = true
@@ -79,6 +108,9 @@ public final class AppSettings {
             separateDiscards = read(.separateDiscards, separateDiscards)
             discardStyle = read(.discardStyle, separateDiscards ? .byPlayer : .tidy)
             sound = read(.sound, sound)
+            spokenCalls = read(.spokenCalls, spokenCalls)
+            voices = read(.voices, voices)
+            if voices.count != 4 { voices = CallVoice.defaults }
             haptics = read(.haptics, haptics)
             speed = read(.speed, speed)
             showHelper = read(.showHelper, showHelper)
@@ -115,6 +147,16 @@ public final class AppSettings {
     /// How the discards are laid out on the table.
     public var discardStyle: DiscardStyle { get { stored.discardStyle } set { stored.discardStyle = newValue; save() } }
     public var sound: Bool { get { stored.sound } set { stored.sound = newValue; save() } }
+    /// The players say their calls aloud (when sound effects are on).
+    public var spokenCalls: Bool { get { stored.spokenCalls } set { stored.spokenCalls = newValue; save() } }
+    /// The voice of each player, counted round the table from you: 0 is you, 1 the player on
+    /// your right, 2 the player opposite, 3 the player on your left.
+    public func voice(_ player: Int) -> CallVoice { stored.voices.indices.contains(player) ? stored.voices[player] : .none }
+    public func setVoice(_ voice: CallVoice, for player: Int) {
+        guard stored.voices.indices.contains(player) else { return }
+        stored.voices[player] = voice
+        save()
+    }
     public var haptics: Bool { get { stored.haptics } set { stored.haptics = newValue; save() } }
     public var speed: GameSpeed { get { stored.speed } set { stored.speed = newValue; save() } }
     /// Show the "closest hands" strip above your tiles.

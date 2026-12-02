@@ -12,8 +12,8 @@ and one human against three computer players. Swift and SwiftUI only; no third-p
 | `Apps/iOSUITests` | UI tests that drive the iOS app on a simulator: touch controls, every screen, both orientations. |
 | `MahjongKit/Sources/MahjongCore` | Rules, scoring, the game engine and the computer players. No UI. |
 | `MahjongKit/Sources/MahjongUI` | Every screen, shared by both apps. |
-| `MahjongKit/Sources/MahjongUI/Resources/Sounds` | The sound effects (WAV). |
-| `docs/sound-files.md` | The brief the sound effects were made to, and when each one plays. |
+| `MahjongKit/Sources/MahjongUI/Resources/Sounds` | The sound effects and the spoken calls (WAV). |
+| `docs/sound-files.md` | The brief the sounds were made to, and when each one plays or is said. |
 | `MahjongKit/Sources/Snapshots` | Developer tool that renders screens to PNG files. |
 | `MahjongKit/Tests` | Unit tests for the rules, engine, computer players and theme packs. |
 | `Packs/Sunset.json` | Example theme pack (see below; not offered in version 1.0). |

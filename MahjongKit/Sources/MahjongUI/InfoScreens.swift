@@ -634,6 +634,23 @@ public struct SettingsView: View {
                 Toggle("Haptics", isOn: $settings.haptics)
                 #endif
             }
+            Section {
+                Toggle("Spoken calls", isOn: $settings.spokenCalls)
+                if settings.spokenCalls {
+                    ForEach(0..<4, id: \.self) { player in
+                        Picker(player == 0 ? "You" : settings.config.names.indices.contains(player) ? settings.config.names[player] : "Player \(player + 1)",
+                               selection: Binding(get: { settings.voice(player) }, set: { settings.setVoice($0, for: player) })) {
+                            ForEach(CallVoice.allCases) { Text($0.title).tag($0) }
+                        }
+                        .accessibilityIdentifier("voice-\(player)")
+                    }
+                }
+            } header: {
+                Text("Voices")
+            } footer: {
+                Text("A player says Chow, Pung, Kong, Flower or Mahjong aloud as they call it. Your own calls are silent until you choose a voice for yourself. Needs sound effects switched on.")
+            }
+            .disabled(!settings.sound)
             Section("Statistics") {
                 Button("Reset all-time statistics", role: .destructive) { app.settings.resetStats() }
             }
