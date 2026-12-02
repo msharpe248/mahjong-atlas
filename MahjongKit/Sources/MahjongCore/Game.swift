@@ -1562,6 +1562,13 @@ public struct Game: Codable, Sendable {
         return AustralianScorer.nearest(handFaces(seat).counts34, melds: sets(of: seat), crossed: crossed(seat), limit: limit)
     }
 
+    /// Australian: a hand on the sheet laid out with this player's tiles, showing what is in
+    /// place and what is still to come.
+    public func australianLayout(_ hand: AustralianHand, for seat: Seat) -> AustralianLayout? {
+        guard rules == .australian else { return nil }
+        return AustralianScorer.layout(hand, counts: handFaces(seat).counts34, melds: sets(of: seat))
+    }
+
     /// Australian: the winner's concealed tiles, part by part as the hand reads them.
     private func australianArrangement(of seat: Seat) -> [[Int]]? {
         var pool = players[seat].hand

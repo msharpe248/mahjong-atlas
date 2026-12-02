@@ -106,7 +106,10 @@ ways up.
   search matches a player's tiles to the parts; allowed to leave parts unfinished, the same search
   counts how far away a hand is, for the computer players and the helper. A hand says what may be
   claimed on the way to it (`AustralianHand.Exposure`), and a claim that would leave nothing on
-  the sheet is not offered. Points go on each player's own score, for Mahjong, for fishing
+  the sheet is not offered. Asked to keep the reading it found, the search also gives
+  `AustralianScorer.layout`: a hand part by part with the tiles in place, the ones still to come
+  and the tiles it has no use for, which `SheetHandView` draws when a hand in the closest-hands
+  strip is pressed. Points go on each player's own score, for Mahjong, for fishing
   (`Game.calling`) and for flowers and kongs; a hand won is crossed off the winner's sheet for the
   rest of the match (`Match.crossedOff`).
 - `RiichiScorer` scores yaku in han with fu and the points table. Riichi's extra rules live in

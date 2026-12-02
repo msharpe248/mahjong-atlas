@@ -311,6 +311,17 @@ final class MahjongUITests: XCTestCase {
         let count = handTiles(app).count
         XCTAssertTrue(count == 13 || count == 14, "An Australian hand is thirteen tiles, or fourteen on your turn; found \(count)")
         attach(app, "australian-table")
+        // Pressing a hand in the strip lays it out with the tiles in hand.
+        let chip = app.buttons.matching(identifier: "sheet-hand-chip").firstMatch
+        XCTAssertTrue(chip.waitForExistence(timeout: 5), "The strip should show the nearest hands on the sheet")
+        chip.tap()
+        let away = app.staticTexts["sheet-hand-away"]
+        XCTAssertTrue(away.waitForExistence(timeout: 5), "Pressing a hand should show it laid out")
+        XCTAssertTrue(away.label.contains("away") || away.label == "complete", "It says how far away the hand is; found \(away.label)")
+        XCTAssertTrue(handTiles(app).firstMatch.exists, "The hand stays in view beside it")
+        attach(app, "australian-hand-laid-out")
+        app.buttons["sheet-hand-close"].tap()
+        XCTAssertTrue(away.waitForNonExistence(timeout: 5), "Close should put it away")
         app.terminate()
         // The sheet: what scores, and then the hands, starting with the Basic Hand.
         app = launch("--demo", "australian", "--seed", "8", "--sheet", "reference")

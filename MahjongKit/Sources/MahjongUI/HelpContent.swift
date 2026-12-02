@@ -624,6 +624,7 @@ struct HelpTopic: Identifiable, Hashable {
         sections: [
             Section(heading: "How it differs", body: [
                 "This is the Western style of the game as Australian clubs play it. You do not go out with any four sets and a pair. You go out with a hand from the sheet: the Basic Hand, or one of the special hands. Winning Hands shows the whole sheet, and the strip above your tiles shows the hands you are nearest to.",
+                "Press a hand in the strip to see it laid out with your own tiles: each part of the hand with the tiles you have, the ones still to come outlined in orange, and underneath the tiles that hand has no use for. It shows the nearest way to make the hand; there can be others just as near.",
                 "Nobody pays anybody. Points go on your own score, for going out, for fishing, and for flowers and kongs.",
             ], bullets: [
                 "144 tiles. Flowers and seasons are set aside as you draw them and replaced from the back of the wall. The suit this game calls Dots is the one Australian players call Circles.",
@@ -787,7 +788,7 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
             Section(heading: "Help while you play", bullets: [
                 "Hint asks the expert computer player what it would do.",
-                "The strip above your tiles shows the hands or scoring patterns you are closest to. You can turn it off in Settings.",
+                "The strip above your tiles shows the hands or scoring patterns you are closest to. You can turn it off in Settings. In Australian play, pressing a hand in the strip shows it laid out with your tiles and marks what is missing.",
                 "The menu button on the table opens the rules, the list of winning hands, the Tile Guide and the scores without leaving the game.",
             ]),
         ])

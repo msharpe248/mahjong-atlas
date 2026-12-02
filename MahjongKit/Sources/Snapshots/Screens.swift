@@ -215,6 +215,18 @@ import MahjongUI
             done.recordResult()
             render(table(app, done, size: CGSize(width: 1240, height: 820), result: true), to: out + "/australian-result-mac.png", scale: 1)
             render(table(app, done, size: CGSize(width: 393, height: 780), result: true), to: out + "/australian-result-phone.png")
+            // A hand from the strip laid out with the player's tiles, as the popover shows it.
+            let tiles = TileFace.parse("468m 347p 5567s EE CF")
+            for name in ["Teachers", "Anything", "Windy Seas", "Scrambled Eggs", "Five Odd Honours", "Unique Wonder", "Royal Ruby"] {
+                guard let hand = AustralianScorer.hands.first(where: { $0.name == name }) else { continue }
+                let layout = AustralianScorer.layout(hand, counts: tiles.counts34, melds: [])
+                for scheme in [ColorScheme.light, .dark] {
+                    let file = name.lowercased().replacingOccurrences(of: " ", with: "-") + (scheme == .dark ? "-dark" : "")
+                    render(SheetHandView(hand: hand, layout: layout) {}
+                        .background(scheme == .dark ? Color(white: 0.16) : Color(white: 0.96))
+                        .environment(\.colorScheme, scheme), to: out + "/australian-hand-\(file).png")
+                }
+            }
         }
         if which == "all" || which == "indian" {
             let match = midGame(.indian, seed: 8, minDiscards: 30)

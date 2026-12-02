@@ -31,6 +31,44 @@ public struct AustralianHand: Sendable, Identifiable {
     let mask: UInt64
 }
 
+/// A hand on the sheet laid out with one player's tiles, for showing how far along it is.
+public struct AustralianLayout: Sendable {
+    public enum Slot: Sendable, Equatable {
+        /// A tile the player has, in hand or on the table.
+        case held(TileFace)
+        /// A tile still needed, where no other will do.
+        case missing(TileFace)
+        /// A tile still needed: any one of these.
+        case oneOf([TileFace])
+        /// A tile still needed, with too many possibilities to list.
+        case blank
+    }
+
+    /// One part of the hand: a set, a pair, a run.
+    public struct Group: Sendable {
+        /// What the part is ("mixed chow"), or nothing where the tiles speak for themselves.
+        public var word: String
+        public var onTable = false
+        public var slots: [Slot]
+        /// Besides the slots, this many more tiles, any different ones of `anyOf`.
+        public var anyCount = 0
+        public var anyOf: [TileFace] = []
+        /// Besides the slots, any one of these sets of tiles.
+        public var either: [[TileFace]] = []
+
+        /// Tiles this part still needs.
+        public var short: Int {
+            slots.reduce(0) { n, slot in if case .held = slot { n } else { n + 1 } } + anyCount + (either.first?.count ?? 0)
+        }
+    }
+
+    public var hand: AustralianHand
+    public var away: Int
+    public var groups: [Group]
+    /// Tiles in hand that this hand has no use for.
+    public var spare: [TileFace]
+}
+
 /// Reads hands for the Australian game, which is played from a sheet: the Basic Hand, or one of
 /// the special hands. There is no adding up of sets. A hand on the sheet is made or it is not,
 /// and points go on each player's own score for Mahjong, for fishing, and for flowers and kongs.
@@ -59,6 +97,10 @@ public enum AustralianScorer {
         var group = 0
         /// Two parts of the group may take the same option (two identical chows).
         var repeats = false
+        /// What to call the part when a hand is laid out for the player ("mixed chow").
+        var word = ""
+        /// The options are numbers in a fixed order, dealt out among the suits.
+        var ordered = false
         var size: Int { options[0].count }
     }
 
@@ -115,10 +157,15 @@ public enum AustralianScorer {
         let run: [Int]
         let exact: Bool
         var budget: Int
+        /// Keep the reading as well as its size.
+        var record = false
         var tail: [Int] = []
         var best = -1
-        var path: [[Int]] = []
-        var bestPath: [[Int]] = []
+        var path: [Step] = []
+        var bestPath: [Step] = []
+        /// The suit each number of the mixed run took in the best reading, and whether the
+        /// tile is in hand.
+        var bestRun: [(suit: Int, held: Bool)] = []
 
         static let blank = Int.max
 
@@ -144,7 +191,10 @@ public enum AustralianScorer {
                 }
                 if total > best {
                     best = total
-                    if exact { bestPath = path }
+                    if record {
+                        bestPath = path
+                        bestRun = run.isEmpty ? [] : runPick()
+                    }
                 }
                 return
             }
@@ -196,9 +246,9 @@ public enum AustralianScorer {
                         }
                         if fits {
                             left -= want
-                            if exact { path.append(o) }
+                            if record { path.append(Step(option: o, took: took)) }
                             go(i + 1, matched + want, j, tracks ? taken | (1 << UInt64(j)) : taken)
-                            if exact { path.removeLast() }
+                            if record { path.removeLast() }
                             left += want
                         }
                         for (k, t) in o.enumerated() {
@@ -211,7 +261,11 @@ public enum AustralianScorer {
                 want -= 1
             }
             // None of this part is in hand yet.
-            if !exact { go(i + 1, matched, Search.blank, taken) }
+            if !exact {
+                if record { path.append(Step(option: [], took: 0)) }
+                go(i + 1, matched, Search.blank, taken)
+                if record { path.removeLast() }
+            }
         }
 
         /// How many tiles of `o` the tiles left in hand would supply.
@@ -241,24 +295,64 @@ public enum AustralianScorer {
             }
             return dp.max() ?? 0
         }
+
+        /// The same count as `runGain`, kept as the suit chosen for each number.
+        private func runPick() -> [(suit: Int, held: Bool)] {
+            var dp = [[Int]]()
+            for (i, r) in run.enumerated() {
+                dp.append((0..<3).map { s in
+                    let have = rem[s * 9 + r - 1] > 0 ? 1 : 0
+                    return (i == 0 ? 0 : max(dp[i - 1][(s + 1) % 3], dp[i - 1][(s + 2) % 3])) + have
+                })
+            }
+            var out: [(suit: Int, held: Bool)] = []
+            var suit = (0..<3).max { dp[run.count - 1][$0] < dp[run.count - 1][$1] } ?? 0
+            for i in stride(from: run.count - 1, through: 0, by: -1) {
+                out.append((suit, rem[suit * 9 + run[i] - 1] > 0))
+                if i > 0 {
+                    let a = (suit + 1) % 3, b = (suit + 2) % 3
+                    suit = dp[i - 1][a] >= dp[i - 1][b] ? a : b
+                }
+            }
+            return out.reversed()
+        }
+    }
+
+    /// One part of a reading: the option it took, and which of that option's tiles are in hand
+    /// (a bit for each). An empty option is a part with nothing in hand yet.
+    struct Step {
+        var option: [Int]
+        var took: UInt16
+    }
+
+    /// The best reading a search found.
+    private struct Found {
+        /// The parts left for the concealed tiles, once the sets on the table have taken theirs.
+        var parts: [Part] = []
+        var steps: [Step] = []
+        var run: [(suit: Int, held: Bool)] = []
     }
 
     /// The most tiles of one reading the player already has, sets on the table included at
     /// three each. Nil if the sets on the table cannot be part of it.
-    private static func matched(_ v: Variant, counts: [Int], melds: [ChineseMeld], exact: Bool, budget: Int, floor: Int = -1, path: inout [[Int]]) -> Int? {
+    private static func matched(_ v: Variant, counts: [Int], melds: [ChineseMeld], exact: Bool, budget: Int, floor: Int = -1,
+                                record: Bool = false, found: inout Found) -> Int? {
         var best: Int?
-        var bestPath: [[Int]] = []
+        var bestFound = Found()
         func place(_ m: Int, _ parts: [Part], _ need: [Int]) {
             if m == melds.count {
-                var search = Search(rem: counts, need: need, left: counts.reduce(0, +), parts: parts, run: v.run, exact: exact, budget: budget)
+                var search = Search(rem: counts, need: need, left: counts.reduce(0, +), parts: parts, run: v.run, exact: exact, budget: budget,
+                                    record: record)
                 // Only a reading better than one already found is of any interest.
-                search.best = max(floor, best ?? -1) - 3 * melds.count
+                let seed = max(floor, best ?? -1) - 3 * melds.count
+                search.best = seed
                 let got = search.solve()
-                if got == search.best && !exact { if best == nil { best = got + 3 * melds.count }; return }
+                // Nothing better than what was already known.
+                if got == seed && !exact { if best == nil { best = got + 3 * melds.count }; return }
                 guard got >= 0 else { return }
                 if got + 3 * melds.count > (best ?? -1) {
                     best = got + 3 * melds.count
-                    bestPath = search.bestPath
+                    bestFound = Found(parts: parts, steps: search.bestPath, run: search.bestRun)
                 }
                 return
             }
@@ -279,7 +373,7 @@ public enum AustralianScorer {
             }
         }
         place(0, v.parts, [Int](repeating: 0, count: 34))
-        path = bestPath
+        found = bestFound
         return best
     }
 
@@ -313,9 +407,10 @@ public enum AustralianScorer {
     private static func reading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], have: UInt64) -> [[Int]]? {
         guard have & ~hand.mask == 0, allows(hand, melds) else { return nil }
         for v in hand.variants where have & ~v.mask == 0 {
-            var path: [[Int]] = []
-            if matched(v, counts: counts, melds: melds, exact: true, budget: 200_000, path: &path) == 14 {
+            var found = Found()
+            if matched(v, counts: counts, melds: melds, exact: true, budget: 200_000, record: true, found: &found) == 14 {
                 // Whatever the parts did not take is the run across the suits.
+                let path = found.steps.map(\.option)
                 var rest = counts
                 for group in path { for t in group { rest[t] -= 1 } }
                 let run = (0..<34).filter { rest[$0] > 0 }.sorted { ($0 % 9, $0) < ($1 % 9, $1) }
@@ -345,23 +440,134 @@ public enum AustralianScorer {
 
     /// Tiles `hand` still needs, or nil if the sets on the table have ruled it out.
     public static func distance(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld]) -> Int? {
+        return nearestReading(hand, counts: counts, melds: melds, record: false)?.away
+    }
+
+    /// The reading of `hand` that uses most of these tiles, found the same way whether or not
+    /// the reading itself is kept, so that a hand laid out for the player is never a different
+    /// distance away from the one the helper strip gave.
+    private static func nearestReading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], record: Bool) -> (away: Int, found: Found, run: [Int])? {
         guard allows(hand, melds) else { return nil }
         let have = bits(counts, melds)
         guard have & hand.mask != 0 || melds.isEmpty else { return nil }
         var best: Int?
-        var path: [[Int]] = []
+        var kept = Found()
+        var run: [Int] = []
         // The readings that could use most of the hand first; the rest are then ruled out
         // without being searched.
         let order = hand.variants.indices.map { (ceiling: hand.variants[$0].ceiling(counts) + 3 * melds.count, index: $0) }
             .sorted { $0.ceiling > $1.ceiling }
         for (ceiling, index) in order {
             if let b = best, ceiling <= b { break }
-            if let got = matched(hand.variants[index], counts: counts, melds: melds, exact: false, budget: 250, floor: best ?? -1, path: &path),
+            var found = Found()
+            if let got = matched(hand.variants[index], counts: counts, melds: melds, exact: false, budget: 250, floor: best ?? -1,
+                                 record: record, found: &found),
                got > (best ?? -1) {
                 best = got
+                kept = found
+                run = hand.variants[index].run
             }
         }
-        return best.map { 14 - $0 }
+        return best.map { (14 - $0, kept, run) }
+    }
+
+    /// `hand` laid out with these tiles: each part of it with the tiles already in place and the
+    /// ones still to come, and the tiles the hand has no use for. It is the same reading that
+    /// `distance` counts. Nil if the sets on the table have ruled the hand out.
+    public static func layout(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld]) -> AustralianLayout? {
+        guard let (away, found, run) = nearestReading(hand, counts: counts, melds: melds, record: true) else { return nil }
+        var groups: [AustralianLayout.Group] = []
+        var spare = counts
+        // Every tile the reading has spoken for, in hand or not: no more than four of a tile.
+        var total = [Int](repeating: 0, count: 34)
+
+        for meld in melds {
+            let f = meld.face.index
+            let tiles = meld.kind == .chow ? [f, f + 1, f + 2] : [Int](repeating: f, count: meld.kind == .kong ? 4 : 3)
+            for t in tiles { total[t] += 1 }
+            groups.append(.init(word: meld.kind.rawValue, onTable: true, slots: tiles.map { .held(TileFace(index: $0)) }))
+        }
+        for step in found.steps { for t in step.option { total[t] += 1 } }
+        for (i, r) in run.enumerated() where i < found.run.count { total[found.run[i].suit * 9 + r - 1] += 1 }
+
+        /// A run dealt out among the suits: the tiles in hand, and for each gap the suits that
+        /// would not match a neighbour already in hand.
+        func runSlots(_ ranks: [Int], _ suits: [Int?]) -> [AustralianLayout.Slot] {
+            ranks.indices.map { i in
+                if let s = suits[i] { return .held(TileFace(index: s * 9 + ranks[i] - 1)) }
+                let beside = [i > 0 ? suits[i - 1] : nil, i + 1 < ranks.count ? suits[i + 1] : nil].compactMap { $0 }
+                let open = (0..<3).filter { !beside.contains($0) }.map { TileFace(index: $0 * 9 + ranks[i] - 1) }
+                switch open.count {
+                case 1: return .missing(open[0])
+                case 2: return .oneOf(open)
+                default: return .blank
+                }
+            }
+        }
+
+        for (k, part) in found.parts.enumerated() where k < found.steps.count {
+            let step = found.steps[k]
+            let held = step.option.indices.filter { step.took & (1 << UInt16($0)) != 0 }.map { step.option[$0] }
+            for t in held { spare[t] -= 1 }
+            var group = AustralianLayout.Group(word: part.word, slots: held.map { .held(TileFace(index: $0)) })
+            let short = part.size - held.count
+            defer { groups.append(group) }
+            guard short > 0 else { continue }
+            if part.ordered {
+                let ranks = part.options[0].map { $0 % 9 + 1 }
+                group.slots = runSlots(ranks, ranks.indices.map { i in
+                    !step.option.isEmpty && step.took & (1 << UInt16(i)) != 0 ? step.option[i] / 9 : nil
+                })
+                continue
+            }
+            // Every way of finishing the part that keeps the tiles already in it.
+            let taken = part.group != 0 && !part.repeats
+                ? Set(found.parts.indices.filter { $0 != k && found.parts[$0].group == part.group && $0 < found.steps.count }
+                    .map { found.steps[$0].option }.filter { !$0.isEmpty })
+                : []
+            var fills: [[Int]] = []
+            for option in part.options where !taken.contains(option) {
+                var rest = option
+                var keeps = true
+                for t in held {
+                    if let at = rest.firstIndex(of: t) { rest.remove(at: at) } else { keeps = false; break }
+                }
+                guard keeps else { continue }
+                var after = total
+                for t in step.option { after[t] -= 1 }
+                for t in option { after[t] += 1 }
+                guard option.allSatisfy({ after[$0] <= 4 }) else { continue }
+                if !fills.contains(rest) { fills.append(rest) }
+            }
+            let faces = { (tiles: [Int]) in tiles.map(TileFace.init(index:)) }
+            let pool = Set(fills.flatMap { $0 }).sorted()
+            var ways = 1
+            for i in 0..<short { ways = ways * (pool.count - i) / (i + 1) }
+            if fills.count == 1 {
+                // Only these tiles will do: show the part in its own order, gaps and all.
+                var left = held
+                group.slots = (step.option.isEmpty ? held + fills[0] : step.option).map { t in
+                    if let at = left.firstIndex(of: t) { left.remove(at: at); return .held(TileFace(index: t)) }
+                    return .missing(TileFace(index: t))
+                }
+            } else if short == 1, (2...7).contains(pool.count) {
+                group.slots.append(.oneOf(faces(pool)))
+            } else if short > 1, pool.count <= 7, fills.count == ways, fills.allSatisfy({ Set($0).count == short }) {
+                // Any of these, as long as they differ.
+                group.anyCount = short
+                group.anyOf = faces(pool)
+            } else if (2...3).contains(fills.count) {
+                group.either = fills.map(faces)
+            } else {
+                group.slots += [AustralianLayout.Slot](repeating: .blank, count: short)
+            }
+        }
+        if !run.isEmpty, found.run.count == run.count {
+            for (i, r) in run.enumerated() where found.run[i].held { spare[found.run[i].suit * 9 + r - 1] -= 1 }
+            groups.append(.init(word: "mixed run", slots: runSlots(run, found.run.map { $0.held ? $0.suit : nil })))
+        }
+        return AustralianLayout(hand: hand, away: away, groups: groups,
+                                spare: (0..<34).flatMap { t in [TileFace](repeating: TileFace(index: t), count: max(0, spare[t])) })
     }
 
     /// Whether any hand not yet crossed off could still be made with these sets on the table.
@@ -420,25 +626,28 @@ public enum AustralianScorer {
     private static let numbers = Array(0..<27)
     private static let everything = Array(0..<34)
 
-    private static func pung(_ tiles: [Int], _ group: Int = 0) -> Part { Part(kind: .pung, options: tiles.map { [$0, $0, $0] }, group: group) }
-    private static func pair(_ tiles: [Int], _ group: Int = 0) -> Part { Part(kind: .loose, options: tiles.map { [$0, $0] }, group: group) }
-    private static func one(_ tiles: [Int]) -> Part { Part(kind: .loose, options: tiles.map { [$0] }) }
-    private static func fixed(_ tiles: [Int]) -> Part { Part(kind: .loose, options: [tiles.sorted()]) }
+    private static func pung(_ tiles: [Int], _ group: Int = 0) -> Part { Part(kind: .pung, options: tiles.map { [$0, $0, $0] }, group: group, word: "pung") }
+    private static func pair(_ tiles: [Int], _ group: Int = 0) -> Part { Part(kind: .loose, options: tiles.map { [$0, $0] }, group: group, word: "pair") }
+    /// One tile. Most often it pairs a tile of the part before it.
+    private static func one(_ tiles: [Int], _ word: String = "one paired") -> Part { Part(kind: .loose, options: tiles.map { [$0] }, word: word) }
+    private static func fixed(_ tiles: [Int], _ word: String = "") -> Part { Part(kind: .loose, options: [tiles.sorted()], word: word) }
+    /// Five different winds and dragons.
+    private static let fiveHonours = Part(kind: .loose, options: choose(honours, 5), word: "five different winds or dragons")
     private static func chow(_ suits: [Int], _ group: Int = 0) -> Part {
-        Part(kind: .chow, options: suits.flatMap { s in (1...7).map { [tile(s, $0), tile(s, $0 + 1), tile(s, $0 + 2)] } }, group: group, repeats: true)
+        Part(kind: .chow, options: suits.flatMap { s in (1...7).map { [tile(s, $0), tile(s, $0 + 1), tile(s, $0 + 2)] } }, group: group, repeats: true, word: "chow")
     }
     private static let suitOrders = [[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]]
     /// Three numbers in a row, one from each suit.
     private static func mixedChow(_ group: Int = 0) -> Part {
-        Part(kind: .loose, options: (1...7).flatMap { n in suitOrders.map { [tile($0[0], n), tile($0[1], n + 1), tile($0[2], n + 2)] } }, group: group, repeats: true)
+        Part(kind: .loose, options: (1...7).flatMap { n in suitOrders.map { [tile($0[0], n), tile($0[1], n + 1), tile($0[2], n + 2)] } }, group: group, repeats: true, word: "mixed chow")
     }
     /// The same number in all three suits.
     private static func knitTriple(_ group: Int = 0) -> Part {
-        Part(kind: .loose, options: (1...9).map { [tile(0, $0), tile(1, $0), tile(2, $0)] }, group: group, repeats: true)
+        Part(kind: .loose, options: (1...9).map { [tile(0, $0), tile(1, $0), tile(2, $0)] }, group: group, repeats: true, word: "knitted triple")
     }
     /// The same number in two suits.
     private static func knitPair(_ pairs: [(Int, Int)] = [(0, 1), (0, 2), (1, 2)], _ group: Int = 0) -> Part {
-        Part(kind: .loose, options: (1...9).flatMap { n in pairs.map { [tile($0.0, n), tile($0.1, n)] } }, group: group, repeats: true)
+        Part(kind: .loose, options: (1...9).flatMap { n in pairs.map { [tile($0.0, n), tile($0.1, n)] } }, group: group, repeats: true, word: "knitted pair")
     }
     /// Every way to deal these numbers out among the suits with no two neighbours alike.
     private static func across(_ ranks: [Int]) -> Part {
@@ -448,7 +657,7 @@ public enum AustralianScorer {
             for s in 0..<3 where s != last { extend(tiles + [tile(s, ranks[tiles.count])], s) }
         }
         extend([], -1)
-        return Part(kind: .loose, options: out)
+        return Part(kind: .loose, options: out, word: "mixed run", ordered: true)
     }
     private static func choose(_ tiles: [Int], _ k: Int) -> [[Int]] {
         if k == 0 { return [[]] }
@@ -485,16 +694,16 @@ public enum AustralianScorer {
             suits.map { Variant([fixed(suit($0) + winds), one(winds)]) })
         add("Run, Pung and a Pair", "Runs", .concealed,
             "A run from 1 to 9, a pung and a pair, all in one suit.",
-            suits.map { Variant([fixed(suit($0)), pung(suit($0)), pair(suit($0))]) })
+            suits.map { Variant([fixed(suit($0), "run"), pung(suit($0)), pair(suit($0))]) })
         add("Dragon's Tail", "Runs", .concealed,
             "A run from 1 to 9 in one suit, with a pung of winds and a pair of dragons, or a pung of dragons and a pair of winds.",
-            suits.flatMap { [Variant([fixed(suit($0)), pung(winds), pair(dragons)]), Variant([fixed(suit($0)), pung(dragons), pair(winds)])] })
+            suits.flatMap { [Variant([fixed(suit($0), "run"), pung(winds), pair(dragons)]), Variant([fixed(suit($0), "run"), pung(dragons), pair(winds)])] })
         add("Gates of Heaven", "Runs", .concealed,
             "In one suit: a pung of 1s, a pung of 9s, and a run from 2 to 8 with one of its tiles paired.",
-            suits.map { Variant([pung([tile($0, 1)]), pung([tile($0, 9)]), fixed(suit($0, 2...8)), one(suit($0, 2...8))]) })
+            suits.map { Variant([pung([tile($0, 1)]), pung([tile($0, 9)]), fixed(suit($0, 2...8), "run"), one(suit($0, 2...8))]) })
         add("Confused Gates", "Runs", .concealed,
             "A pung of 1s in one suit, a pung of 9s in a second, and in the third a run from 2 to 8 with one of its tiles paired.",
-            suitOrders.map { Variant([pung([tile($0[0], 1)]), pung([tile($0[1], 9)]), fixed(suit($0[2], 2...8)), one(suit($0[2], 2...8))]) })
+            suitOrders.map { Variant([pung([tile($0[0], 1)]), pung([tile($0[1], 9)]), fixed(suit($0[2], 2...8), "run"), one(suit($0[2], 2...8))]) })
         add("Gertie's Garter", "Runs", .concealed,
             "A run from 1 to 7 in one suit and a run from 1 to 7 in another.",
             suitPairs.map { Variant([fixed(suit($0.0, 1...7) + suit($0.1, 1...7))]) })
@@ -503,13 +712,13 @@ public enum AustralianScorer {
             suits.map { Variant([fixed(suit($0, 1...7) + honours)]) })
         add("Five Odd Honours", "Runs", .concealed,
             "A run from 1 to 9 in one suit and five different winds and dragons.",
-            suits.map { Variant([fixed(suit($0)), Part(kind: .loose, options: choose(honours, 5))]) })
+            suits.map { Variant([fixed(suit($0), "run"), fiveHonours]) })
         add("Dragon Pairs", "Runs", .concealed,
             "A run from 1 to 8 in one suit and a pair of each dragon.",
             suits.map { Variant([fixed(suit($0, 1...8) + dragons + dragons)]) })
         add("Chinese Lantern", "Runs", .concealed,
             "A run from 1 to 7 in one suit with one of its tiles paired, a pung of dragons and a pung of winds.",
-            suits.map { Variant([fixed(suit($0, 1...7)), one(suit($0, 1...7)), pung(dragons), pung(winds)]) })
+            suits.map { Variant([fixed(suit($0, 1...7), "run"), one(suit($0, 1...7)), pung(dragons), pung(winds)]) })
 
         // Across the suits
         add("Scrambled Eggs", "Across the suits", .concealed,
@@ -534,7 +743,7 @@ public enum AustralianScorer {
         // Chows
         add("Windy Chows", "Chows", .concealed,
             "A chow in each suit, with one of each wind and one wind paired.",
-            [Variant([chow([0]), chow([1]), chow([2]), fixed(winds), one(winds)])])
+            [Variant([chow([0]), chow([1]), chow([2]), fixed(winds, "winds"), one(winds)])])
         add("Anything", "Chows", .concealed,
             "A chow in each suit, a mixed chow (three numbers in a row, one from each suit) and a pair of anything.",
             [Variant([chow([0]), chow([1]), chow([2]), mixedChow(), pair(everything)])])
@@ -561,7 +770,7 @@ public enum AustralianScorer {
             [Variant(times(4, mixedChow(1)) + [pair([32])])])
         add("Teachers", "Chows", .concealed,
             "Three mixed chows and five different winds and dragons.",
-            [Variant(times(3, mixedChow(1)) + [Part(kind: .loose, options: choose(honours, 5))])])
+            [Variant(times(3, mixedChow(1)) + [fiveHonours])])
 
         // Pungs
         add("Western Command", "Pungs", .concealed,
@@ -570,14 +779,14 @@ public enum AustralianScorer {
         add("All Shook Up", "Pungs", .pungs,
             "Two pungs or kongs in one suit, two chows in a second suit, one wind and one dragon.",
             suits.flatMap { a in suits.filter { $0 != a }.map { b in
-                Variant(times(2, pung(suit(a), 1)) + times(2, chow([b], 2)) + [one(winds), one(dragons)])
+                Variant(times(2, pung(suit(a), 1)) + times(2, chow([b], 2)) + [one(winds, "wind"), one(dragons, "dragon")])
             } })
         add("Crackerjack", "Pungs", .concealed,
             "A pung or kong in each suit, a pung or kong of winds and a pair of dragons.",
             [Variant([pung(suit(0)), pung(suit(1)), pung(suit(2)), pung(winds), pair(dragons)])])
         add("Feng Shui", "Pungs", .concealed,
             "A pung or kong in each suit, one of each dragon and a pair of winds.",
-            [Variant([pung(suit(0)), pung(suit(1)), pung(suit(2)), fixed(dragons), pair(winds)])])
+            [Variant([pung(suit(0)), pung(suit(1)), pung(suit(2)), fixed(dragons, "dragons"), pair(winds)])])
         add("Numbers Racket", "Pungs", .pungs,
             "Pungs or kongs of the same number in all three suits, with a pung and a pair of winds and dragons. No 1s or 9s.",
             (2...8).map { n in Variant([pung([tile(0, n)]), pung([tile(1, n)]), pung([tile(2, n)]), pung(honours), pair(honours)]) })
@@ -617,13 +826,13 @@ public enum AustralianScorer {
             [Variant(dragons.map { pung([$0]) } + [pung(numbers + winds), pair(everything)])])
         add("Windy Dragons", "Winds and dragons", .pungs,
             "A pair of each of the four winds and two pungs or kongs of dragons.",
-            [Variant([fixed(winds + winds)] + times(2, pung(dragons, 1)))])
+            [Variant([fixed(winds + winds, "pairs of winds")] + times(2, pung(dragons, 1)))])
         add("Unique Wonder", "Winds and dragons", .concealed,
             "One of each 1 and 9, one of each wind and one of each dragon, with any one of them paired.",
             [Variant([fixed(terminals + honours), one(terminals + honours)])])
         add("Seven Odd Honours", "Winds and dragons", .concealed,
             "One of each wind and each dragon with any one of them paired, and three pairs, one in each suit, with no 1s or 9s.",
-            [Variant([pair(suit(0, 2...8)), pair(suit(1, 2...8)), pair(suit(2, 2...8)), fixed(honours), one(honours)])])
+            [Variant([pair(suit(0, 2...8)), pair(suit(1, 2...8)), pair(suit(2, 2...8)), fixed(honours, "winds and dragons"), one(honours)])])
 
         // Pairs
         add("All Pair Honours", "Pairs", .concealed,
@@ -634,10 +843,10 @@ public enum AustralianScorer {
             suits.map { Variant(times(7, pair(suit($0), 1))) })
         add("Wheels of Heaven", "Pairs", .concealed,
             "All in Dots: four 1s, counted as two pairs, and five different pairs of the other numbers.",
-            [Variant([fixed([9, 9, 9, 9])] + times(5, pair(suit(1, 2...9), 1)))])
+            [Variant([fixed([9, 9, 9, 9], "two pairs")] + times(5, pair(suit(1, 2...9), 1)))])
         add("Windfall", "Pairs", .concealed,
             "One of each wind and five different pairs in one suit, with no 1s or 9s.",
-            suits.map { Variant([fixed(winds)] + times(5, pair(suit($0, 2...8), 1))) })
+            suits.map { Variant([fixed(winds, "winds")] + times(5, pair(suit($0, 2...8), 1))) })
         return out
     }()
 

@@ -717,6 +717,9 @@ private struct HandTile: View {
 private struct HelperStrip: View {
     @Environment(\.look) private var look
     var session: GameSession
+    /// Australian: the hand on the sheet being shown laid out with the player's tiles.
+    @State private var shown: AustralianHand?
+    @Environment(\.horizontalSizeClass) private var widthClass
 
     var body: some View {
         if !session.progress.isEmpty || !session.plans.isEmpty || session.handValue != nil || session.furiten {
@@ -728,7 +731,29 @@ private struct HelperStrip: View {
             .frame(height: 22)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Closest hands")
+            .popover(item: $shown, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) { hand in
+                // Worked out afresh each time, so it follows the hand as tiles come and go.
+                ViewThatFits(in: .vertical) {
+                    sheetHand(hand)
+                    ScrollView { sheetHand(hand) }
+                }
+                .presentationCompactAdaptation(.popover)
+                // A plain background: the table showing through makes the faint tiles and the
+                // orange hard to read.
+                .presentationBackground(.background)
+            }
         }
+    }
+
+    private func sheetHand(_ hand: AustralianHand) -> some View {
+        // Larger where there is a large screen to read it on.
+        #if os(macOS)
+        let tile: CGFloat = 24
+        #else
+        let tile: CGFloat = widthClass == .regular ? 31 : 24
+        #endif
+        return SheetHandView(hand: hand, layout: session.game.australianLayout(hand, for: session.seat), tile: tile) { shown = nil }
+            .environment(\.look, look)
     }
 
     private var chips: some View {
@@ -756,14 +781,27 @@ private struct HelperStrip: View {
                 .background(Color.black.opacity(0.45), in: Capsule())
             }
             ForEach(session.plans) { p in
-                HStack(spacing: 5) {
+                // Australian: a hand on the sheet opens to show it laid out with your tiles.
+                let sheet = session.rules == .australian ? AustralianScorer.hands.first { $0.name == p.name } : nil
+                let chip = HStack(spacing: 5) {
                     Text(p.name).font(.system(size: 11, weight: .semibold)).foregroundStyle(.white)
                     Text(p.tilesAway <= 1 ? (p.tilesAway == 0 ? (session.completeButShort ? "complete, too few \(session.rules.unit)" : "complete") : "ready") : "\(p.tilesAway) away")
                         .font(.system(size: 11, weight: .semibold))
                         .foregroundStyle(look.theme.accent.color)
+                    if sheet != nil {
+                        Image(systemName: "chevron.up").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.7))
+                    }
                 }
                 .padding(.horizontal, 8).padding(.vertical, 3)
                 .background(Color.black.opacity(0.45), in: Capsule())
+                if let sheet {
+                    Button { shown = sheet } label: { chip }
+                        .buttonStyle(.plain)
+                        .accessibilityHint("Shows this hand laid out with your tiles")
+                        .accessibilityIdentifier("sheet-hand-chip")
+                } else {
+                    chip
+                }
             }
         }
         .lineLimit(1)
