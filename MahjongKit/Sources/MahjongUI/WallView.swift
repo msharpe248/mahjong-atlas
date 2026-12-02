@@ -12,11 +12,59 @@ struct WallLayout: Equatable {
     var total: Int
     /// The ring position of the stack the deal started from.
     var breakStack: Int
+    /// How the stacks are shared between the walls.
+    var sides: Sides
+
+    /// The number of stacks in each wall. At a real table the four walls are the same length.
+    /// On a screen that is much wider than it is tall, the walls in front of the players at the
+    /// top and bottom are drawn longer and the two at the sides shorter, so that the ring can
+    /// be a rectangle: the same stacks, in the same order round the table.
+    struct Sides: Equatable {
+        /// Stacks in the wall in front of the top player, and in the one in front of the bottom player.
+        var across: Int
+        /// Stacks in each of the walls at the sides.
+        var down: Int
+
+        /// Four equal walls.
+        init(total: Int) {
+            across = WallLayout.perSide(total: total)
+            down = across
+        }
+
+        init(across: Int, down: Int) {
+            self.across = across
+            self.down = down
+        }
+
+        /// The walls for a space of a given shape: equal where it is square or tall, longer at
+        /// the top and bottom where it is wide. The space left at the corners is then about
+        /// the same in both directions.
+        init(total: Int, in size: CGSize) {
+            let even = WallLayout.perSide(total: total)
+            guard size.width > size.height, size.height > 0 else {
+                self.init(total: total)
+                return
+            }
+            let around = CGFloat(2 * even) + 2 * WallLayout.corners
+            let share = (around * size.height / (size.width + size.height) - WallLayout.corners).rounded()
+            let down = min(even, max(Self.shortest, Int(share)))
+            self.init(across: 2 * even - down, down: down)
+        }
+
+        /// The fewest stacks a side wall is drawn with, however wide the table.
+        static let shortest = 8
+    }
 
     var stacks: Int { (total + 1) / 2 }
-    var perSide: Int { (stacks + 3) / 4 }
+    /// Stacks in each wall when the four are equal.
+    var perSide: Int { Self.perSide(total: total) }
+    static func perSide(total: Int) -> Int { ((total + 1) / 2 + 3) / 4 }
     /// Ring positions, counted clockwise from the bottom player's right-hand end.
-    var ringCount: Int { perSide * 4 }
+    var ringCount: Int { 2 * (sides.across + sides.down) }
+
+    /// What the two walls a wall runs between take from its direction, in tile widths: the
+    /// depth of a wall (a tile's height) and a gap, at each end.
+    static let corners: CGFloat = 2 * (1.38 + 0.4)
 
     struct Slot: Equatable {
         /// Position around the ring.
@@ -25,21 +73,40 @@ struct WallLayout: Equatable {
         var top: Bool
     }
 
-    init(total: Int, breakStack: Int) {
+    init(total: Int, breakStack: Int, sides: Sides? = nil) {
         self.total = total
         self.breakStack = breakStack
+        self.sides = sides ?? Sides(total: total)
     }
 
     /// The wall for a hand. The break is found as at a real table: a throw of the dice is
     /// counted round from the dealer to pick a wall, then along that wall from its right end.
-    init(total: Int, dealer: Seat, handNumber: Int) {
+    init(total: Int, dealer: Seat, handNumber: Int, sides: Sides? = nil) {
         self.total = total
+        self.sides = sides ?? Sides(total: total)
+        breakStack = 0
         let roll = 2 + (handNumber * 7 + dealer * 5 + 3) % 11
         let seat = (dealer + roll - 1) % 4
         // Sides in clockwise order: bottom (seat 0), left (3), top (2), right (1).
         let side = (4 - seat) % 4
-        let perSide = ((total + 1) / 2 + 3) / 4
-        breakStack = side * perSide + roll
+        // A short side wall can be shorter than the highest throw: the count stops at its end.
+        breakStack = start(of: side) + min(roll, length(of: side) - 1)
+    }
+
+    /// The number of stacks in a side: 0 bottom, 1 left, 2 top, 3 right.
+    func length(of side: Int) -> Int { side % 2 == 0 ? sides.across : sides.down }
+
+    /// The ring position a side starts at.
+    func start(of side: Int) -> Int { (0..<side).reduce(0) { $0 + length(of: $1) } }
+
+    /// The side a ring position is on, and how far along it.
+    func place(of ring: Int) -> (side: Int, along: Int) {
+        var along = ((ring % ringCount) + ringCount) % ringCount
+        for side in 0..<4 {
+            if along < length(of: side) { return (side, along) }
+            along -= length(of: side)
+        }
+        return (0, 0)
     }
 
     /// The slot of each tile still in the wall, in the order of the game's wall array (whose
@@ -70,20 +137,43 @@ struct WallRing: View {
     @Environment(\.look) private var look
     var session: GameSession
     var size: CGSize
-    /// The width of a wall tile, from `tileWidth(perSide:in:maxTile:)`.
-    var tile: CGFloat
+    /// The walls and the width of their tiles, from `fit(total:in:maxTile:)`.
+    var fit: Fit
 
     /// Room left around the ring so the raised top layer is not clipped.
     static let margin: CGFloat = 3
 
-    /// The width of a wall tile for a ring that fits `size`, or `nil` if it would be too small
-    /// to be worth drawing.
-    static func tileWidth(perSide: Int, in size: CGSize, maxTile: CGFloat) -> CGFloat? {
+    /// A ring that fits a space: how long each wall is, and how wide its tiles are.
+    struct Fit: Equatable {
+        var sides: WallLayout.Sides
+        var tile: CGFloat
+    }
+
+    /// The largest wall tile for a space of a given shape and a table of a given scale.
+    ///
+    /// A square or tall space has the size it always had. A wide one is short for its width,
+    /// and what the wall takes from the height it takes from the discards, so its tiles are
+    /// kept smaller there.
+    static func largestTile(in size: CGSize, scale: CGFloat) -> CGFloat {
+        let wide = size.height > 0 ? min(max((size.width / size.height - 1) / 0.3, 0), 1) : 0
+        return (30 - 9 * wide) * scale
+    }
+
+    /// The ring for `size`, or `nil` if its tiles would be too small to be worth drawing.
+    static func fit(total: Int, in size: CGSize, maxTile: CGFloat) -> Fit? {
+        let sides = WallLayout.Sides(total: total, in: size)
         // A wall runs between the two walls at right angles to it: its length plus twice the
         // depth of a wall (a tile's height) and a gap at each corner.
-        let units = CGFloat(perSide) + 2 * (1.38 + 0.4)
-        let w = min((min(size.width, size.height) - 2 * margin) / units, maxTile)
-        return w >= 13 ? (w * 2).rounded(.down) / 2 : nil
+        let across = (size.width - 2 * margin) / (CGFloat(sides.across) + WallLayout.corners)
+        let down = (size.height - 2 * margin) / (CGFloat(sides.down) + WallLayout.corners)
+        var w = (min(across, down, maxTile) * 2).rounded(.down) / 2
+        // The space inside is measured in whole points, which can come to a little more than
+        // the proportions above: give way until each wall fits between its neighbours.
+        while w >= 13, CGFloat(sides.across) * w + 2 * inset(tile: w) > size.width
+                || CGFloat(sides.down) * w + 2 * inset(tile: w) > size.height {
+            w -= 0.5
+        }
+        return w >= 13 ? Fit(sides: sides, tile: w) : nil
     }
 
     /// How far inside the ring's bounds the space for the discards starts.
@@ -91,20 +181,21 @@ struct WallRing: View {
 
     /// The bounds of the ring within `size`: no longer in either direction than a little more
     /// than its walls, so that the walls stay near the corners.
-    static func bounds(perSide: Int, tile w: CGFloat, in size: CGSize) -> CGSize {
-        let longest = (CGFloat(perSide) * w + 2 * inset(tile: w)) * 1.3
-        return CGSize(width: min(size.width, longest), height: min(size.height, longest))
+    static func bounds(_ fit: Fit, in size: CGSize) -> CGSize {
+        let w = fit.tile
+        let width = (CGFloat(fit.sides.across) * w + 2 * inset(tile: w)) * 1.3
+        let height = (CGFloat(fit.sides.down) * w + 2 * inset(tile: w)) * 1.3
+        return CGSize(width: min(size.width, width), height: min(size.height, height))
     }
 
     private func layout() -> WallLayout {
-        WallLayout(total: session.game.tileCount, dealer: session.game.dealer, handNumber: session.match.handNumber)
+        WallLayout(total: session.game.tileCount, dealer: session.game.dealer, handNumber: session.match.handNumber, sides: fit.sides)
     }
 
     var body: some View {
         let game = session.game
         let layout = layout()
-        let per = layout.perSide
-        let w = tile
+        let w = fit.tile
         do {
             let h = TileView.height(for: w)
             // Riichi's indicator tiles are set aside from the wall array but still stand in the
@@ -115,16 +206,17 @@ struct WallRing: View {
             let shown = Set(stride(from: 0, to: aside.count, by: 2).prefix(game.doraIndicators.count).map { aside[$0].id })
             let slots = layout.slots(wallCount: standing.count, replacements: game.replacementsDrawn ?? Self.estimatedReplacements(game))
             let lift = CGSize(width: 0, height: -(w * 0.16).rounded())
-            let length = CGFloat(per) * w
+            let across = CGFloat(layout.sides.across) * w, down = CGFloat(layout.sides.down) * w
             // The centre of the stack at a ring position, and whether it lies across the table.
             let place: (Int) -> (CGPoint, Bool) = { ring in
-                let side = ring / per, i = CGFloat(ring % per) + 0.5
+                let (side, along) = layout.place(of: ring)
+                let i = CGFloat(along) + 0.5
                 let edge = Self.margin + h / 2
                 switch side {
-                case 0: return (CGPoint(x: size.width / 2 + length / 2 - i * w, y: size.height - edge), false)
-                case 1: return (CGPoint(x: edge, y: size.height / 2 + length / 2 - i * w), true)
-                case 2: return (CGPoint(x: size.width / 2 - length / 2 + i * w, y: edge), false)
-                default: return (CGPoint(x: size.width - edge, y: size.height / 2 - length / 2 + i * w), true)
+                case 0: return (CGPoint(x: size.width / 2 + across / 2 - i * w, y: size.height - edge), false)
+                case 1: return (CGPoint(x: edge, y: size.height / 2 + down / 2 - i * w), true)
+                case 2: return (CGPoint(x: size.width / 2 - across / 2 + i * w, y: edge), false)
+                default: return (CGPoint(x: size.width - edge, y: size.height / 2 - down / 2 + i * w), true)
                 }
             }
             ZStack {

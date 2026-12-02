@@ -70,8 +70,15 @@ cannot disagree: `Shanten.reading` for sets and a pair, `IndianScorer.nearest` f
 table with room to spare, meaning a Mac window or an iPad but never a phone, scales the
 opponents and the hand with the window and shows the wall (`WallView.swift`) round the discards.
 `WallRing` draws the stacks of tiles wherever they can be a sensible size, and `WallLayout`
-maps the engine's wall array onto the ring, so the wall wears away from the right place. Discards have three styles (`DiscardStyle`): tidy (`TidyDiscards.swift`:
-the latest ten loose, or seven on a narrow screen, earlier ones in a chart with counts), one loose pile, or by player.
+maps the engine's wall array onto the ring, so the wall wears away from the right place.
+At a real table the four walls are the same length. On a table that is wider than it is tall
+(an iPad or a Mac window on its side) the walls at the top and bottom are drawn longer and the
+two at the sides shorter (`WallLayout.Sides`): the same stacks in the same order, in a
+rectangle. The height that saves goes to the player at the top. Discards have three styles
+(`DiscardStyle`): tidy (`TidyDiscards.swift`: the latest ten loose, or seven on a narrow
+screen, in one row under a chart of the earlier ones with counts), one loose pile, or by
+player. The chart has four rows, three or two, whichever gives the largest tiles: two on a
+phone held on its side, where it runs the width of the table.
 The other players' concealed tiles are drawn standing on end and seen from above (`TileEdge`):
 a thin strip, the pale body of the tile with its coloured back towards the middle of the table.
 That takes much less room than a tile lying face-down, and the room goes to the sets and the

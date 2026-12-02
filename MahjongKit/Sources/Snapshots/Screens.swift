@@ -65,6 +65,26 @@ import MahjongUI
                 }
             }
         }
+        if which == "all" || which == "landscape" {
+            // A phone on its side and an iPad on its side, inside their safe areas.
+            let sizes: [(String, CGSize)] = [
+                ("phone", CGSize(width: 750, height: 381)), ("phone-small", CGSize(width: 667, height: 375)),
+                ("phone-max", CGSize(width: 832, height: 419)),
+                ("ipad11", CGSize(width: 1210, height: 790)), ("ipad13", CGSize(width: 1376, height: 988)),
+                ("ipad-mini", CGSize(width: 1133, height: 700)),
+            ]
+            let stages: [(String, Match)] = [
+                ("early", midGame(.chinese, seed: 21, minDiscards: 7)),
+                ("late", midGame(.chinese, seed: 33, minDiscards: 70)),
+                ("american", midGame(.american, seed: 5, minDiscards: 45)),
+                ("filipino", midGame(.filipino, seed: 3, minDiscards: 30)),
+            ]
+            for (name, size) in sizes {
+                for (stage, match) in stages {
+                    render(table(app, match, size: size), to: out + "/landscape-\(name)-\(stage).png", scale: name.hasPrefix("phone") ? 2 : 1)
+                }
+            }
+        }
         if which == "all" || which == "styles" {
             // The other ways of laying out the discards.
             let match = midGame(.chinese, seed: 33, minDiscards: 70)

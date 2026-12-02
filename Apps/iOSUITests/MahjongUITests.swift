@@ -11,6 +11,13 @@ final class MahjongUITests: XCTestCase {
         continueAfterFailure = false
     }
 
+    /// A test that turns the device and then fails stops where it failed, and would leave the
+    /// device on its side for every test after it.
+    @MainActor
+    override func tearDown() async throws {
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     // MARK: - Touch controls
 
     @MainActor
@@ -567,6 +574,39 @@ final class MahjongUITests: XCTestCase {
             attach(app, "home-\(name)")
         }
         XCUIDevice.shared.orientation = .portrait
+    }
+
+    /// A table on its side. On a phone the names of the two players at the sides sit down the
+    /// sides with their tiles, below the name of the player at the top. On an iPad the wall is
+    /// wider than it is tall. (The shape of the chart of discards is checked in `TableLayoutTests`.)
+    @MainActor
+    func testATableOnItsSide() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let app = launch("--demo", "chinese", "--seed", "7", "--autoplay")
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+        sleep(10)
+        attach(app, "table-on-its-side")
+        let name = { (seat: Int) in app.descendants(matching: .any).matching(identifier: "player-\(seat)").firstMatch }
+        let top = name(2), left = name(3), right = name(1)
+        XCTAssertTrue(top.waitForExistence(timeout: 5) && left.exists && right.exists, "Every player has a name on the table")
+        XCTAssertLessThan(left.frame.midX, top.frame.minX)
+        XCTAssertGreaterThan(right.frame.midX, top.frame.maxX)
+        let window = app.windows.firstMatch.frame
+        if UIDevice.current.userInterfaceIdiom == .phone {
+            XCTAssertGreaterThanOrEqual(left.frame.minY, top.frame.maxY, "The name on the left should be below the one at the top")
+            XCTAssertGreaterThanOrEqual(right.frame.minY, top.frame.maxY, "The name on the right should be below the one at the top")
+            XCTAssertEqual(left.frame.minY, right.frame.minY, accuracy: 1, "The two side names should be level before anyone has called")
+            // Part of the way down the side, not in the bottom half either.
+            XCTAssertLessThan(left.frame.minY, window.midY)
+        } else {
+            let wall = app.descendants(matching: .any).matching(identifier: "wall").firstMatch
+            XCTAssertTrue(wall.exists, "An iPad has room for the wall")
+            XCTAssertGreaterThan(wall.frame.width, wall.frame.height * 1.3, "On its side the wall is a rectangle")
+            XCTAssertTrue(window.contains(wall.frame))
+            // The player at the top has room above the wall.
+            XCTAssertGreaterThan(wall.frame.minY - window.minY, 100)
+        }
+        assertHandIsOnScreen(app)
     }
 
     // MARK: - Helpers

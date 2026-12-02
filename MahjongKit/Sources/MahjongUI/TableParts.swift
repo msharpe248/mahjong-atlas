@@ -210,6 +210,7 @@ struct PlayerBadge: View {
         .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous)
             .strokeBorder(look.theme.accent.color, lineWidth: active ? 2 : 0))
         .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("player-\(seat)")
         .accessibilityLabel("\(session.name(seat)), \(wind.name), \(session.runningScore(seat)) points\(game.hasDeclaredRiichi(seat) ? ", declared \(session.readyWord)" : "")\(game.calling?[seat] == true ? (session.fishes ? ", fishing" : ", calling") : "")\(active ? ", to play" : "")")
     }
 

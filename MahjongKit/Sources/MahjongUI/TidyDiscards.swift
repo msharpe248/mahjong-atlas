@@ -2,15 +2,18 @@ import SwiftUI
 import MahjongCore
 
 /// How the tidy discard layout divides its space: a chart with one place for every kind of
-/// tile, and a patch for the most recent discards.
+/// tile, and a row under it for the most recent discards.
 struct TidyLayout: Equatable {
-    /// The chart is 9 across by 4 down (a row for each suit, then winds and dragons), or 12 by 3
-    /// (winds and dragons in a block beside the suits) where height is short.
+    /// The chart is 9 across by 4 down (a row for each suit, then winds and dragons); or 12 by 3
+    /// (winds and dragons in a block beside the suits) where height is short; or 18 by 2 (two
+    /// suits in the first row; the third, the winds and the dragons in the second) where it is
+    /// shorter still, as on a phone held on its side.
     var chartColumns: Int
     var chartRows: Int
     var recentColumns: Int
     var recentRows: Int
-    /// The recent discards go below the chart rather than beside it.
+    /// The recent discards go below the chart rather than beside it. Every arrangement in use
+    /// has them below; the other is kept for the geometry, which handles both.
     var stacked: Bool
     /// Tile width.
     var tile: CGFloat
@@ -27,8 +30,10 @@ struct TidyLayout: Equatable {
     /// The distance from one tile to the next, across and down.
     var pitch: CGSize { CGSize(width: (tile * 1.08).rounded(), height: (tileHeight * 1.07).rounded()) }
 
+    /// The loose discards always lie in one row under the chart, the width of the table's
+    /// middle, never in a patch beside it.
     private static let shapes: [(Int, Int, Int, Int, Bool)] = [
-        (9, 4, 3, 4, false), (12, 3, 4, 3, false), (9, 4, 10, 1, true), (12, 3, 10, 1, true),
+        (9, 4, 10, 1, true), (12, 3, 10, 1, true), (18, 2, 10, 1, true),
         // A phone held upright: the width decides the size of the tiles, and seven loose ones in
         // a row are no wider than the chart. Listed last, so ten are kept wherever they cost nothing.
         (9, 4, 7, 1, true),
@@ -41,7 +46,7 @@ struct TidyLayout: Equatable {
 
     /// The arrangement that gives the largest tiles in `size`.
     static func best(in size: CGSize, maxTile: CGFloat) -> TidyLayout {
-        var best = TidyLayout(chartColumns: 9, chartRows: 4, recentColumns: 3, recentRows: 4, stacked: false, tile: 0)
+        var best = TidyLayout(chartColumns: 9, chartRows: 4, recentColumns: 10, recentRows: 1, stacked: true, tile: 0)
         for s in shapes {
             let u = units(s)
             let w = min(size.width / (u.across * 1.09), size.height / (u.down * 1.38 * 1.08), maxTile).rounded(.down)
@@ -70,7 +75,9 @@ struct TidyLayout: Equatable {
     /// The centre of a chart place within the block.
     func chartCenter(_ key: Int) -> CGPoint {
         let column: Int, row: Int
-        if key < 27 {
+        if chartRows == 2 {
+            (column, row) = (key % 18, key / 18)
+        } else if key < 27 {
             (column, row) = (key % 9, key / 9)
         } else if chartRows == 4 {
             (column, row) = (key - 27, 3)

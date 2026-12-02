@@ -91,6 +91,9 @@ private struct WideTable: View {
         // Tall enough for the players at the top and bottom to have their sets in a row of
         // their own, on the table side of their tiles. Everything but a short Mac window.
         let stacked = roomy && size.height >= 700
+        // A wide table (an iPad or a Mac window on its side): the wall is a rectangle, wider
+        // than it is tall, and the height that saves goes to the player at the top.
+        let spacious = stacked && !upright
         // The side players' concealed tiles stand on end and take very little width, so most of
         // the strip is for their sets, and the rest of the width goes to the middle.
         let side = roomy ? min(max(size.width * 0.17, 130), 230 * scale) : min(max(size.width * 0.11, 84), 150)
@@ -105,7 +108,10 @@ private struct WideTable: View {
             HStack(alignment: .top, spacing: 6) {
                 SideOpponent(session: session, seat: 3, width: side, scale: scale, beside: roomy, lift: upright ? 1.15 : 1)
                 VStack(spacing: 4) {
-                    if !upright { TopOpponent(session: session, seat: 2, width: middle, scale: roomy ? scale * 1.1 : 1, stacked: stacked) }
+                    if !upright {
+                        TopOpponent(session: session, seat: 2, width: middle, scale: roomy ? scale * 1.1 : 1, stacked: stacked,
+                                    spacious: spacious)
+                    }
                     TableCenter(session: session, roomy: roomy, scale: scale)
                 }
                 SideOpponent(session: session, seat: 1, width: side, scale: scale, beside: roomy, lift: upright ? 1.15 : 1)
@@ -128,14 +134,15 @@ private struct TableCenter: View {
 
     var body: some View {
         GeometryReader { geo in
-            let perSide = WallLayout(total: session.game.tileCount, breakStack: 0).perSide
-            // The wall stands round the discards wherever its tiles can be a sensible size.
-            let wallTile = roomy ? WallRing.tileWidth(perSide: perSide, in: geo.size, maxTile: 30 * scale) : nil
+            // The wall stands round the discards wherever its tiles can be a sensible size. On a
+            // wide table it is a rectangle, with longer walls at the top and bottom.
+            let fit = roomy ? WallRing.fit(total: session.game.tileCount, in: geo.size,
+                                           maxTile: WallRing.largestTile(in: geo.size, scale: scale)) : nil
             ZStack {
-                if let w = wallTile {
-                    let ring = WallRing.bounds(perSide: perSide, tile: w, in: geo.size)
-                    let inset = WallRing.inset(tile: w)
-                    WallRing(session: session, size: ring, tile: w)
+                if let fit {
+                    let ring = WallRing.bounds(fit, in: geo.size)
+                    let inset = WallRing.inset(tile: fit.tile)
+                    WallRing(session: session, size: ring, fit: fit)
                     discards(CGSize(width: ring.width - 2 * inset, height: ring.height - 2 * inset))
                 } else {
                     discards(geo.size)
@@ -233,6 +240,9 @@ private struct TopOpponent: View {
     /// Put the exposed sets in a row of their own under the concealed tiles, on the side
     /// towards the middle of the table. Used where there is height to spare.
     var stacked = false
+    /// With `stacked`, on a table that has height to give: larger sets, and air between the
+    /// concealed tiles, the sets and the wall.
+    var spacious = false
 
     var body: some View {
         let p = session.game.players[seat]
@@ -252,9 +262,16 @@ private struct TopOpponent: View {
             let name: CGFloat = 132
             let between = width - 2 * (name + 12)
             let k = max(0.5, min(scale, between / (full * each)))
-            // The sets keep clear of the name, which stands beside both rows.
-            let m = max(0.5, min(scale, between / max(sets, 1)))
-            VStack(spacing: 5) {
+            // The sets are centred under the concealed tiles, clear of the name, which stands
+            // beside both rows. When there are too many for that at a size that can be read,
+            // they start from where the concealed tiles do and run on to the right, into the
+            // room that is otherwise left empty to balance the name.
+            let largest = spacious ? scale * 1.3 : scale
+            let centred = between / max(sets, 1)
+            let runOn = centred < min(largest, 1.25)
+            let m = max(0.5, min(largest, runOn ? (between + name) / max(sets, 1) : centred))
+            let rackWidth = full * ((each - 2) * k + 2)
+            VStack(spacing: spacious ? 10 : 5) {
                 HStack(spacing: 2) {
                     ForEach(p.hand) { tile in
                         if reveal { Piece(tile: tile, width: (each - 2) * k) } else { StandingPiece(tile: tile, length: (each - 2) * k) }
@@ -262,9 +279,10 @@ private struct TopOpponent: View {
                 }
                 // The row keeps its height when empty, so the table does not jump at the first call.
                 MeldRow(player: p, width: 26 * m)
-                    .frame(height: TileView.height(for: 26 * scale))
+                    .fixedSize()
+                    .frame(width: rackWidth, height: TileView.height(for: 26 * largest), alignment: runOn ? .leading : .center)
             }
-            .frame(width: full * ((each - 2) * k + 2))
+            .frame(width: rackWidth)
             .overlay(alignment: .leading) {
                 // Beside the two rows, which together are about as tall as it is. The same size
                 // as the player's own name at the bottom: the tiles are what grow here.
@@ -273,6 +291,8 @@ private struct TopOpponent: View {
                     .alignmentGuide(.leading) { $0[.trailing] + 12 }
             }
             .frame(maxWidth: .infinity)
+            .padding(.top, spacious ? 6 : 0)
+            .padding(.bottom, spacious ? 8 : 0)
         } else {
             let k = max(0.5, min(scale, (width - badge) / max(rack + sets, 1)))
             HStack(spacing: 10) {
@@ -353,31 +373,44 @@ private struct SideOpponent: View {
 
     /// A very narrow strip (a phone on its side): the name, the concealed tiles, and the sets
     /// underneath them.
+    ///
+    /// The name sits just above the tiles, part of the way down the side, not up in the corner
+    /// beside the name of the player at the top. Its place is the one that centres a full
+    /// concealed hand under it, and it stays there as tiles are called; it moves up only when
+    /// the sets underneath need the room.
     private func narrow(_ height: CGFloat) -> some View {
         let p = session.game.players[seat]
         let reveal = session.game.phase == .finished && session.game.result?.winner == seat
         let badge = 46 * min(max(scale, 1), 1.5)
         let limit = 22 * scale
         let tile = max(14, (width - 8) / 4.4)
+        let wrapped = ((width - 8) / 7 - 1).rounded(.down)
+        // The concealed tiles share the height with whatever is exposed.
+        let below = Self.exposedHeight(p, tile: tile) + 8
+        let fitted = Self.fit(count: p.hand.count, into: height - badge - below, limit: limit)
+        // What a full hand with nothing exposed takes: a column, or rows where a column would be
+        // too tall. Whichever it is at the deal it stays for the hand, so that the tiles do not
+        // change from rows to a column, and the name jump, when the player calls.
+        let count = session.rules.handSize + 1
+        let whole = Self.fit(count: count, into: height - badge, limit: limit)
+        let column = whole >= 12
+        let resting = column ? CGFloat(count) * (whole + 1.5)
+            : CGFloat((count + 6) / 7) * (TileEdge.depth(for: wrapped) + 1)
+        let top = max(0, (height - badge - 6 - resting) / 2)
         return VStack(spacing: 6) {
+            // Takes what is left over, up to the name's resting place.
+            Color.clear.frame(minHeight: 0, maxHeight: top)
             PlayerBadge(session: session, seat: seat, scale: scale)
-            VStack(spacing: 6) {
-                if reveal {
-                    WrappedTiles(tiles: p.hand, columns: 4, width: tile)
-                } else {
-                    // The concealed tiles share the height with whatever is exposed.
-                    let below = Self.exposedHeight(p, tile: tile) + 8
-                    let fitted = Self.fit(count: p.hand.count, into: height - badge - below, limit: limit)
-                    if fitted >= 12 {
-                        concealed(p, tile: fitted)
-                    } else {
-                        // Too little height for a column: rows of standing tiles.
-                        WrappedTiles(tiles: p.hand, columns: 7, width: ((width - 8) / 7 - 1).rounded(.down), faceUp: false)
-                    }
-                }
-                exposed(p, tile: tile, room: width)
+            if reveal {
+                WrappedTiles(tiles: p.hand, columns: 4, width: tile)
+            } else if column && fitted >= 12 {
+                concealed(p, tile: fitted)
+            } else {
+                // Too little height for a column: rows of standing tiles.
+                WrappedTiles(tiles: p.hand, columns: 7, width: wrapped, faceUp: false)
             }
-            .frame(maxHeight: .infinity, alignment: .center)
+            exposed(p, tile: tile, room: width)
+            Spacer(minLength: 0).layoutPriority(-1)
         }
         .frame(width: width, height: height, alignment: .top)
     }
