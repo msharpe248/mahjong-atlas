@@ -43,6 +43,9 @@ public final class GameSession {
     /// discarded and it is their turn, leaving a game in progress on screen.
     var autoplayUntil: Int?
     var fastForDemo = false
+    /// For demos and screenshots: the Australian hand to open laid out with the player's tiles,
+    /// by name, or "nearest" for the first one in the strip. Used once.
+    var demoHand: String?
 
     // Advanced calling: nothing is pointed out, the player announces what they want.
 
@@ -1065,7 +1068,8 @@ public final class AppModel {
     /// Launch options for demos, screenshots and UI tests:
     /// `--demo chinese|american` deals a match straight away, `--autoplay` lets the coach play
     /// your seat, `--fast` speeds the computer players up, `--advanced` turns on advanced calling
-    /// for the demo, `--mute` silences the sound effects, `--sheet <name>` opens a screen.
+    /// for the demo, `--mute` silences the sound effects, `--sheet <name>` opens a screen,
+    /// `--hand <name>|nearest` opens an Australian hand laid out with the player's tiles.
     private func applyLaunchOptions(_ args: [String]) {
         func value(_ flag: String) -> String? {
             guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
@@ -1092,6 +1096,7 @@ public final class AppModel {
             demo.autoplayUntil = value("--pause-at").flatMap(Int.init)
             if args.contains("--advanced") { demo.advancedOverride = true }
             if args.contains("--fast") { demo.fastForDemo = true }
+            demo.demoHand = value("--hand")
             demo.freshDeal = true
             session = demo
         }

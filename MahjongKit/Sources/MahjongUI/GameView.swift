@@ -731,24 +731,53 @@ private struct HelperStrip: View {
             .frame(height: 22)
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Closest hands")
-            .popover(item: $shown, attachmentAnchor: .rect(.bounds), arrowEdge: .bottom) { hand in
-                // Worked out afresh each time, so it follows the hand as tiles come and go.
-                ViewThatFits(in: .vertical) {
-                    sheetHand(hand)
-                    ScrollView { sheetHand(hand) }
+            .task {
+                // A demo can ask for a hand to be opened: once any autoplay has paused.
+                guard let name = session.demoHand else { return }
+                while session.autoplay || session.plans.isEmpty {
+                    try? await Task.sleep(for: .seconds(0.3))
+                    if Task.isCancelled { return }
                 }
-                .presentationCompactAdaptation(.popover)
-                // A plain background: the table showing through makes the faint tiles and the
-                // orange hard to read.
-                .presentationBackground(.background)
+                try? await Task.sleep(for: .seconds(0.6))
+                session.demoHand = nil
+                let named = AustralianScorer.hands.first { $0.name == name }
+                shown = named ?? session.plans.lazy.compactMap { p in AustralianScorer.hands.first { $0.name == p.name } }.first
             }
         }
+    }
+
+    /// The panel opens above the strip, over the table, leaving the player's tiles in view. The
+    /// Mac names the side of the strip the panel sits on; iOS names the side the arrow points to.
+    #if os(macOS)
+    private static let arrowEdge = Edge.top
+    #else
+    private static let arrowEdge = Edge.bottom
+    #endif
+
+    /// Whether this hand's panel is open: each chip carries its own, so the panel points at the
+    /// chip that was pressed.
+    private func showing(_ hand: AustralianHand) -> Binding<Bool> {
+        Binding(get: { shown?.name == hand.name }, set: { if !$0, shown?.name == hand.name { shown = nil } })
+    }
+
+    private func panel(_ hand: AustralianHand) -> some View {
+        // Worked out afresh each time, so it follows the hand as tiles come and go.
+        ViewThatFits(in: .vertical) {
+            sheetHand(hand)
+            ScrollView { sheetHand(hand) }
+        }
+        // The strip keeps its chips to one line; the panel's text wraps.
+        .lineLimit(nil)
+        .presentationCompactAdaptation(.popover)
+        // A plain background: the table showing through makes the faint tiles and the orange
+        // hard to read.
+        .presentationBackground(.background)
     }
 
     private func sheetHand(_ hand: AustralianHand) -> some View {
         // Larger where there is a large screen to read it on.
         #if os(macOS)
-        let tile: CGFloat = 24
+        let tile: CGFloat = 30
         #else
         let tile: CGFloat = widthClass == .regular ? 31 : 24
         #endif
@@ -799,6 +828,7 @@ private struct HelperStrip: View {
                         .buttonStyle(.plain)
                         .accessibilityHint("Shows this hand laid out with your tiles")
                         .accessibilityIdentifier("sheet-hand-chip")
+                        .popover(isPresented: showing(sheet), attachmentAnchor: .rect(.bounds), arrowEdge: Self.arrowEdge) { panel(sheet) }
                 } else {
                     chip
                 }
