@@ -22,29 +22,35 @@ final class StoreScreenshots: XCTestCase {
         shoot("01-home")
         app.terminate()
 
-        // 2 and 3. A game under way, and the hint.
+        // 2, 3 and 4. A game under way, one of the closest hands laid out with the player's
+        // tiles, and the hint.
         app = play("chinese", seed: 33, until: 44)
         shoot("02-table")
+        let chip = app.buttons.matching(identifier: "sheet-hand-chip").firstMatch
+        if chip.waitForExistence(timeout: 5) {
+            chip.tap()
+            if app.staticTexts["sheet-hand-away"].waitForExistence(timeout: 5) {
+                sleep(1)
+                shoot("03-closest-hand")
+                app.buttons["sheet-hand-close"].tap()
+                sleep(1)
+            }
+        }
         if app.buttons["Hint"].firstMatch.isHittable {
             app.buttons["Hint"].firstMatch.tap()
             sleep(1)
-            shoot("03-hint")
+            shoot("04-hint")
         }
         app.terminate()
 
-        // 4. A hand won, with every point listed.
+        // 5. A hand won, with every point listed.
         app = finish("hongKong", seed: 7)
-        shoot("04-result")
+        shoot("05-result")
         app.terminate()
 
-        // 5. Riichi: discards in front of each player, and the dora.
+        // 6. Riichi: discards in front of each player, and the dora.
         app = play("riichi", seed: 5, until: 32)
-        shoot("05-riichi")
-        app.terminate()
-
-        // 6. Singaporean: the animal tiles.
-        app = play("singaporean", seed: 12, until: 36)
-        shoot("06-singaporean")
+        shoot("06-riichi")
         app.terminate()
 
         // 7. British: every hand scored.
