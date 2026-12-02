@@ -154,24 +154,30 @@ Open *iOS App → 1.0 Prepare for Submission*, and later the same under *macOS A
 carries over from one platform to the other, but the description, the promotional text and the
 screenshots are entered separately for each.
 
-**Screenshots.** PNG or JPEG, with no transparency, up to ten for each size. As listed by Apple in
-November 2026:
+**Screenshots.** PNG or JPEG, with no transparency, up to ten for each size. As listed by Apple on
+1 December 2026 (the page now names iPhones by kind of display, and the size it requires changed
+from the large display to the medium one):
 
 | For | Size in pixels (portrait; landscape is the reverse) |
 | --- | --- |
-| iPhone, 6.9-inch | 1320 × 2868, 1290 × 2796 or 1260 × 2736 |
-| iPad, 13-inch | 2064 × 2752 or 2048 × 2732 |
+| iPhone with Dynamic Island, medium display. **Required.** | 1206 × 2622 or 1179 × 2556 |
+| iPhone with Dynamic Island, large display. Optional. | 1320 × 2868, 1290 × 2796 or 1260 × 2736 |
+| iPad, 13-inch. Required for an app that runs on iPad. | 2064 × 2752 or 2048 × 2732 |
 | Mac | 1280 × 800, 1440 × 900, 2560 × 1600 or 2880 × 1800 |
 
-Smaller iPhone and iPad sizes are scaled down from these by Apple. Screenshots must show the app
-in use.
+Other sizes are scaled from these by Apple. A picture of the wrong size for the slot is refused
+with "File dimensions are invalid". Apple says screenshots for the folding iPhone Duo become
+required in April 2027 for apps built with the iOS 27.1 SDK or later. Screenshots must show the
+app in use.
 
 `tools/store-screenshots.sh` makes the whole set and puts it in `screenshots/` (which git
-ignores, because the pictures are large and the script makes them again in about ten minutes):
+ignores, because the pictures are large and the script makes them again in about fifteen
+minutes). Name one or more sets after it to remake only those.
 
 | Folder | Size | What they are |
 | --- | --- | --- |
-| `screenshots/iphone` | 1320 × 2868 | The real app on a 6.9-inch iPhone simulator, upright. |
+| `screenshots/iphone` | 1206 × 2622 | The real app on an iPhone 17 Pro simulator, upright. The required size. |
+| `screenshots/iphone-large` | 1320 × 2868 | The same on an iPhone 17 Pro Max simulator, for the large-display slot if App Store Connect offers it. |
 | `screenshots/ipad` | 2752 × 2064 | The real app on a 13-inch iPad simulator, on its side. |
 | `screenshots/mac` | 2880 × 1800 | The app's table drawn at the size of a 1440 × 900 Mac window, at double resolution. These are drawn from the app's own code, not photographed from a window, so they have no title bar. |
 
