@@ -226,9 +226,16 @@ For the Mac, use the scheme `Mahjong Mac` and the destination `generic/platform=
 sending it, or `upload` to send it to App Store Connect. An upload needs the app record of
 section 3 to exist first.
 
-Version 1.0, build 1 of both apps was uploaded on 2 December 2026 from the commit tagged
-`build-1.0-1`. The archives are in Xcode's Organizer (*Window → Organizer*); keep them, because
-they hold the symbols needed to read a crash report.
+Uploaded so far, both apps each time, on 2 December 2026:
+
+| Build | Commit tagged | What changed |
+| --- | --- | --- |
+| 1.0 (1) | `build-1.0-1` | The first upload. |
+| 1.0 (2) | `build-1.0-2` | Findings from trying build 1 on a phone: tiles can be dragged between the two rows of the hand without being thrown, the phone's loose discards are one row of seven, every hand in the closest-hands strip opens laid out with your tiles, and the table says when your call for a discard lost to another player's. |
+
+Choose the newest build in each version page's *Build* box before submitting. The archives are
+in Xcode's Organizer (*Window → Organizer*); keep them, because they hold the symbols needed to
+read a crash report.
 
 ## 9. Test with TestFlight
 
