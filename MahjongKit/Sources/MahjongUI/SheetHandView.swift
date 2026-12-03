@@ -10,6 +10,9 @@ public struct SheetHandView: View {
     /// Nil once the sets on the table have ruled the hand out.
     var layout: HandLayout?
     var close: (() -> Void)?
+    /// Whether this is the hand the player is aiming for. Nil where there is no choosing (the
+    /// hand is only being shown).
+    var aiming: Binding<Bool>?
 
     /// The width of a tile; everything else follows from it.
     var tile: CGFloat = 24
@@ -18,10 +21,11 @@ public struct SheetHandView: View {
     /// darker on a light background, where plain orange is hard to read as text.
     private var toCome: Color { scheme == .dark ? .orange : Color(red: 0.76, green: 0.36, blue: 0) }
 
-    public init(name: String, layout: HandLayout?, tile: CGFloat = 24, close: (() -> Void)? = nil) {
+    public init(name: String, layout: HandLayout?, tile: CGFloat = 24, aiming: Binding<Bool>? = nil, close: (() -> Void)? = nil) {
         self.name = name
         self.layout = layout
         self.tile = tile
+        self.aiming = aiming
         self.close = close
     }
 
@@ -79,6 +83,7 @@ public struct SheetHandView: View {
                     .font(.caption2)
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
+                if let aiming { aimBox(aiming) }
             } else {
                 Text("The sets you have on the table rule this hand out.")
                     .font(.footnote)
@@ -90,6 +95,30 @@ public struct SheetHandView: View {
         .frame(width: (tile * 14.3).rounded(), alignment: .leading)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("sheet-hand")
+    }
+
+    /// The box that chooses this hand as the one to play for.
+    private func aimBox(_ aiming: Binding<Bool>) -> some View {
+        VStack(alignment: .leading, spacing: 3) {
+            Divider()
+            Button { aiming.wrappedValue.toggle() } label: {
+                HStack(spacing: 7) {
+                    Image(systemName: aiming.wrappedValue ? "checkmark.square.fill" : "square")
+                        .font(.title3)
+                        .foregroundStyle(aiming.wrappedValue ? Color.accentColor : .secondary)
+                    Text("Aim for this hand").font(.subheadline.weight(.semibold))
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityAddTraits(aiming.wrappedValue ? [.isSelected] : [])
+            .accessibilityIdentifier("aim-box")
+            Text("Keeps your tiles in this hand's order and fades the ones it has no use for, until you untick this, choose another hand or the hand ends. A faded tile is one this hand does not need. It is not necessarily a safe one to throw.")
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .padding(.top, 2)
     }
 
     nonisolated static func distance(_ away: Int) -> String {

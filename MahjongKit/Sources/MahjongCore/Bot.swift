@@ -31,8 +31,11 @@ public struct Bot: Sendable {
 
 /// Advice for a human player, produced by the expert bot.
 public enum Coach {
-    public static func suggestion(_ game: Game, seat: Seat) -> Action? {
+    /// - Parameter aim: The hand the player has chosen to play for, if any: the advice is then
+    ///   for that hand, not for whichever is nearest.
+    public static func suggestion(_ game: Game, seat: Seat, aim: Aim? = nil) -> Action? {
         guard game.seatsToAct.contains(seat) else { return nil }
+        if let aim, let action = suggestion(game, seat: seat, aimingFor: aim) { return action }
         var rng = SeededRNG(seed: 0)
         return Bot(level: .expert).decide(game, seat: seat, rng: &rng)
     }

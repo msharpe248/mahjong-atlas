@@ -24,6 +24,9 @@ struct ActionBar: View {
             } else if let text = session.shortfall {
                 message(text, icon: "exclamationmark.circle.fill")
                     .accessibilityIdentifier("short-of-points")
+            } else if let text = session.aimNote {
+                message(text, icon: "scope")
+                    .accessibilityIdentifier("aim-note")
             }
             if !session.jokerChoices.isEmpty {
                 // Choosing how to take a joker back: the ways need a row to themselves, and

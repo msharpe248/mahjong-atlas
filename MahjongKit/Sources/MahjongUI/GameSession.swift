@@ -34,6 +34,14 @@ public final class GameSession {
     public var showResult = false
     /// Display order of the human's hand (tile ids).
     public private(set) var order: [Int] = []
+    /// The order the player keeps their own tiles in. It is what is shown unless they are
+    /// aiming for a hand, and what the tiles go back to when they stop.
+    private var own: [Int] = []
+    /// The hand the player has chosen to play for, with their tiles in order for it. Nil when
+    /// none is chosen, and when the closest-hands strip it is chosen from is switched off.
+    public private(set) var aimed: AimedHand?
+    /// The hand the player is aiming for, if any.
+    public var aim: Aim? { aimed?.aim }
     public private(set) var plans: [ChinesePlan] = []
     public private(set) var progress: [AmericanCard.Progress] = []
 
@@ -46,6 +54,9 @@ public final class GameSession {
     /// For demos and screenshots: the hand in the strip to open laid out with the player's tiles,
     /// by name, or "nearest" for the first one in the strip. Used once.
     var demoHand: String?
+    /// For demos and screenshots: the hand in the strip to aim for, by name, or "nearest" for
+    /// the first one in it. Used once, when the coach stops playing for the human.
+    var demoAim: String?
 
     // Advanced calling: nothing is pointed out, the player announces what they want.
 
@@ -639,16 +650,17 @@ public final class GameSession {
     public func offerCourtesy(_ n: Int) { perform(.courtesyOffer(n)) }
 
     public func requestHint() {
-        hint = Coach.suggestion(game, seat: seat)
+        hint = Coach.suggestion(game, seat: seat, aim: aim)
         if case .charlestonPass(let ids) = hint { selection = ids }
         if case .discard(let id) = hint { selection = [id] }
         if case .riichi(let id) = hint { selection = [id] }
     }
 
-    /// Moves a tile to a new position in the hand and switches off automatic sorting.
+    /// Moves a tile to a new position in the hand and switches off automatic sorting. While
+    /// a hand is being aimed for the tiles are kept in its order, and cannot be moved.
     /// - Parameter animated: `false` when the caller is already animating the change.
     public func move(_ id: Int, by positions: Int, animated: Bool = true) {
-        guard let from = order.firstIndex(of: id), positions != 0 else { return }
+        guard aimed == nil, let from = order.firstIndex(of: id), positions != 0 else { return }
         let to = min(max(from + positions, 0), order.count - 1)
         guard to != from else { return }
         if settings.autoSort { settings.autoSort = false }
@@ -661,14 +673,73 @@ public final class GameSession {
             order.remove(at: from)
             order.insert(id, at: to)
         }
+        own = order
         play(.slide)
     }
 
     public func sortHand() {
+        guard aimed == nil else { return }
         let sortedOrder = sorted(game.players[seat].hand).map(\.id)
         guard sortedOrder != order else { return }
         withAnimation(.snappy(duration: 0.3)) { order = sortedOrder }
+        own = order
         play(.slide)
+    }
+
+    // MARK: Aiming for a hand
+
+    /// Chooses a hand from the closest-hands strip to play for, or with `nil` lets it go. The
+    /// tiles are put in the hand's order, and stay in it as they come and go, until it is let
+    /// go, the hand is over, or the sets on the table put it out of reach. Only one hand is
+    /// aimed for at a time.
+    public func aim(for aim: Aim?) {
+        guard aim != match.aim || (aim != nil && aimed == nil) else { return }
+        match.aim = aim
+        hint = nil
+        let before = order
+        withAnimation(.snappy(duration: 0.35)) { refresh() }
+        if persists { MatchStore.save(match) }
+        if order != before { play(.slide) }
+    }
+
+    /// The tiles in the player's hand that the hand they are aiming for has no use for.
+    public func isSpare(_ id: Int) -> Bool { aimed?.spare.contains(id) ?? false }
+
+    /// What the hand being aimed for is called, in a sentence.
+    public var aimName: String? {
+        switch aim {
+        case .named(let name): name
+        case .card: "the hand you are aiming for"
+        case nil: nil
+        }
+    }
+
+    /// While a discard is on offer: what calling it would do to the hand being aimed for. Not
+    /// given in advanced play, where what can be called is for the player to see.
+    public var aimNote: String? {
+        guard let aim, let name = aimName, mode == .claim, !advanced else { return nil }
+        var fits: [String] = [], out: [String] = []
+        for option in claimOptions {
+            guard let effect = Coach.effect(of: option, on: aim, game: game, seat: seat) else { continue }
+            let word = Self.word(for: option)
+            switch effect {
+            case .nearer: if !fits.contains(word) { fits.append(word) }
+            case .rulesOut: if !out.contains(word) { out.append(word) }
+            case .noNearer: break
+            }
+        }
+        // A chow one way may fit where another rules the hand out: say only that one fits.
+        out.removeAll { fits.contains($0) }
+        func list(_ words: [String]) -> String {
+            let all = words.count > 1 ? words.dropLast().joined(separator: ", ") + " or " + words[words.count - 1] : words[0]
+            return "A " + all
+        }
+        switch (fits.isEmpty, out.isEmpty) {
+        case (true, true): return nil
+        case (false, true): return "\(list(fits)) fits \(name)."
+        case (true, false): return "\(list(out)) would rule out \(name)."
+        case (false, false): return "\(list(fits)) fits \(name). \(list(out)) would rule it out."
+        }
     }
 
     public func nextHand() {
@@ -679,6 +750,7 @@ public final class GameSession {
         withAnimation(.snappy(duration: 0.4)) {
             match.startNextHand()
             order = []
+            own = []
             refresh()
         }
         if persists { MatchStore.save(match) }
@@ -696,15 +768,16 @@ public final class GameSession {
     private func refresh() {
         let hand = game.players[seat].hand
         let ids = Set(hand.map(\.id))
-        if settings.autoSort || order.isEmpty {
+        let drawn = game.phase == .turn && game.current == seat ? game.lastDrawnID : nil
+        if settings.autoSort || own.isEmpty {
             var tiles = sorted(hand)
-            if game.phase == .turn, game.current == seat, let d = game.lastDrawnID, let i = tiles.firstIndex(where: { $0.id == d }) {
+            if let drawn, let i = tiles.firstIndex(where: { $0.id == drawn }) {
                 tiles.append(tiles.remove(at: i))
             }
-            order = tiles.map(\.id)
+            own = tiles.map(\.id)
         } else {
-            order.removeAll { !ids.contains($0) }
-            order += hand.filter { !order.contains($0.id) }.map(\.id)
+            own.removeAll { !ids.contains($0) }
+            own += hand.filter { !own.contains($0.id) }.map(\.id)
         }
         selection.removeAll { !ids.contains($0) }
         if settings.showHelper && game.phase != .finished {
@@ -713,6 +786,24 @@ public final class GameSession {
         } else {
             plans = []
             progress = []
+        }
+        // The hand being aimed for is chosen from the strip, so it goes when the strip does.
+        aimed = nil
+        if let aim = match.aim, settings.showHelper, game.phase != .finished {
+            aimed = game.aimed(aim, for: seat)
+            if aimed == nil {
+                // The sets on the table have ruled it out.
+                match.aim = nil
+                if case .named(let name) = aim { say("\(name) is out of reach now", for: 2.4) } else { say("That hand is out of reach now", for: 2.4) }
+            }
+        }
+        if let aimed {
+            // The hand's order, with the tile just drawn kept apart at the end as it always is.
+            var ids = aimed.order
+            if let drawn, let i = ids.firstIndex(of: drawn) { ids.append(ids.remove(at: i)) }
+            order = ids
+        } else {
+            order = own
         }
         shortfallText = explainShortfall()
         // The audible half of the closest-hands strip: a cue when the hand first comes within
@@ -967,11 +1058,19 @@ public final class GameSession {
         if autoplay, let stop = autoplayUntil, game.phase == .turn, game.current == seat,
            game.players.reduce(0, { $0 + $1.discards.count }) >= stop {
             autoplay = false
+            if let name = demoAim {
+                demoAim = nil
+                if plans.contains(where: { $0.name == name }) {
+                    aim(for: .named(name))
+                } else if let nearest = plans.first.map({ Aim.named($0.name) }) ?? progress.first.map({ Aim.card($0.hand.id) }) {
+                    aim(for: nearest)
+                }
+            }
         }
         if autoplay && game.seatsToAct.contains(seat) {
             stepTask = Task { [weak self] in
                 try? await Task.sleep(for: .seconds(self?.fastForDemo == true ? 0.05 : self?.settings.speed.botDelay ?? 0.5))
-                guard !Task.isCancelled, let self, let action = Coach.suggestion(self.game, seat: self.seat) else { return }
+                guard !Task.isCancelled, let self, let action = Coach.suggestion(self.game, seat: self.seat, aim: self.aim) else { return }
                 self.perform(action)
             }
             return
@@ -1127,7 +1226,8 @@ public final class AppModel {
     /// `--demo chinese|american` deals a match straight away, `--autoplay` lets the coach play
     /// your seat, `--fast` speeds the computer players up, `--advanced` turns on advanced calling
     /// for the demo, `--mute` silences the sound effects, `--sheet <name>` opens a screen,
-    /// `--hand <name>|nearest` opens a hand in the strip laid out with the player's tiles.
+    /// `--hand <name>|nearest` opens a hand in the strip laid out with the player's tiles,
+    /// `--aim <name>|nearest` aims for one once `--pause-at` has stopped the coach.
     private func applyLaunchOptions(_ args: [String]) {
         func value(_ flag: String) -> String? {
             guard let i = args.firstIndex(of: flag), i + 1 < args.count else { return nil }
@@ -1155,6 +1255,7 @@ public final class AppModel {
             if args.contains("--advanced") { demo.advancedOverride = true }
             if args.contains("--fast") { demo.fastForDemo = true }
             demo.demoHand = value("--hand")
+            demo.demoAim = value("--aim")
             demo.freshDeal = true
             session = demo
         }

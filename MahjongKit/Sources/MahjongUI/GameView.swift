@@ -798,6 +798,8 @@ private struct HandTile: View {
     @State private var hovering = false
     /// True while this tile is being dragged. It falls back by itself however the drag ends.
     @GestureState private var held = false
+    /// How faint a tile is drawn when the hand being aimed for has no use for it.
+    static let faded = 0.42
 
     var body: some View {
         let selected = session.selection.contains(tile.id)
@@ -808,7 +810,11 @@ private struct HandTile: View {
         // While another tile is carried along the hand, this one stands aside to show where it would go.
         let aside = table.carried.map { HandDrop.aside(from: $0.from, to: $0.to, hand: hand) } ?? CGSize.zero
         let settle = HandDrop.settle(tile.id)
+        // Aiming for a hand: the tiles it has no use for are faded, and the tiles keep its order.
+        let aiming = session.aimed != nil
+        let spare = session.isSpare(tile.id)
         Piece(tile: tile, width: width)
+            .opacity(spare ? Self.faded : 1)
             .overlay {
                 if hinted {
                     RoundedRectangle(cornerRadius: width * 0.16)
@@ -845,8 +851,9 @@ private struct HandTile: View {
                             table.active = true
                             table.overPile = over
                         }
-                        // Over the discards there is nowhere in the hand it is going.
-                        table.carry(tile.id, from: index, to: over ? index : HandDrop.place(translation: value.translation, location: value.location, hand: hand))
+                        // Over the discards there is nowhere in the hand it is going. Nor is there
+                        // while the tiles are kept in the order of the hand being aimed for.
+                        table.carry(tile.id, from: index, to: over || aiming ? index : HandDrop.place(translation: value.translation, location: value.location, hand: hand))
                     }
                     .onEnded { value in
                         let drop = HandDrop.decide(translation: value.translation, location: value.location,
@@ -857,7 +864,7 @@ private struct HandTile: View {
                         withAnimation(HandDrop.slide) {
                             drag = .zero
                             table.end()
-                            if case .move(let by) = drop { session.move(tile.id, by: by, animated: false) }
+                            if case .move(let by) = drop, !aiming { session.move(tile.id, by: by, animated: false) }
                         }
                         if drop == .discard { session.discard(tile.id) }
                     }
@@ -875,13 +882,15 @@ private struct HandTile: View {
             }
             .animation(.snappy(duration: 0.18), value: selected)
             .animation(.snappy(duration: 0.18), value: hovering)
+            .animation(.easeInOut(duration: 0.25), value: spare)
             // One element a tile, whatever is drawn over it: the star on a joker would
             // otherwise be read, and counted, as a thing of its own.
             .accessibilityElement(children: .ignore)
             .accessibilityLabel((tile.isRed ? "Red " : "") + tile.face.name(american: look.american))
             .accessibilityAddTraits(selected ? [.isButton, .isSelected] : .isButton)
             .accessibilityIdentifier("hand-tile")
-            .accessibilityValue(session.game.isWild(tile) && !tile.face.isJoker ? "joker" : "")
+            .accessibilityValue([session.game.isWild(tile) && !tile.face.isJoker ? "joker" : nil,
+                                 spare ? "not needed for the hand you are aiming for" : nil].compactMap { $0 }.joined(separator: ", "))
             .accessibilityHint(session.mode == .discard ? "Raises or lowers the tile. Use the Discard button to throw a raised tile." : "")
     }
 }
@@ -894,6 +903,21 @@ private struct HelperStrip: View {
     enum Entry: Equatable {
         case plan(String)
         case card(Int)
+
+        /// The same hand as something to aim for.
+        var aim: Aim {
+            switch self {
+            case .plan(let name): .named(name)
+            case .card(let id): .card(id)
+            }
+        }
+
+        init(_ aim: Aim) {
+            switch aim {
+            case .named(let name): self = .plan(name)
+            case .card(let id): self = .card(id)
+            }
+        }
     }
     /// The hand being shown laid out with the player's tiles.
     @State private var shown: Entry?
@@ -971,7 +995,9 @@ private struct HelperStrip: View {
             name = Game.card.hand(id).category
             layout = session.game.cardLayout(id, for: session.seat)
         }
-        return SheetHandView(name: name, layout: layout, tile: tile) { shown = nil }
+        // Ticking the box aims for this hand, and so stops aiming for any other.
+        let aiming = Binding(get: { session.aim == entry.aim }, set: { session.aim(for: $0 ? entry.aim : nil) })
+        return SheetHandView(name: name, layout: layout, tile: tile, aiming: aiming) { shown = nil }
             .environment(\.look, look)
     }
 
@@ -996,6 +1022,49 @@ private struct HelperStrip: View {
         Image(systemName: "chevron.up").font(.system(size: 8, weight: .bold)).foregroundStyle(.white.opacity(0.7))
     }
 
+    /// The hand being aimed for: filled in, where the others are dark. It opens like the
+    /// others, and its cross lets the hand go.
+    private func aimChip(_ aimed: AimedHand) -> some View {
+        // A line of the American card is written in its suits' colours, which need the dark
+        // ground the other hands have: it is ringed in the accent colour instead of filled.
+        let filled = aimed.layout.card == nil
+        let ink = filled ? look.theme.onAccent.color : look.theme.accent.color
+        let away = aimed.layout.away
+        return HStack(spacing: 2) {
+            opening(Entry(aimed.aim)) {
+                HStack(spacing: 5) {
+                    Image(systemName: "scope").font(.system(size: 10, weight: .bold))
+                    if let card = aimed.layout.card {
+                        CardPatternText(hand: card, size: 12, onDark: true)
+                    } else {
+                        Text(aimed.layout.name).font(.system(size: 11, weight: .bold))
+                    }
+                    Text(away == 0 ? "complete" : away == 1 ? "ready" : "\(away) away")
+                        .font(.system(size: 11, weight: .semibold))
+                        .opacity(0.8)
+                }
+                .foregroundStyle(ink)
+                .padding(.leading, 8)
+            }
+            .accessibilityLabel("Aiming for \(aimed.layout.name), \(SheetHandView.distance(away))")
+            Button { session.aim(for: nil) } label: {
+                Image(systemName: "xmark")
+                    .font(.system(size: 8, weight: .heavy))
+                    .foregroundStyle(ink.opacity(0.75))
+                    .frame(width: 22, height: Self.height)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Stop aiming for this hand")
+            .accessibilityIdentifier("aim-clear")
+        }
+        .frame(height: Self.height - 6)
+        .background(filled ? look.theme.accent.color : Color.black.opacity(0.45), in: Capsule())
+        .overlay { if !filled { Capsule().strokeBorder(look.theme.accent.color, lineWidth: 1.5) } }
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("aim-chip")
+    }
+
     private var chips: some View {
         HStack(spacing: 6) {
             if session.furiten {
@@ -1007,7 +1076,14 @@ private struct HelperStrip: View {
                     .accessibilityIdentifier("furiten")
             }
             if let value = session.handValue { HandValueChip(value: value, needed: session.game.pointsToGoOut, rules: session.rules) }
-            ForEach(session.progress) { p in
+            // The hand being aimed for comes first, and stays whether or not it is still among
+            // the closest.
+            if let aimed = session.aimed {
+                aimChip(aimed)
+                // "Wins on" already shows the tiles of a hand that is one away.
+                if session.handValue == nil && !aimed.wanted.isEmpty { NeedsChip(wanted: aimed.wanted) }
+            }
+            ForEach(session.progress.filter { session.aim != .card($0.hand.id) }) { p in
                 opening(.card(p.hand.id)) {
                     HStack(spacing: 6) {
                         CardPatternText(hand: p.hand, size: 12, onDark: true)
@@ -1023,7 +1099,7 @@ private struct HelperStrip: View {
                     .background(Color.black.opacity(0.45), in: Capsule())
                 }
             }
-            ForEach(session.plans) { p in
+            ForEach(session.plans.filter { session.aim != .named($0.name) }) { p in
                 // Every hand in the strip opens to show it laid out with your tiles.
                 opening(.plan(p.name)) {
                     HStack(spacing: 5) {
@@ -1040,6 +1116,38 @@ private struct HelperStrip: View {
         }
         .lineLimit(1)
         .fixedSize()
+    }
+}
+
+/// The tiles the hand being aimed for still needs, each with how many of it are yet to be seen.
+private struct NeedsChip: View {
+    @Environment(\.look) private var look
+    var wanted: [AimedHand.Wanted]
+    /// More than this many are not all shown: the hand laid out shows the rest.
+    private static let most = 7
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text("Needs").foregroundStyle(.white)
+            ForEach(wanted.prefix(Self.most)) { want in
+                HStack(spacing: 2) {
+                    TileView(face: want.face, width: 13, style: look.tiles)
+                        .opacity(want.unseen == 0 ? 0.45 : 1)
+                    Text(want.unseen == 0 ? "none left" : "\(want.unseen) left")
+                        .foregroundStyle(want.unseen == 0 ? Color(red: 1, green: 0.62, blue: 0.55) : look.theme.accent.color)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("\(want.face.name(american: look.american)): \(want.unseen == 0 ? "none" : "\(want.unseen)") left")
+            }
+            if wanted.count > Self.most {
+                Text("and \(wanted.count - Self.most) more").foregroundStyle(.white.opacity(0.7))
+            }
+        }
+        .font(.system(size: 11, weight: .semibold))
+        .padding(.horizontal, 8).padding(.vertical, 2)
+        .background(Color.black.opacity(0.45), in: Capsule())
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("aim-needs")
     }
 }
 

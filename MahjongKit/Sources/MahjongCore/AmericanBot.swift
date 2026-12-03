@@ -11,11 +11,16 @@ struct AmericanBrain {
     let game: Game
     let seat: Seat
     let card = Game.card
+    /// The readings of the card being weighed: all of them, or those of the one line a player
+    /// is aiming for.
+    let variants: [CardVariant]
     /// Natural copies of each face (American index) this player has not seen yet.
     let unseen: [Int]
     let jokersUnseen: Int
 
-    init(level: BotLevel, game: Game, seat: Seat) {
+    init(level: BotLevel, game: Game, seat: Seat, only: Int? = nil) {
+        let chosen = only.map { id in Game.card.variants.filter { $0.handID == id } } ?? []
+        self.variants = chosen.isEmpty ? Game.card.variants : chosen
         self.level = level
         self.game = game
         self.seat = seat
@@ -55,7 +60,7 @@ struct AmericanBrain {
     func best(_ s: State) -> (value: Double, variant: CardVariant?) {
         var top = -1000.0
         var which: CardVariant?
-        for v in card.variants {
+        for v in variants {
             if let u = score(v, s), u > top { top = u; which = v }
         }
         return (top, which)
@@ -64,7 +69,7 @@ struct AmericanBrain {
     /// For each face, how many copies the hand's most promising variants want.
     func wanted(_ s: State) -> [Double] {
         let consider = level == .beginner ? 2 : 6
-        let scored = card.variants.compactMap { v in score(v, s).map { (v, $0) } }
+        let scored = variants.compactMap { v in score(v, s).map { (v, $0) } }
             .sorted { $0.1 > $1.1 }.prefix(consider)
         var want = [Double](repeating: 0, count: 35)
         guard let top = scored.first?.1 else { return want }
@@ -154,21 +159,36 @@ struct AmericanBrain {
         return .discard((top?.tile ?? hand[hand.count - 1]).id)
     }
 
+    /// The hand as it would stand once `tile` had been called and set down with these tiles.
+    func after(_ option: Claim, of tile: Tile, _ s: State) -> State? {
+        guard case .expose(let ids) = option, let index = AmericanCard.americanIndex(tile.face) else { return nil }
+        var next = s
+        for t in game.players[seat].hand where ids.contains(t.id) {
+            if let i = AmericanCard.americanIndex(t.face) { next.counts[i] -= 1 } else { next.jokers -= 1 }
+        }
+        next.exposures.append(CardGroup(face: index, count: ids.count + 1))
+        return next
+    }
+
+    /// Tiles still needed for the nearest of the readings being weighed, as the strip counts
+    /// them, or nil if none can be made.
+    func away(_ s: State) -> Int? {
+        variants.compactMap { v -> Int? in
+            if card.hand(v.handID).concealed && !s.exposures.isEmpty { return nil }
+            return v.distance(counts: s.counts, jokers: s.jokers, exposures: s.exposures)
+        }.min()
+    }
+
     func claim() -> Claim {
         let options = game.claimOptions(for: seat)
         if options.contains(.win) { return .win }
-        guard let tile = game.claimWindow?.tile, let index = AmericanCard.americanIndex(tile.face) else { return .pass }
+        guard let tile = game.claimWindow?.tile else { return .pass }
         let s = state
         let now = best(s).value
         let margin: Double = level == .beginner ? 1 : level == .intermediate ? 4 : 6
         var choice: (claim: Claim, value: Double)?
         for option in options {
-            guard case .expose(let ids) = option else { continue }
-            var next = s
-            for t in game.players[seat].hand where ids.contains(t.id) {
-                if let i = AmericanCard.americanIndex(t.face) { next.counts[i] -= 1 } else { next.jokers -= 1 }
-            }
-            next.exposures.append(CardGroup(face: index, count: ids.count + 1))
+            guard let next = self.after(option, of: tile, s) else { continue }
             let after = best(next).value
             if after >= now + margin && after > (choice?.value ?? -1000) { choice = (option, after) }
         }

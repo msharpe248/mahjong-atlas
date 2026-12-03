@@ -250,7 +250,9 @@ struct ChineseBrain {
     final class Memo { var distances: [[Int]: Int?] = [:] }
     private let memo = Memo()
 
-    init(level: BotLevel, game: Game, seat: Seat) {
+    /// - Parameter only: The one hand to play for, by name: the hand a player is aiming for.
+    ///   Left out, every hand of the rules is weighed.
+    init(level: BotLevel, game: Game, seat: Seat, only: String? = nil) {
         self.level = level
         self.game = game
         self.seat = seat
@@ -284,7 +286,9 @@ struct ChineseBrain {
         default: all = ChineseGoal.all
         }
         if game.plays(.sevenPairs) || game.plays(.singaporeSevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }
-        self.goals = level == .beginner ? all.filter(\.basic) : all
+        let known = level == .beginner ? all.filter(\.basic) : all
+        let chosen = only.map { name in known.filter { $0.name == name } } ?? []
+        self.goals = chosen.isEmpty ? known : chosen
     }
 
     var state: State {
@@ -593,26 +597,7 @@ struct ChineseBrain {
         let margin: Double = level == .beginner ? 2 : 5
         var best: (claim: Claim, value: Double)?
         for option in options {
-            var next = s
-            let f = tile.face.index
-            switch option {
-            case .pung, .kong:
-                // The player's own tiles first, then jokers for any that are missing.
-                let want = option == .pung ? 2 : 3
-                let own = min(want, next.counts[f])
-                next.counts[f] -= own
-                next.jokers -= want - own
-                next.melds.append(ChineseMeld(option == .pung ? .pung : .kong, tile.face))
-            case .chow(let ids):
-                let used = game.players[seat].hand.filter { ids.contains($0.id) }
-                // Indian: one of the two may be a joker.
-                next.jokers -= used.filter(game.isWild).count
-                let faces = used.filter { !game.isWild($0) }.map(\.face)
-                for x in faces { next.counts[x.index] -= 1 }
-                next.melds.append(ChineseMeld(.chow, min(tile.face, faces.min() ?? tile.face)))
-            default:
-                continue
-            }
+            guard let next = self.after(option, of: tile, s) else { continue }
             var after = -1000.0
             for (i, g) in candidates.enumerated() {
                 // A beginner will happily open the hand for no points; better players will not.
@@ -625,6 +610,32 @@ struct ChineseBrain {
             if after >= now + margin && after > (best?.value ?? -1000) { best = (option, after) }
         }
         return best?.claim ?? .pass
+    }
+
+    /// The hand as it would stand once `tile` had been called for a set. Nil for a call that
+    /// makes no set (a pass, or the tile that wins).
+    func after(_ option: Claim, of tile: Tile, _ s: State) -> State? {
+        var next = s
+        let f = tile.face.index
+        switch option {
+        case .pung, .kong:
+            // The player's own tiles first, then jokers for any that are missing.
+            let want = option == .pung ? 2 : 3
+            let own = min(want, next.counts[f])
+            next.counts[f] -= own
+            next.jokers -= want - own
+            next.melds.append(ChineseMeld(option == .pung ? .pung : .kong, tile.face))
+        case .chow(let ids):
+            let used = game.players[seat].hand.filter { ids.contains($0.id) }
+            // Indian: one of the two may be a joker.
+            next.jokers -= used.filter(game.isWild).count
+            let faces = used.filter { !game.isWild($0) }.map(\.face)
+            for x in faces { next.counts[x.index] -= 1 }
+            next.melds.append(ChineseMeld(.chow, min(tile.face, faces.min() ?? tile.face)))
+        default:
+            return nil
+        }
+        return next
     }
 
     /// The patterns this hand is closest to, for the helper panel.

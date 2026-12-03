@@ -99,6 +99,9 @@ public struct Match: Codable, Sendable {
     public private(set) var sticks: Int?
     /// Riichi: counters on the table, each adding 300 to the next win.
     public private(set) var honba: Int?
+    /// The hand the player has chosen to play for in the hand in progress, if any. Optional so
+    /// that matches saved before this could be chosen still load.
+    public var aim: Aim?
     public var game: Game
     let seed: UInt64
     let firstDealer: Seat
@@ -165,6 +168,7 @@ public struct Match: Codable, Sendable {
             dealPasses = passes
         }
         handNumber += 1
+        aim = nil
         let n = handNumber - 1
         // Sichuan: whoever won first deals next, and the deal stays put after a drawn hand.
         let dealer = lastResult?.nextDealer ?? (firstDealer + passes) % 4

@@ -46,8 +46,9 @@ Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwan
 one of the rule set's options for the demo (for example `--rule filipinoJoker`; it can be repeated),
 `--goulash` deals a British or Australian goulash, `--joker-on-table` opens an Indian hand at a turn where a joker
 can be taken back from the table (`DemoScenes`), `--pause-at <n>` stops `--autoplay` at your turn once
-that many tiles have been discarded, and `--hand <name>|nearest` opens a hand in the
-closest-hands strip laid out with your tiles. A `--demo` match is never saved and does not count towards the statistics.
+that many tiles have been discarded, `--hand <name>|nearest` opens a hand in the
+closest-hands strip laid out with your tiles, and `--aim <name>|nearest` aims for one once
+`--pause-at` has stopped the coach. A `--demo` match is never saved and does not count towards the statistics.
 
 On the Mac, give each option that takes a value its value straight after it and put the options
 that take none last (`--demo australian --seed 11 --hand nearest --mute`): AppKit reads a word left
