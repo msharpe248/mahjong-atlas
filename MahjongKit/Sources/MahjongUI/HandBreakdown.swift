@@ -117,7 +117,8 @@ struct BreakdownView: View {
             Section {
                 summary
             } footer: {
-                Text(Self.method(rules)).wrapped()
+                // British: a drawn hand is not scored at all.
+                Text(rules == .british && result.winner == nil ? "Nobody went out, so nothing is scored and East deals again." : Self.method(rules)).wrapped()
             }
             if let sheets = result.sheets {
                 ForEach(ordered(sheets)) { sheet in
@@ -433,6 +434,15 @@ private struct WaitingRow: View {
     }
 }
 
+/// The mark that a row opens another page. An iPhone or iPad list draws its own; a Mac list does not.
+private struct MacChevron: View {
+    var body: some View {
+        #if os(macOS)
+        Image(systemName: "chevron.right").font(.caption.bold()).foregroundStyle(.tertiary).accessibilityHidden(true)
+        #endif
+    }
+}
+
 extension Text {
     /// For a section's footer: on the Mac a footer is cut to one line unless it is told otherwise.
     func wrapped() -> some View {
@@ -517,7 +527,11 @@ struct StatisticsView: View {
                         NavigationLink {
                             BestHandsView(rules: rules)
                         } label: {
-                            stat(best.count == 1 ? "Your best hand" : "Your \(best.count) best hands", "")
+                            HStack {
+                                Text(best.count == 1 ? "Your best hand" : "Your \(best.count) best hands")
+                                Spacer()
+                                MacChevron()
+                            }
                         }
                         .accessibilityIdentifier("best-\(rules.rawValue)")
                     }
@@ -561,6 +575,7 @@ struct BestHandsView: View {
                                 Text(Self.worth(hand)).font(.headline)
                                 Spacer()
                                 Text(hand.date, format: .dateTime.day().month(.abbreviated).year()).font(.footnote).foregroundStyle(.secondary)
+                                MacChevron()
                             }
                             if let top = hand.sheet.lines.first?.name {
                                 Text(top).font(.subheadline).foregroundStyle(.secondary).lineLimit(1)
@@ -585,7 +600,13 @@ struct BestHandsView: View {
     static func worth(_ hand: BestHand) -> String {
         if hand.rules == .indian { return "Mahjong" }
         let amount = hand.rules.amount(hand.points)
-        return hand.headline.isEmpty || hand.headline == amount || hand.rules != .riichi && hand.rules != .australian ? amount : "\(amount) · \(hand.headline)"
+        switch hand.rules {
+        // Riichi: a limit hand goes by its name as well; anything else is its han and fu.
+        case .riichi: return hand.headline.contains(" fu") ? hand.headline : "\(amount) · \(hand.headline)"
+        // Australian: every hand on the sheet scores alike, so its name says more.
+        case .australian: return hand.headline.isEmpty ? amount : "\(amount) · \(hand.headline)"
+        default: return amount
+        }
     }
 }
 
