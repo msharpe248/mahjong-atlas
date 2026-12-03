@@ -243,6 +243,15 @@ final class MahjongUITests: XCTestCase {
         let app = launch("--demo", "british", "--seed", "4", "--autoplay", "--fast")
         XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
         attach(app, "breakdown-result-card")
+        // On its side as well, every button on the card keeps its whole label and can be pressed.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        sleep(2)
+        attach(app, "breakdown-result-card-landscape")
+        for name in ["View Table", "Breakdown", "Hands", "Next Hand"] {
+            XCTAssertTrue(app.buttons[name].isHittable, "\(name) should be on the result card with the device on its side")
+        }
+        XCUIDevice.shared.orientation = .portrait
+        sleep(2)
         app.buttons["Breakdown"].tap()
         XCTAssertTrue(app.navigationBars["Hand 1"].waitForExistence(timeout: 5), "Breakdown should open the hand just finished")
         attach(app, "breakdown-british-1")
@@ -277,6 +286,16 @@ final class MahjongUITests: XCTestCase {
         button(app, "Statistics").tap()
         XCTAssertTrue(app.navigationBars["Statistics"].waitForExistence(timeout: 5), "Statistics should open from the home screen")
         attach(app, "statistics")
+        // Where a hand has been won on this device, the best hands open from here.
+        let best = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'best-'")).firstMatch
+        guard best.waitForExistence(timeout: 2) else { return }
+        best.tap()
+        let first = app.buttons["best-hand-1"]
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "The best hands should be listed")
+        attach(app, "statistics-best-hands")
+        first.tap()
+        XCTAssertTrue(app.navigationBars["Best Hand"].waitForExistence(timeout: 5), "A best hand should open with its tiles")
+        attach(app, "statistics-best-hand")
     }
 
     @MainActor

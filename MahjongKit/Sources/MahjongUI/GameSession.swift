@@ -1152,7 +1152,17 @@ public final class AppModel {
             demo.freshDeal = true
             session = demo
         }
-        if let name = value("--sheet") {
+        if let name = value("--sheet"), Sheet(rawValue: name) == .breakdown, session != nil {
+            // There is nothing to break down until a hand is over: open it once the first one
+            // is, after the result card has come up.
+            Task { [weak self] in
+                while let model = self, model.session?.match.history.isEmpty == true {
+                    try? await Task.sleep(for: .seconds(0.5))
+                }
+                try? await Task.sleep(for: .seconds(2))
+                if self?.session != nil { self?.sheet = .breakdown }
+            }
+        } else if let name = value("--sheet") {
             #if os(macOS)
             // Once the window has drawn what lies behind the sheet.
             Task { [weak self] in

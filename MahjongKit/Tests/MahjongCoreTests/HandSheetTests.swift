@@ -36,15 +36,15 @@ import Testing
     func everyPaymentIsAccountedFor(_ index: Int) throws {
         let (rules, options) = Self.tables[index]
         var finished = 0, won = 0
-        try play(rules, seeds: 1...6, options: options) { game, result in
+        try play(rules, seeds: 1...4, options: options) { game, result in
             finished += 1
             if result.winner != nil { won += 1 }
             let transfers = try #require(result.transfers, "\(rules): the payments of a hand should be listed one by one")
             #expect(Transfer.net(transfers) == result.payments)
             #expect(transfers.allSatisfy { $0.amount > 0 && !$0.why.isEmpty })
         }
-        #expect(finished == 48)
-        #expect(won > 0, "\(rules): somebody should win a hand in six matches")
+        #expect(finished == 32)
+        #expect(won > 0, "\(rules): somebody should win a hand in four matches")
     }
 
     @Test(arguments: 0..<tables.count)

@@ -53,7 +53,7 @@ struct HandsView: View {
                     Text("This match — \(session.config.rules.title)")
                 } footer: {
                     Text(match.history.isEmpty ? "Each hand is listed here as it finishes, with what every player won or lost."
-                         : "Choose a hand to see every player's tiles and how each was scored. The letter is the wind of the round.")
+                         : "Choose a hand to see every player's tiles and how each was scored. The letter is the wind of the round.").wrapped()
                 }
             } else {
                 Section {
@@ -117,7 +117,7 @@ struct BreakdownView: View {
             Section {
                 summary
             } footer: {
-                Text(Self.method(rules))
+                Text(Self.method(rules)).wrapped()
             }
             if let sheets = result.sheets {
                 ForEach(ordered(sheets)) { sheet in
@@ -236,7 +236,7 @@ struct BreakdownView: View {
                         }
                         .padding(.vertical, 4)
                         .accessibilityElement(children: .combine)
-                        Divider()
+                        Hairline()
                     }
                 }
             } else if result.payments.allSatisfy({ $0 == 0 }) {
@@ -294,7 +294,7 @@ struct SheetCard: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            SheetTiles(sheet: sheet, american: rules == .american)
+            SheetTiles(sheet: sheet, american: rules == .american, shown: rules == .riichi ? "open" : "exposed")
             Text(status)
                 .font(.system(size: 13))
                 .foregroundStyle(.secondary)
@@ -333,6 +333,8 @@ private struct SheetTiles: View {
     @Environment(\.horizontalSizeClass) private var sizeClass
     var sheet: HandSheet
     var american: Bool
+    /// The word for a set made with a discard: riichi players say open, the others exposed.
+    var shown = "exposed"
     /// Narrower tiles and no captions, for a row in a list.
     var compact = false
 
@@ -382,7 +384,7 @@ private struct SheetTiles: View {
                 Text(title).font(.system(size: 11, weight: .semibold))
             }
             if Self.saysHowMade(group) {
-                Text(group.concealed ? "concealed" : "open").font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(group.concealed ? "concealed" : shown).font(.system(size: 10)).foregroundStyle(.secondary)
             }
             if let value = group.value {
                 Text("\(value)").font(.system(size: 13, weight: .bold).monospacedDigit())
@@ -404,7 +406,7 @@ private struct SheetTiles: View {
 
     private func label(_ group: SheetGroup) -> String {
         var parts = [(group.title ?? "Tiles") + ": " + group.tiles.map { $0.face.name(american: american) }.joined(separator: ", ")]
-        if Self.saysHowMade(group) { parts.append(group.concealed ? "concealed" : "open") }
+        if Self.saysHowMade(group) { parts.append(group.concealed ? "concealed" : shown) }
         if let value = group.value { parts.append("scores \(value)") }
         if group.tiles.contains(where: { $0.id == sheet.winningTileID }) { parts.append("with the winning tile") }
         return parts.joined(separator: ", ")
@@ -428,6 +430,20 @@ private struct WaitingRow: View {
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Waiting for " + faces.map { $0.name(american: american) }.joined(separator: ", "))
+    }
+}
+
+extension Text {
+    /// For a section's footer: on the Mac a footer is cut to one line unless it is told otherwise.
+    func wrapped() -> some View {
+        lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+    }
+}
+
+/// A rule between lines. A full point thick: a hairline placed between pixels can vanish.
+private struct Hairline: View {
+    var body: some View {
+        Rectangle().fill(Color.primary.opacity(0.12)).frame(height: 1)
     }
 }
 
@@ -458,7 +474,7 @@ struct ScoreLines: View {
                 }
                 .padding(.vertical, 4)
                 .accessibilityElement(children: .combine)
-                Divider()
+                Hairline()
             }
             if let total {
                 HStack {
@@ -510,7 +526,7 @@ struct StatisticsView: View {
             if !played.isEmpty {
                 Section {
                 } footer: {
-                    Text("Kept on this device only. The \(BestHand.kept) best hands you win under each set of rules are kept with their tiles. Reset everything in Settings.")
+                    Text("Kept on this device only. The \(BestHand.kept) best hands you win under each set of rules are kept with their tiles. Reset everything in Settings.").wrapped()
                 }
             }
         }
@@ -556,7 +572,7 @@ struct BestHandsView: View {
                     .accessibilityIdentifier("best-hand-\(i + 1)")
                 }
             } footer: {
-                Text("Ranked by what the hand was worth, then by what it added to your score.")
+                Text("Ranked by what the hand was worth, then by what it added to your score.").wrapped()
             }
         }
         .navigationTitle(rules.title)
@@ -588,7 +604,7 @@ struct BestHandView: View {
                 }
                 .accessibilityElement(children: .combine)
             } footer: {
-                Text(BreakdownView.method(hand.rules))
+                Text(BreakdownView.method(hand.rules)).wrapped()
             }
             Section("Your hand · \(hand.sheet.wind.name)") {
                 SheetCard(sheet: hand.sheet, rules: hand.rules,

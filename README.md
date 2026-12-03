@@ -42,7 +42,7 @@ as one purchase. Set your development team on both targets before archiving; the
 Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|british|filipino|indian|australian|american` deals immediately,
 `--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,
 `--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
-`--sheet newGame|help|reference|tiles|hands|breakdown|statistics|settings` opens a screen, `--rule <option>` switches on
+`--sheet newGame|help|reference|tiles|hands|breakdown|statistics|settings` opens a screen (`breakdown`, with a demo, once its first hand is over), `--rule <option>` switches on
 one of the rule set's options for the demo (for example `--rule filipinoJoker`; it can be repeated),
 `--goulash` deals a British or Australian goulash, `--joker-on-table` opens an Indian hand at a turn where a joker
 can be taken back from the table (`DemoScenes`), `--pause-at <n>` stops `--autoplay` at your turn once

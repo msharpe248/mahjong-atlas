@@ -389,23 +389,29 @@ struct ResultView: View {
         .buttonStyle(.bordered)
         // One row where there is room for it; otherwise the way on gets a row of its own, so
         // that none of the buttons is ever squeezed.
-        ViewThatFits(in: .horizontal) {
-            if !wide {
+        if wide {
+            VStack(spacing: 8) {
+                next
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { others }
+                    HStack(spacing: 6) { others }.controlSize(.small)
+                }
+            }
+        } else {
+            ViewThatFits(in: .horizontal) {
                 HStack(spacing: 8) {
                     others
                     Spacer(minLength: 4)
                     next.fixedSize()
                 }
-            }
-            VStack(spacing: 8) {
-                if wide { next }
-                HStack(spacing: 8) { others }
-                if !wide { nextWide }
-            }
-            VStack(spacing: 8) {
-                if wide { next }
-                HStack(spacing: 8) { others }.controlSize(.small)
-                if !wide { nextWide }
+                VStack(spacing: 8) {
+                    HStack(spacing: 8) { others }
+                    nextWide
+                }
+                VStack(spacing: 8) {
+                    HStack(spacing: 6) { others }.controlSize(.small)
+                    nextWide
+                }
             }
         }
     }
