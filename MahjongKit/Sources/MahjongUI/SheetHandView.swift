@@ -105,7 +105,9 @@ public struct SheetHandView: View {
                 HStack(spacing: 7) {
                     Image(systemName: aiming.wrappedValue ? "checkmark.square.fill" : "square")
                         .font(.title3)
-                        .foregroundStyle(aiming.wrappedValue ? Color.accentColor : .secondary)
+                        // Its own green: the app's tint is the table's pale accent, which
+                        // does not show on the panel's plain background.
+                        .foregroundStyle(aiming.wrappedValue ? Color(red: 0.13, green: 0.55, blue: 0.33) : .secondary)
                     Text("Aim for this hand").font(.subheadline.weight(.semibold))
                 }
                 .contentShape(Rectangle())

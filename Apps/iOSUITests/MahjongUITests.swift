@@ -465,6 +465,53 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testAimingForAHandOrdersTheTilesAndFadesTheOnesItCannotUse() {
+        for (rules, seed) in [("chinese", "7"), ("american", "5")] {
+            let app = launch("--demo", rules, "--seed", seed, "--autoplay", "--fast", "--pause-at", "12")
+            XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
+            // The coach stops at the player's turn, with a tile to throw.
+            XCTAssertTrue(app.buttons["Discard"].waitForExistence(timeout: 60), "\(rules): it should come to your turn")
+            let chip = app.buttons.matching(identifier: "sheet-hand-chip").firstMatch
+            XCTAssertTrue(chip.waitForExistence(timeout: 30), "\(rules): the strip should show the nearest hands")
+            let spare = handTiles(app).matching(NSPredicate(format: "value CONTAINS %@", "not needed"))
+            XCTAssertEqual(spare.count, 0, "\(rules): nothing is faded until a hand is chosen")
+            func extent() -> CGRect {
+                handTiles(app).allElementsBoundByIndex.map(\.frame).reduce(CGRect.null) { $0.union($1) }
+            }
+            let before = extent()
+            let count = handTiles(app).count
+
+            chip.tap()
+            let box = app.buttons["aim-box"]
+            XCTAssertTrue(box.waitForExistence(timeout: 5), "\(rules): the hand laid out should offer to aim for it")
+            box.tap()
+            attach(app, "\(rules)-aim-ticked")
+            app.buttons["sheet-hand-close"].tap()
+            let aimed = app.descendants(matching: .any).matching(identifier: "aim-chip").firstMatch
+            XCTAssertTrue(aimed.waitForExistence(timeout: 5), "\(rules): the chosen hand should lead the strip")
+            XCTAssertGreaterThan(spare.count, 0, "\(rules): the tiles the hand cannot use should be marked")
+            // Only the order and the fading change: the hand takes up the room it did.
+            XCTAssertEqual(handTiles(app).count, count)
+            let after = extent()
+            for (was, now) in [(before.minX, after.minX), (before.maxX, after.maxX), (before.minY, after.minY), (before.maxY, after.maxY)] {
+                XCTAssertEqual(was, now, accuracy: 4, "\(rules): the hand should not move: \(before) then \(after)")
+            }
+            attach(app, "\(rules)-aiming")
+
+            // The advice is for the chosen hand: a tile it has no use for.
+            app.buttons["Hint"].tap()
+            let raised = handTiles(app).allElementsBoundByIndex.first { $0.isSelected }
+            XCTAssertEqual((raised?.value as? String)?.contains("not needed"), true, "\(rules): Hint should raise a faded tile")
+            attach(app, "\(rules)-aim-hint")
+
+            app.buttons["aim-clear"].tap()
+            XCTAssertTrue(aimed.waitForNonExistence(timeout: 5), "\(rules): the cross should let the hand go")
+            XCTAssertEqual(spare.count, 0, "\(rules): nothing stays faded")
+            app.terminate()
+        }
+    }
+
+    @MainActor
     func testAnAustralianHandIsPlayedFromTheSheet() {
         var app = launch("--demo", "australian", "--seed", "8")
         XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10))
