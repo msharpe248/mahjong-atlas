@@ -119,9 +119,12 @@ struct ActionBar: View {
     /// Sorting the hand is on offer whoever's turn it is.
     @ViewBuilder private func sortButton(_ shown: Bool) -> some View {
         if shown {
+            // Not while a hand is aimed for: the tiles are kept in its order. The button keeps
+            // its place, so nothing on the table moves.
             TableButton(sort == .labelled ? "Sort" : "", systemImage: "arrow.up.arrow.down", key: "s") { session.sortHand() }
                 .accessibilityLabel("Sort")
                 .accessibilityIdentifier("sort-hand")
+                .disabled(session.aimed != nil)
         }
     }
 

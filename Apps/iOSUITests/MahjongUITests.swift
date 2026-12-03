@@ -782,7 +782,7 @@ final class MahjongUITests: XCTestCase {
             let wall = app.descendants(matching: .any).matching(identifier: "wall").firstMatch
             XCTAssertTrue(wall.exists, "An iPad has room for the wall")
             XCTAssertGreaterThan(wall.frame.width, wall.frame.height * 1.3, "On its side the wall is a rectangle")
-            XCTAssertTrue(window.contains(wall.frame))
+            XCTAssertTrue(window.contains(wall.frame), "The wall should be inside the window: \(wall.frame) in \(window)")
             // The player at the top has room above the wall.
             XCTAssertGreaterThan(wall.frame.minY - window.minY, 100)
         }

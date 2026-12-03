@@ -276,7 +276,7 @@ public struct MahjongCommands: Commands {
                 .disabled(app.session == nil)
             Button("Sort Hand") { app.session?.sortHand() }
                 .keyboardShortcut("s", modifiers: [.command, .shift])
-                .disabled(app.session == nil)
+                .disabled(app.session == nil || app.session?.aimed != nil)
             Divider()
             Button("Hands") { app.sheet = .hands }
                 .keyboardShortcut("1")
