@@ -102,11 +102,9 @@ enum HandDrop: Equatable {
     ///   - pile: the discard area; empty if the table has not placed it.
     nonisolated static func decide(translation t: CGSize, location: CGPoint, predicted: CGPoint, pile: CGRect,
                                    hand: Hand, canDiscard: Bool) -> HandDrop {
-        let pitch = hand.tile + 1.5
         let perRow = max(1, hand.perRow)
         let row = hand.index / perRow
         let rowCount = max(1, (hand.count + perRow - 1) / perRow)
-        func size(_ r: Int) -> Int { min(perRow, hand.count - r * perRow) }
         let targetRow = hand.rows > 1 ? min(max(row + Int((t.height / hand.rowPitch).rounded()), 0), rowCount - 1) : row
         // Let go over another row of the hand: the tile is being put there, however fast it was
         // moving. Without this a tile carried from the lower row to the upper one was thrown,

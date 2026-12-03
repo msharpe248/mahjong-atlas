@@ -796,6 +796,8 @@ private struct HandTile: View {
     @Environment(TableDrag.self) private var table
     @State private var drag: CGSize = .zero
     @State private var hovering = false
+    /// True while this tile is being dragged. It falls back by itself however the drag ends.
+    @GestureState private var held = false
 
     var body: some View {
         let selected = session.selection.contains(tile.id)
@@ -835,6 +837,7 @@ private struct HandTile: View {
             .simultaneousGesture(TapGesture(count: 2).onEnded { session.doubleTap(tile.id) })
             .gesture(
                 DragGesture(minimumDistance: 8, coordinateSpace: .named(TableDrag.space))
+                    .updating($held) { _, held, _ in held = true }
                     .onChanged { value in
                         drag = value.translation
                         let over = table.pileFrame.contains(value.location)
@@ -860,6 +863,16 @@ private struct HandTile: View {
                     }
             )
             .animation(HandDrop.slide, value: aside)
+            .onChange(of: held) { _, now in
+                // A drag the system takes over is never ended, only dropped. Put the tile and
+                // the gap back, or the hand would stay parted.
+                if !now, drag != .zero || table.carried?.id == tile.id {
+                    withAnimation(HandDrop.slide) {
+                        drag = .zero
+                        table.end()
+                    }
+                }
+            }
             .animation(.snappy(duration: 0.18), value: selected)
             .animation(.snappy(duration: 0.18), value: hovering)
             // One element a tile, whatever is drawn over it: the star on a joker would
@@ -1061,11 +1074,14 @@ private struct HandValueChip: View {
                     HStack(spacing: 3) {
                         TileView(face: wait.face, width: 13, style: look.tiles)
                             .opacity(wait.unseen == 0 ? 0.45 : 1)
-                        Text(label(wait))
-                            .foregroundStyle(max(wait.onDiscard, wait.selfDrawn) >= needed ? look.theme.accent.color : short)
+                        worth(wait)
                     }
                     .accessibilityElement(children: .ignore)
                     .accessibilityLabel("\(wait.face.name()): \(label(wait))")
+                }
+                // Where one way of winning is worth too little, say what it takes.
+                if rules != .indian, waits.contains(where: { $0.unseen > 0 && min($0.onDiscard, $0.selfDrawn) < needed }) {
+                    Text("\(needed) needed to go out").foregroundStyle(short)
                 }
             }
         }
@@ -1076,12 +1092,26 @@ private struct HandValueChip: View {
         .accessibilityIdentifier("hand-value")
     }
 
-    /// "7, or 9 drawn": the points for claiming the tile, then for drawing it yourself.
+    /// "7 points, or 9 if you draw it": what the hand would be worth on claiming the tile from
+    /// a discard, then on drawing it yourself. The unit is there because a bare number beside a
+    /// tile reads as another tile.
     private func label(_ wait: HandWait) -> String {
         if wait.unseen == 0 { return "none left" }
         // Indian: every win counts the same, so say how many of the tile are still unseen.
         if rules == .indian { return "\(wait.unseen) left" }
-        return wait.onDiscard == wait.selfDrawn ? "\(wait.onDiscard)" : "\(wait.onDiscard), or \(wait.selfDrawn) drawn"
+        return wait.onDiscard == wait.selfDrawn ? rules.amount(wait.onDiscard)
+            : "\(rules.amount(wait.onDiscard)), or \(wait.selfDrawn) if you draw it"
+    }
+
+    /// The same words, with each of the two values in red if it is too little to go out.
+    private func worth(_ wait: HandWait) -> Text {
+        let fine = look.theme.accent.color
+        guard wait.unseen > 0, rules != .indian, wait.onDiscard != wait.selfDrawn else {
+            return Text(label(wait)).foregroundStyle(max(wait.onDiscard, wait.selfDrawn) >= needed ? fine : short)
+        }
+        return Text(rules.amount(wait.onDiscard)).foregroundStyle(wait.onDiscard >= needed ? fine : short)
+            + Text(", or ").foregroundStyle(.white)
+            + Text("\(wait.selfDrawn) if you draw it").foregroundStyle(wait.selfDrawn >= needed ? fine : short)
     }
 }
 
