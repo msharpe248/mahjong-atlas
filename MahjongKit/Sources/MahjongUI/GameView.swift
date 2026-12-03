@@ -31,7 +31,10 @@ public struct GameView: View {
             let strip = tall ? SideStrip.none : SideStrip(size: geo.size, margins: margins ?? geo.safeAreaInsets)
             let size = CGSize(width: geo.size.width + strip.width, height: geo.size.height)
             ZStack {
+                // On screen the felt runs under the margins by itself; in a picture drawn off
+                // screen it is stretched over the margins that were given.
                 FeltBackground(theme: look.theme)
+                    .padding(margins.map { EdgeInsets(top: -$0.top, leading: -$0.leading, bottom: -$0.bottom, trailing: -$0.trailing) } ?? EdgeInsets())
                 Group {
                     Group {
                         if tall { TallTable(session: session, size: size) } else { WideTable(session: session, size: size, strip: strip) }

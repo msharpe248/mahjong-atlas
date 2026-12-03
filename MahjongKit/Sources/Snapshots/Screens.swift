@@ -364,6 +364,37 @@ import MahjongUI
             }
             app.settings.discardStyle = discards
         }
+        if which == "store-duo" {
+            // The App Store pictures for an iPhone Duo opened and held on its side: its inner
+            // screen is 951 by 669 points, drawn at three times the size (2853 by 2007 pixels,
+            // one of the sizes the App Store takes for that phone). These are drawn off screen,
+            // like the Mac ones: the simulator cannot be opened from the command line, so its
+            // inner screen cannot be photographed by a script. The column down the right is
+            // where the phone shows the clock, which a drawing does not have, and the margins
+            // at the top and bottom are estimates.
+            let screen = CGSize(width: 951, height: 669)
+            let edge = EdgeInsets(top: 20, leading: 0, bottom: 34, trailing: 84)
+            let inside = CGSize(width: screen.width - edge.leading - edge.trailing, height: screen.height - edge.top - edge.bottom)
+            let scenes: [(String, RuleSet, UInt64, Int)] = [
+                ("01-chinese", .chinese, 33, 70), ("02-riichi", .riichi, 5, 36), ("03-british", .british, 4, 44),
+                ("04-singaporean", .singaporean, 12, 40), ("05-taiwanese", .taiwanese, 9, 40), ("06-american", .american, 5, 30),
+            ]
+            for (name, rules, first, count) in scenes {
+                var seed = first
+                var match = midGame(rules, seed: seed, minDiscards: count)
+                while match.game.phase == .finished && seed < first + 50 {
+                    seed += 1
+                    match = midGame(rules, seed: seed, minDiscards: count)
+                }
+                let session = GameSession(match: match, settings: app.settings, persists: false)
+                let view = GameView(session: session, margins: edge)
+                    .environment(app)
+                    .frame(width: inside.width, height: inside.height)
+                    .padding(edge)
+                    .frame(width: screen.width, height: screen.height)
+                render(view, to: out + "/\(name).png", scale: 3)
+            }
+        }
         if which == "all" || which == "result" {
             var done = midGame(.chinese, seed: 21, minDiscards: 10_000)
             done.recordResult()

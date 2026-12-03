@@ -175,7 +175,7 @@ Mac, the `com.apple.security.files.user-selected.read-only` entitlement.
   words; change both together.
 - `docs/app-store-release.md` walks through a first App Store release, and
   `docs/app-store-listing.md` holds the draft text for the product page.
-- `tools/store-screenshots.sh` takes the App Store screenshots for iPhone, iPad and Mac into
+- `tools/store-screenshots.sh` takes the App Store screenshots for iPhone, iPhone Duo, iPad and Mac into
   `screenshots/`, using simulators it creates and deletes itself. It turns the iPad pictures
   upright and removes the simulator's orientation tag (`tools/strip-png-metadata.py`), which
   would otherwise make a browser or the App Store turn them again. The pictures in

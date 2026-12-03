@@ -154,6 +154,7 @@ from the large display to the medium one):
 | --- | --- |
 | iPhone with Dynamic Island, medium display. **Required.** | 1206 × 2622 or 1179 × 2556 |
 | iPhone with Dynamic Island, large display. Optional. | 1320 × 2868, 1290 × 2796 or 1260 × 2736 |
+| iPhone Duo. Optional until April 2027 (see below). | 1398 × 2034 (closed) or 2007 × 2853 (open) |
 | iPad, 13-inch. Required for an app that runs on iPad. | 2064 × 2752 or 2048 × 2732 |
 | Mac | 1280 × 800, 1440 × 900, 2560 × 1600 or 2880 × 1800 |
 
@@ -171,6 +172,8 @@ minutes). Name one or more sets after it to remake only those.
 | `screenshots/iphone` | 1206 × 2622 | The real app on an iPhone 17 Pro simulator, upright. The required size. |
 | `screenshots/iphone-large` | 1320 × 2868 | The same on an iPhone 17 Pro Max simulator, for the large-display slot if App Store Connect offers it. |
 | `screenshots/ipad` | 2752 × 2064 | The real app on a 13-inch iPad simulator, on its side. |
+| `screenshots/duo` | 1398 × 2034 | The real app on an iPhone Duo simulator, closed and upright: its outer screen. The same ten pictures as the iPhone set. |
+| `screenshots/duo-open` | 2853 × 2007 | The Duo open and on its side: the app's table drawn at the size of its inner screen (951 × 669 points, at three times the size). Drawn, not photographed, because a Duo simulator starts closed and nothing on the command line opens it; so there is no clock in the column at the right, and the margins at the top and bottom are estimates. To use photographs instead, open a Duo simulator in DeviceHub, turn it on its side, and save its screen from there. |
 | `screenshots/mac` | 2880 × 1800 | The app's table drawn at the size of a 1440 × 900 Mac window, at double resolution. These are drawn from the app's own code, not photographed from a window, so they have no title bar. |
 
 Upload them in the order of their numbers; the first two or three are what people see in search

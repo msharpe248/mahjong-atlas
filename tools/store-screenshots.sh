@@ -5,10 +5,14 @@
 #   iphone/        1206 x 2622   iPhone, medium display (the size Apple requires), upright
 #   iphone-large/  1320 x 2868   iPhone, large display, upright
 #   ipad/          2752 x 2064   iPad 13-inch, on its side (turned upright afterwards)
+#   duo/           1398 x 2034   iPhone Duo closed, upright: its outer screen
+#   duo-open/      2853 x 2007   iPhone Duo open, on its side: the table view, rendered
 #   mac/           2880 x 1800   Mac: the app's table view, rendered
 #
 # The iPhone and iPad pictures are the real app in a simulator. The simulators are created for
-# the run and deleted afterwards, so no simulator you use is touched. Run from anywhere:
+# the run and deleted afterwards, so no simulator you use is touched. A Duo simulator starts
+# closed and nothing on the command line opens it, so the open Duo is drawn off screen, as
+# the Mac is. Run from anywhere:
 #
 #   tools/store-screenshots.sh                 every set
 #   tools/store-screenshots.sh iphone ipad     only the sets named; the others are left alone
@@ -18,10 +22,10 @@ OUT="$PWD/screenshots"
 WORK="${TMPDIR:-/tmp}/mahjong-atlas-screenshots"
 # iOS runtimes, newest first. Not every runtime accepts every device, so each is tried in turn.
 RUNTIMES=$(xcrun simctl list runtimes | awk '/^iOS/ {print $NF}' | sort -r)
-SETS="${*:-iphone iphone-large ipad mac}"
+SETS="${*:-iphone iphone-large ipad duo duo-open mac}"
 rm -rf "$WORK"; mkdir -p "$WORK"
 for d in $SETS; do
-  case "$d" in iphone|iphone-large|ipad|mac) rm -rf "$OUT/$d"; mkdir -p "$OUT/$d" ;; *) echo "unknown set: $d"; exit 1 ;; esac
+  case "$d" in iphone|iphone-large|ipad|duo|duo-open|mac) rm -rf "$OUT/$d"; mkdir -p "$OUT/$d" ;; *) echo "unknown set: $d"; exit 1 ;; esac
 done
 wanted() { case " $SETS " in *" $1 "*) return 0 ;; *) return 1 ;; esac; }
 
@@ -55,6 +59,8 @@ PY
 if wanted iphone; then shoot iphone com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro; fi
 if wanted iphone-large; then shoot iphone-large com.apple.CoreSimulator.SimDeviceType.iPhone-17-Pro-Max; fi
 if wanted ipad; then shoot ipad com.apple.CoreSimulator.SimDeviceType.iPad-Pro-13-inch-M5-12GB; fi
+if wanted duo; then shoot duo com.apple.CoreSimulator.SimDeviceType.iPhone-Duo; fi
+if wanted duo-open; then (cd MahjongKit && swift run Snapshots "$OUT/duo-open" store-duo); fi
 if wanted mac; then (cd MahjongKit && swift run Snapshots "$OUT/mac" store); fi
 
 # A simulator saves its screen the way the device is built, so an iPad held on its side comes
