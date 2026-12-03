@@ -101,6 +101,10 @@ Under *General → App Information*:
 - **Subtitle:** up to 30 characters. See the listing file.
 - **Category:** Games, with the subcategories Board and Card (or Board alone).
 - **Content rights:** the app does not contain or show third-party content.
+  One thing to weigh when answering: since 2 December 2026 the shuffle and the tile slide are
+  edited from another person's recording, released under CC0 (see `docs/sound-files.md`,
+  Provenance). The owner decides whether that changes the answer; if it does, the answer is
+  that the app contains third-party content and has the rights to it.
 - **Age rating:** fill in the questionnaire. Answer "none" throughout, including *simulated
   gambling*. Apple defines that as "betting or wagering without using real money or in-game
   currency that can be exchanged for real money", and nothing in the app is a bet: the player

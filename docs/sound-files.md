@@ -41,8 +41,9 @@ any file can be remade, or a new one commissioned, without reverse-engineering t
 
 The 22 effects were delivered on 30 November 2026 (`mahjong-sound-effects.zip`) and are in use.
 Two of them, `shuffle_deal` and `tile_slide`, were replaced on 2 December 2026
-(`mahjong-sound-updates.zip`), which also brought the ten spoken calls. The "Delivered" column
-is what arrived, as a reference for a remake.
+(`mahjong-sound-updates.zip`), which also brought the ten spoken calls, and replaced again later
+the same day with a pair edited from a real recording of a mahjong game (see Provenance). The
+"Delivered" column is what arrived, as a reference for a remake.
 
 ### Tiles and melds
 
@@ -55,14 +56,14 @@ is what arrived, as a reference for a remake.
 | `flower_reveal` | 0.3–0.6 s | 0.40 s, mono | A flower or season is set aside and replaced during play (Chinese rules), by any player. |
 | `joker_swap` | 0.3–0.5 s | 0.30 s, mono | American joker exchange: two quick tile clicks. |
 | `charleston_pass` | 0.3–0.6 s | 0.45 s, mono | Each Charleston pass: tiles slid across the felt. |
-| `shuffle_deal` | 2–4 s | 3.50 s, stereo (second version; the first was 3.18 s and louder throughout) | Start of each hand: tiles being washed and dealt. Play carries on underneath it. |
+| `shuffle_deal` | 2–4 s | 3.30 s, stereo (third version, from a recording of real tiles; the first was 3.18 s and the second 3.50 s, both generated) | Start of each hand: tiles being washed and dealt. Play carries on underneath it. |
 
 ### Your own hand
 
 | File | Brief | Delivered | When it plays |
 | --- | --- | --- | --- |
 | `tile_select` | under 0.1 s | 0.08 s, mono | Raising or lowering a tile in your hand, and picking tiles for a Charleston pass: a soft tick. |
-| `tile_slide` | 0.1–0.2 s | 0.17 s, mono (second version) | Rearranging a tile in your rack, or sorting the hand. |
+| `tile_slide` | 0.1–0.2 s | 0.18 s, mono (third version, from the same recording as the shuffle) | Rearranging a tile in your rack, or sorting the hand. |
 | `claim_prompt` | 0.2–0.4 s | 0.24 s, mono | You are offered a discard (chow, pung, kong or mahjong): a soft cue that a decision is waiting, a quarter of a second after the discard lands. Not played in advanced play, where noticing the chance is the player's job. |
 | `hand_ready` | 0.3–0.6 s | 0.45 s, mono | Your hand comes within one tile of mahjong. It is the audible half of the "closest hands" strip, so it is not played when that helper is switched off. It plays again only if the hand stops being ready and becomes ready again. |
 
@@ -114,6 +115,21 @@ two voices, a woman's and a man's, and five words in each: ten files.
 
 ## Provenance
 
+- **The shuffle and the tile slide in use now** (`shuffle_deal`, `tile_slide`) are the only two
+  files made from someone else's recording; the rest were generated. The project owner had ten pairs made on 2 December 2026
+  (`mahjong-10-sound-options`) and chose option 04, "Macao wash and settle": "Connected Mahjong
+  wash with a quieter, natural settle." The listening guide delivered with the options says
+  both files of that pair were made from one source recording, released under CC0 1.0:
+
+  > macao: Playing Mahjong at Apartment, al.barbosa
+  > https://freesound.org/people/al.barbosa/sounds/149041/
+
+  Checked on 2 December 2026: that Freesound page gives the licence as Creative Commons 0
+  (https://creativecommons.org/publicdomain/zero/1.0/), which allows copying, changing and
+  commercial use without permission or credit. What has not been checked is the guide's own
+  account, that these two files come from that recording and nothing else. The two generated
+  versions they replaced are in the repository's history (commit `d864c02`, and the first
+  delivery before it). A pair tried in between (`mahjong-stone-clack-updates.zip`) was not kept.
 - **Second delivery, 2 December 2026**: `mahjong-sound-updates.zip` held the two replacement
   effects and the ten spoken calls. The project owner made them in the same place as the
   first delivery: generated with ChatGPT (OpenAI). The statement quoted below was given with
@@ -132,6 +148,8 @@ two voices, a woman's and a man's, and five words in each: ten files.
   > OpenAI assigns any rights it has in the output to you or, if you used an organization
   > account, to the customer organization. OpenAI Terms of Use · OpenAI Services Agreement
 
-  So the app carries no attribution or third-party licence for the sounds. The terms it
+  So the app carries no attribution or third-party licence for the sounds. That statement
+  covers the generated files only; the shuffle and tile slide rest on the CC0 dedication of
+  their source recording instead, which also asks for no attribution. The terms it
   cites are OpenAI's Terms of Use and Services Agreement, which are worth a glance at
   submission time in case they have changed.
