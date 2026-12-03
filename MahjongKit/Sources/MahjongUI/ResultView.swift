@@ -363,32 +363,49 @@ struct ResultView: View {
         }
     }
 
-    @ViewBuilder private var footer: some View {
-        let next = Group {
+    private func nextButton(fills: Bool) -> some View {
+        Group {
             if session.match.isOver {
-                Button { app.leaveTable() } label: { Text("Finish").lineLimit(1).frame(maxWidth: wide ? .infinity : nil) }
+                Button { app.leaveTable() } label: { Text("Finish").lineLimit(1).frame(maxWidth: fills ? .infinity : nil) }
             } else {
-                Button { session.nextHand() } label: { Text("Next Hand").lineLimit(1).frame(maxWidth: wide ? .infinity : nil) }
+                Button { session.nextHand() } label: { Text("Next Hand").lineLimit(1).frame(maxWidth: fills ? .infinity : nil) }
             }
         }
         .buttonStyle(.borderedProminent)
         .controlSize(.large)
         .keyboardShortcut(.defaultAction)
+    }
+
+    @ViewBuilder private var footer: some View {
+        let next = nextButton(fills: wide)
+        let nextWide = nextButton(fills: true)
         let others = Group {
             Button { withAnimation(.snappy) { session.showResult = false } } label: { Text("View Table").lineLimit(1).fixedSize() }
-            Button { app.sheet = .scores } label: { Text("Scores").lineLimit(1).fixedSize() }
+            Button { app.sheet = .breakdown } label: { Text("Breakdown").lineLimit(1).fixedSize() }
+                .accessibilityHint("Every player's tiles and how each hand was scored")
+            Button { app.sheet = .hands } label: { Text("Hands").lineLimit(1).fixedSize() }
+                .accessibilityHint("The match so far, hand by hand")
         }
         .buttonStyle(.bordered)
-        if wide {
-            VStack(spacing: 8) {
-                next
-                HStack(spacing: 8) { others }
+        // One row where there is room for it; otherwise the way on gets a row of its own, so
+        // that none of the buttons is ever squeezed.
+        ViewThatFits(in: .horizontal) {
+            if !wide {
+                HStack(spacing: 8) {
+                    others
+                    Spacer(minLength: 4)
+                    next.fixedSize()
+                }
             }
-        } else {
-            HStack(spacing: 8) {
-                others
-                Spacer(minLength: 4)
-                next
+            VStack(spacing: 8) {
+                if wide { next }
+                HStack(spacing: 8) { others }
+                if !wide { nextWide }
+            }
+            VStack(spacing: 8) {
+                if wide { next }
+                HStack(spacing: 8) { others }.controlSize(.small)
+                if !wide { nextWide }
             }
         }
     }

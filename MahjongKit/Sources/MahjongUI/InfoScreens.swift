@@ -447,94 +447,6 @@ private struct CardList: View {
     }
 }
 
-// MARK: - Scores
-
-struct ScoresView: View {
-    @Environment(AppModel.self) private var app
-
-    var body: some View {
-        List {
-            if let session = app.session {
-                Section("This match — \(session.config.rules.title)") {
-                    MatchTable(session: session)
-                }
-            }
-            // Only the rule sets that have been played, and always the one on the table.
-            ForEach(RuleSet.allCases.filter { app.settings.stats(for: $0).handsPlayed > 0 || $0 == app.session?.config.rules }) { rules in
-                let s = app.settings.stats(for: rules)
-                Section("\(rules.title) — all time") {
-                    stat("Hands played", "\(s.handsPlayed)")
-                    stat("Hands won", s.handsPlayed == 0 ? "0" : "\(s.handsWon) (\(s.handsWon * 100 / s.handsPlayed)%)")
-                    stat("Wall games", "\(s.wallGames)")
-                    stat("Matches won", "\(s.matchesWon) of \(s.matchesPlayed)")
-                    stat("Best hand", s.bestPoints == 0 ? "—" : "\(rules.amount(s.bestPoints))\(s.bestHand.isEmpty ? "" : " · \(s.bestHand)")")
-                }
-            }
-        }
-        .navigationTitle("Scores")
-    }
-
-    private func stat(_ name: String, _ value: String) -> some View {
-        HStack {
-            Text(name)
-            Spacer()
-            Text(value).foregroundStyle(.secondary).monospacedDigit()
-        }
-    }
-}
-
-private struct MatchTable: View {
-    var session: GameSession
-
-    var body: some View {
-        let match = session.match
-        Grid(alignment: .trailing, horizontalSpacing: 10, verticalSpacing: 6) {
-            GridRow {
-                Text("Hand").gridColumnAlignment(.leading)
-                ForEach(0..<4, id: \.self) { Text(session.name($0)).lineLimit(1) }
-            }
-            .font(.subheadline.bold())
-            Divider()
-            if match.history.isEmpty {
-                GridRow {
-                    Text("No hands finished yet").foregroundStyle(.secondary).gridCellColumns(5).gridCellAnchor(.leading)
-                }
-            }
-            ForEach(match.history) { record in
-                GridRow {
-                    Text("\(record.number) · \(record.prevalentWind.letter)")
-                        .foregroundStyle(.secondary)
-                    ForEach(0..<4, id: \.self) { s in
-                        let pay = record.result.payments[s]
-                        Text(pay > 0 ? "+\(pay)" : "\(pay)")
-                            .fontWeight(record.result.winner == s ? .bold : .regular)
-                            .foregroundStyle(pay > 0 ? Color.green : pay < 0 ? Color.red : Color.secondary)
-                    }
-                }
-                .monospacedDigit()
-            }
-            if !(match.penalties ?? []).isEmpty {
-                GridRow {
-                    Text("False calls").foregroundStyle(.secondary)
-                    ForEach(0..<4, id: \.self) { s in
-                        let net = match.penaltyTotals()[s]
-                        Text(net > 0 ? "+\(net)" : "\(net)")
-                            .foregroundStyle(net > 0 ? Color.green : net < 0 ? Color.red : Color.secondary)
-                    }
-                }
-                .monospacedDigit()
-            }
-            Divider()
-            GridRow {
-                Text("Total")
-                ForEach(0..<4, id: \.self) { Text("\(match.scores[$0])") }
-            }
-            .font(.body.bold().monospacedDigit())
-        }
-        .padding(.vertical, 4)
-    }
-}
-
 // MARK: - Settings
 
 /// What the app says about itself.
@@ -651,8 +563,12 @@ public struct SettingsView: View {
                 Text("A player says Chow, Pung, Kong, Flower or Mahjong aloud as they call it. Your own calls are silent until you choose a voice for yourself. Needs sound effects switched on.")
             }
             .disabled(!settings.sound)
-            Section("Statistics") {
-                Button("Reset all-time statistics", role: .destructive) { app.settings.resetStats() }
+            Section {
+                Button("Reset statistics and best hands", role: .destructive) { app.settings.resetStats() }
+            } header: {
+                Text("Statistics")
+            } footer: {
+                Text("Clears everything on the Statistics page: the counts for every set of rules and the best hands kept with them.")
             }
             Section {
                 LabeledContent(AppInfo.name, value: AppInfo.version)

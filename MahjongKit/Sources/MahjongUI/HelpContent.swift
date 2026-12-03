@@ -775,7 +775,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "Left and Right arrows move the selection; Return discards or confirms.",
                 "Letter keys: P pung, K kong, C chow, M mahjong, Esc pass, H hint, S sort, J joker swap.",
                 "Drag a tile sideways to rearrange, or onto the discards to throw it.",
-                "The Game menu has New Game, Scores, Winning Hands and the Tile Guide.",
+                "The Game menu has New Game, Hands, Winning Hands, the Tile Guide and Statistics.",
             ]),
             Section(heading: "Advanced play: calling tiles yourself", body: [
                 "Normally the game offers Chow, Pung, Kong or Mahjong only when you can actually make that call. Switch on Call Tiles Yourself in Settings and it stops helping: you have to follow the table and speak up.",
@@ -786,10 +786,18 @@ struct HelpTopic: Identifiable, Hashable {
                 "A call you cannot make is refused and you are told why. There is no penalty unless you switch on False Calls Cost Points in Settings. Then a wrong Mahjong pays 10 points to each of the other players, and any other wrong call pays 2 to each. Being told to raise a tile first is not a false call.",
                 "The window is longer at a relaxed pace and shorter at a fast one.",
             ]),
+            Section(heading: "After a hand", bullets: [
+                "The result shows the winning tiles, what they scored and what each player won or lost.",
+                "Breakdown shows every player's tiles set by set, what each hand scored line by line, and every payment with what it was for. Where the rules give a set a value of its own (points in British play, fu in riichi) the value is under the set. Under the other rules a set scores nothing by itself, and the patterns the hand holds are listed instead.",
+                "The tiles are grouped the way the hand was counted. When the same tiles can be read in more than one way, the game uses the reading worth the most.",
+                "A player who was one tile from a complete hand is shown with the tiles that would have finished it. These are the tiles that complete the hand's shape: where a hand needs a minimum to go out, some of them might not have been enough.",
+                "Hands lists the match so far, hand by hand. Choose a hand to open its breakdown.",
+                "Statistics, on the home screen, counts the hands and matches you have played under each set of rules, and keeps the ten best hands you have won under each, with their tiles. They are ranked by what the hand was worth, then by what it added to your score. Settings can clear them.",
+            ]),
             Section(heading: "Help while you play", bullets: [
                 "Hint asks the expert computer player what it would do.",
                 "The strip above your tiles shows the hands or scoring patterns you are closest to. You can turn it off in Settings. Press one to see it laid out with your own tiles: each part of the hand with the tiles you have, the ones still to come outlined in orange, and underneath the tiles that hand has no use for. It shows the nearest way to make the hand; there can be others just as near. A question mark stands for a tile that could be any of a great many, as when a set has only its first tile. The number of tiles away counts every tile still to come, so a hand that keeps to one suit is further off than its sets alone suggest when few of that suit are held.",
-                "The menu button on the table opens the rules, the list of winning hands, the Tile Guide and the scores without leaving the game.",
+                "The menu button on the table opens the rules, the list of winning hands, the Tile Guide and the hands played so far without leaving the game.",
             ]),
         ])
 }

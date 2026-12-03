@@ -1032,6 +1032,10 @@ public final class GameSession {
                     s.totalScore += score
                 }
             } }
+            // A hand the player won goes among their best, if it is good enough.
+            if persists, let hand = BestHand(winning: result, seat: seat, rules: config.rules, names: config.names) {
+                settings.recordBest(hand)
+            }
         }
         stepTask = Task { [weak self] in
             try? await Task.sleep(for: .seconds(1.1))
@@ -1095,7 +1099,8 @@ public enum DemoScenes {
 @MainActor @Observable
 public final class AppModel {
     public enum Sheet: String, Identifiable {
-        case newGame, help, reference, tiles, scores, settings
+        /// `hands` is the match so far, hand by hand; `breakdown` is the hand just finished.
+        case newGame, help, reference, tiles, hands, breakdown, statistics, settings
         public var id: String { rawValue }
     }
 

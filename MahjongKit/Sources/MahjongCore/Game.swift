@@ -1215,6 +1215,7 @@ public struct Game: Codable, Sendable {
         var handScores: [Int]?
         // For the breakdown: how the winner's tiles were read, and any other hand scored here.
         var read: HandScore?
+        var readNote: String?
         var alsoRead: [(seat: Seat, score: HandScore, won: Bool)] = []
         let others = (0..<4).filter { $0 != seat }
         switch rules {
@@ -1407,6 +1408,7 @@ public struct Game: Codable, Sendable {
             payments[seat] += 1000 * pot
             let name = RiichiScorer.limitName(han: score.total, fu: score.fu, yakuman: score.yakuman)
             headline = name ?? "\(score.total) han \(score.fu) fu"
+            readNote = riichiBasis(score, basic: basic)
             // Anyone else winning on the same discard is paid for their own hand, without the
             // counters or the stakes.
             for other in others2 {
@@ -1467,11 +1469,14 @@ public struct Game: Codable, Sendable {
             lastDrawnID = t.id
         }
         let winningTile = players[seat].hand.first { $0.id == lastDrawnID }
-        noteSheet(seat, won: true, score: read, lines: read == nil ? lines : nil, value: points, headline: headline)
+        noteSheet(seat, won: true, score: read, lines: read == nil ? lines : nil, value: points, headline: headline, note: readNote)
         for other in alsoRead {
+            // British: a loser's hand, scored too. Riichi: another winner on the same discard.
             let name = RiichiScorer.limitName(han: other.score.total, fu: other.score.fu, yakuman: other.score.yakuman)
+            let basic = RiichiScorer.basicPoints(han: other.score.total, fu: other.score.fu, yakuman: other.score.yakuman)
             noteSheet(other.seat, won: other.won, score: other.score, value: other.won ? other.score.total : other.score.points,
-                      headline: other.won ? name ?? "\(other.score.total) han \(other.score.fu) fu" : nil, with: other.won ? claimed : nil)
+                      headline: other.won ? name ?? "\(other.score.total) han \(other.score.fu) fu" : nil,
+                      note: other.won ? riichiBasis(other.score, basic: basic) : nil, with: other.won ? claimed : nil)
         }
         result = HandResult(winner: seat, loser: loser, selfDrawn: loser == nil, winningTile: winningTile,
                             headline: headline, lines: lines, points: points, payments: payments,
@@ -1609,6 +1614,14 @@ public struct Game: Codable, Sendable {
     private mutating func notePayment(from: Seat?, to: Seat?, _ amount: Int, _ why: String) {
         guard amount > 0 else { return }
         paidSoFar = (paidSoFar ?? []) + [Transfer(from: from, to: to, amount: amount, why: why)]
+    }
+
+    /// Riichi: how a hand's han and fu become its basic points, in words.
+    private func riichiBasis(_ score: HandScore, basic: Int) -> String {
+        if let name = RiichiScorer.limitName(han: score.total, fu: score.fu, yakuman: score.yakuman) {
+            return "\(name): \(basic) basic points, whatever the fu."
+        }
+        return "\(score.fu) fu × \(1 << (score.total + 2)) for \(score.total) han = \(basic) basic points."
     }
 
     /// Riichi: how one player's payment for a hand is reached from its basic points.

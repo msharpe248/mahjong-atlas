@@ -823,4 +823,85 @@ import MahjongCore
         #expect(s.shortfall?.contains("Wriggly Snake") == true && s.shortfall?.contains("crossed off") == true)
         s.stop()
     }
+
+    // MARK: Best hands
+
+    @MainActor private func emptySettings() -> AppSettings {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return AppSettings(defaults: defaults)
+    }
+
+    private func best(_ points: Int, collected: Int = 0, rules: RuleSet = .chinese, day: Int = 0) -> BestHand {
+        let sheet = HandSheet(seat: 0, wind: .east, groups: [], flowers: [], won: true, value: points)
+        return BestHand(date: Date(timeIntervalSince1970: Double(day) * 86_400), rules: rules, points: points, collected: collected,
+                        headline: "\(points) points", sheet: sheet, from: nil)
+    }
+
+    @Test @MainActor func theTenBestHandsAreKeptBestFirst() {
+        let settings = emptySettings()
+        for points in [12, 40, 8, 24, 16, 88, 9, 10, 32, 64, 11, 30] { settings.recordBest(best(points)) }
+        #expect(settings.bestHands(for: .chinese).map(\.points) == [88, 64, 40, 32, 30, 24, 16, 12, 11, 10])
+        // A hand worth less than all ten is not kept.
+        settings.recordBest(best(9))
+        #expect(settings.bestHands(for: .chinese).count == BestHand.kept)
+        #expect(settings.bestHands(for: .chinese).last?.points == 10)
+    }
+
+    @Test @MainActor func handsOfTheSameWorthRankByWhatWasCollectedAndThenTheEarlierFirst() {
+        let settings = emptySettings()
+        settings.recordBest(best(24, collected: 48, day: 1))
+        settings.recordBest(best(24, collected: 96, day: 2))
+        settings.recordBest(best(24, collected: 48, day: 3))
+        #expect(settings.bestHands(for: .chinese).map(\.collected) == [96, 48, 48])
+        #expect(settings.bestHands(for: .chinese).map { Int($0.date.timeIntervalSince1970 / 86_400) } == [2, 1, 3])
+    }
+
+    @Test @MainActor func bestHandsAreKeptForEachRuleSetAndSurviveARestart() {
+        let name = "mahjong-tests-\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        let settings = AppSettings(defaults: defaults)
+        settings.recordBest(best(24))
+        settings.recordBest(best(3, rules: .hongKong))
+        let again = AppSettings(defaults: defaults)
+        #expect(again.bestHands(for: .chinese).map(\.points) == [24])
+        #expect(again.bestHands(for: .hongKong).map(\.points) == [3])
+        #expect(again.bestHands(for: .riichi).isEmpty)
+        again.resetStats()
+        #expect(AppSettings(defaults: defaults).bestHands(for: .chinese).isEmpty, "resetting the statistics clears the best hands too")
+        defaults.removePersistentDomain(forName: name)
+    }
+
+    @Test func aHandThePlayerWinsIsKeptWithItsTilesAndALostOneIsNot() throws {
+        var kept = 0, lost = 0
+        for seed in UInt64(1)...6 {
+            var match = Match(config: MatchConfig(rules: .hongKong, hands: 4), seed: seed)
+            var rng = SeededRNG(seed: seed)
+            for _ in 0..<4 {
+                while match.game.phase != .finished {
+                    let seat = try #require(match.game.seatsToAct.first)
+                    _ = try match.game.apply(Bot(level: .expert).decide(match.game, seat: seat, rng: &rng), by: seat)
+                }
+                let result = try #require(match.game.result)
+                let hand = BestHand(winning: result, seat: 0, rules: .hongKong, names: match.config.names)
+                if result.winner == 0 {
+                    kept += 1
+                    let hand = try #require(hand)
+                    #expect(hand.sheet.won && hand.sheet.seat == 0)
+                    #expect(hand.points == result.points && hand.collected == result.payments[0])
+                    #expect(hand.collected > 0)
+                    #expect(hand.from == result.loser.map { match.config.names[$0] })
+                    #expect(hand.sheet.groups.flatMap(\.tiles).count >= 14)
+                } else {
+                    lost += 1
+                    #expect(hand == nil)
+                }
+                match.recordResult()
+                match.startNextHand()
+            }
+        }
+        #expect(kept > 0 && lost > 0)
+    }
 }

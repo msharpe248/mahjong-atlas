@@ -27,7 +27,9 @@ public struct RootView: View {
                 case .help: HelpView()
                 case .reference: ReferenceView(rules: app.session?.config.rules ?? app.settings.config.rules)
                 case .tiles: TileGuideView()
-                case .scores: ScoresView()
+                case .hands: HandsView()
+                case .breakdown: LatestBreakdown()
+                case .statistics: StatisticsView()
                 case .settings: SettingsView()
                 }
             }
@@ -54,6 +56,19 @@ private struct SheetContainer<Content: View>: View {
         #if os(macOS)
         .frame(minWidth: 560, idealWidth: 640, minHeight: 520, idealHeight: 640)
         #endif
+    }
+}
+
+/// The breakdown of the hand that has just finished, opened from the result card.
+private struct LatestBreakdown: View {
+    @Environment(AppModel.self) private var app
+
+    var body: some View {
+        if let session = app.session, let record = session.match.history.last {
+            BreakdownView(record: record, rules: session.rules, seats: Seats(names: session.match.config.names, seat: session.seat))
+        } else {
+            HandsView()
+        }
     }
 }
 
@@ -100,8 +115,8 @@ struct HomeView: View {
                         HomeButton(title: "How to Play", subtitle: "Rules, scoring and controls", icon: "book.fill") {
                             app.sheet = .help
                         }
-                        HomeButton(title: "Scores", subtitle: "Your results so far", icon: "chart.bar.fill") {
-                            app.sheet = .scores
+                        HomeButton(title: "Statistics", subtitle: "Your results and your best hands", icon: "chart.bar.fill") {
+                            app.sheet = .statistics
                         }
                         HomeButton(title: "Settings", subtitle: "Themes, tile sets and play options", icon: "gearshape.fill") {
                             app.sheet = .settings
@@ -263,12 +278,15 @@ public struct MahjongCommands: Commands {
                 .keyboardShortcut("s", modifiers: [.command, .shift])
                 .disabled(app.session == nil)
             Divider()
-            Button("Scores") { app.sheet = .scores }
+            Button("Hands") { app.sheet = .hands }
                 .keyboardShortcut("1")
+                .disabled(app.session == nil)
             Button("Winning Hands") { app.sheet = .reference }
                 .keyboardShortcut("2")
             Button("Tile Guide") { app.sheet = .tiles }
                 .keyboardShortcut("3")
+            Button("Statistics") { app.sheet = .statistics }
+                .keyboardShortcut("4")
             Divider()
             Button("Leave Table") { app.leaveTable() }
                 .disabled(app.session == nil)

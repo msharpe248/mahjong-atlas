@@ -70,6 +70,48 @@ public struct RuleStats: Codable, Sendable, Equatable {
     public var totalScore = 0
 }
 
+/// One of the player's best winning hands under a rule set, kept with everything needed to
+/// show it again: the tiles set by set and what each line scored.
+public struct BestHand: Codable, Sendable, Identifiable, Equatable {
+    public var id = UUID()
+    public var date: Date
+    public var rules: RuleSet
+    /// What the hand was worth, in the rules' own unit, and what was collected for it.
+    public var points: Int
+    public var collected: Int
+    public var headline: String
+    public var sheet: HandSheet
+    /// Who threw the winning tile, if anyone did.
+    public var from: String?
+
+    public init(date: Date, rules: RuleSet, points: Int, collected: Int, headline: String, sheet: HandSheet, from: String?) {
+        self.date = date
+        self.rules = rules
+        self.points = points
+        self.collected = collected
+        self.headline = headline
+        self.sheet = sheet
+        self.from = from
+    }
+
+    /// The hand `seat` won in `result`, if they did win it and its tiles were kept.
+    public init?(winning result: HandResult, seat: Seat, rules: RuleSet, names: [String], date: Date = Date()) {
+        guard let sheet = result.sheets?.first(where: { $0.seat == seat && $0.won }) else { return nil }
+        self.init(date: date, rules: rules, points: sheet.value ?? result.points, collected: result.payments[seat],
+                  headline: sheet.headline ?? result.headline, sheet: sheet,
+                  from: result.loser.flatMap { names.indices.contains($0) ? names[$0] : nil })
+    }
+
+    /// How many hands are kept for each rule set.
+    public static let kept = 10
+
+    /// Whether this hand ranks above `other`: worth more, or collected more for the same
+    /// worth. Between equals the earlier hand keeps its place.
+    public func ranksAbove(_ other: BestHand) -> Bool {
+        (points, collected) > (other.points, other.collected)
+    }
+}
+
 /// Everything the player can configure, saved in UserDefaults.
 @MainActor @Observable
 public final class AppSettings {
@@ -92,6 +134,7 @@ public final class AppSettings {
         var falseCallPenalty = false
         var config = MatchConfig(rules: .chinese)
         var stats: [String: RuleStats] = [:]
+        var best: [String: [BestHand]] = [:]
 
         init() {}
 
@@ -120,6 +163,7 @@ public final class AppSettings {
             falseCallPenalty = read(.falseCallPenalty, falseCallPenalty)
             config = read(.config, config)
             stats = read(.stats, stats)
+            best = read(.best, best)
         }
     }
 
@@ -181,8 +225,23 @@ public final class AppSettings {
         save()
     }
 
+    /// The player's best winning hands under `rules`, best first.
+    public func bestHands(for rules: RuleSet) -> [BestHand] { stored.best[rules.rawValue] ?? [] }
+
+    /// Puts a winning hand among the best if it belongs there, and drops whatever falls off the end.
+    public func recordBest(_ hand: BestHand) {
+        var list = bestHands(for: hand.rules)
+        let place = list.firstIndex { hand.ranksAbove($0) } ?? list.count
+        guard place < BestHand.kept else { return }
+        list.insert(hand, at: place)
+        stored.best[hand.rules.rawValue] = Array(list.prefix(BestHand.kept))
+        save()
+    }
+
+    /// Clears the statistics and the best hands.
     public func resetStats() {
         stored.stats = [:]
+        stored.best = [:]
         save()
     }
 }

@@ -1097,7 +1097,7 @@ struct BannerView: View {
     }
 }
 
-/// The table's menu: rules, winning hands, scores and settings without leaving the game.
+/// The table's menu: rules, winning hands, the hands played so far and settings without leaving the game.
 private struct TableMenu: View {
     @Environment(\.look) private var look
     @Environment(AppModel.self) private var app
@@ -1109,7 +1109,7 @@ private struct TableMenu: View {
             Button("Winning Hands", systemImage: "list.star") { app.sheet = .reference }
             Button("Tile Guide", systemImage: "character.book.closed") { app.sheet = .tiles }
             Button("How to Play", systemImage: "book") { app.sheet = .help }
-            Button("Scores", systemImage: "chart.bar") { app.sheet = .scores }
+            Button("Hands", systemImage: "list.number") { app.sheet = .hands }
             Button("Settings", systemImage: "gearshape") { app.sheet = .settings }
             Divider()
             Toggle("Numbers on Tiles", systemImage: "textformat.123", isOn: $settings.showIndices)

@@ -42,7 +42,7 @@ as one purchase. Set your development team on both targets before archiving; the
 Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|british|filipino|indian|australian|american` deals immediately,
 `--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,
 `--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
-`--sheet newGame|help|reference|tiles|scores|settings` opens a screen, `--rule <option>` switches on
+`--sheet newGame|help|reference|tiles|hands|breakdown|statistics|settings` opens a screen, `--rule <option>` switches on
 one of the rule set's options for the demo (for example `--rule filipinoJoker`; it can be repeated),
 `--goulash` deals a British or Australian goulash, `--joker-on-table` opens an Indian hand at a turn where a joker
 can be taken back from the table (`DemoScenes`), `--pause-at <n>` stops `--autoplay` at your turn once
@@ -147,6 +147,14 @@ ways up.
   tile sets. Swapping in a new card means supplying a new `CardDefinition`; nothing else changes.
 - `Bot` chooses actions for the computer players at three skill levels. `Coach` reuses the expert
   bot for hints.
+- A finished hand keeps its own breakdown in its `HandResult`: a `HandSheet` for each player (the
+  tiles set by set, as the scorer read them through `HandScore.reading`, with the points or fu a
+  set scores by itself) and a list of `Transfer`s, one for each payment with what it was for.
+  The payments are still worked out where they always were; the list is kept only when it adds
+  up to exactly what was paid, so a hand saved by an earlier version simply shows no list.
+  `HandBreakdown.swift` (in MahjongUI) draws it: the Breakdown and Hands pages on the result
+  card, and Statistics on the home screen, which also keeps the player's ten best hands under
+  each rule set (`BestHand`, saved with the settings).
 - `GameSession` (in MahjongUI) drives a match on screen. It feeds actions into `Game` exactly as
   a network peer would, which is the seam for adding multiplayer later.
 

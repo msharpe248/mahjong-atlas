@@ -228,9 +228,55 @@ final class MahjongUITests: XCTestCase {
         let faan = app.staticTexts.matching(NSPredicate(format: "label CONTAINS ' faan '")).firstMatch.exists
         XCTAssertTrue(wall || faan, "A won hand is described in faan")
         attach(app, "hong-kong-result")
-        // The scoring table for these rules is the one the reference opens on.
-        app.buttons["Scores"].tap()
-        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'This match — Hong Kong'")).firstMatch.waitForExistence(timeout: 5))
+        // The match so far, hand by hand, and from there the breakdown of the hand.
+        app.buttons["Hands"].tap()
+        XCTAssertTrue(app.navigationBars["Hands"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH[c] 'This match — Hong Kong'")).firstMatch.waitForExistence(timeout: 5))
+        attach(app, "hong-kong-hands")
+        app.buttons["hand-1"].tap()
+        XCTAssertTrue(app.navigationBars["Hand 1"].waitForExistence(timeout: 5), "Choosing a hand should open its breakdown")
+        attach(app, "hong-kong-breakdown")
+    }
+
+    @MainActor
+    func testTheBreakdownShowsEveryPlayersHandAndEveryPayment() {
+        let app = launch("--demo", "british", "--seed", "4", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        attach(app, "breakdown-result-card")
+        app.buttons["Breakdown"].tap()
+        XCTAssertTrue(app.navigationBars["Hand 1"].waitForExistence(timeout: 5), "Breakdown should open the hand just finished")
+        attach(app, "breakdown-british-1")
+        // Four players, each with their tiles, and then the payments at the end.
+        let paid = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'How it was paid'")).firstMatch
+        for i in 0..<12 where !paid.exists {
+            app.swipeUp()
+            attach(app, "breakdown-british-\(i + 2)")
+        }
+        XCTAssertTrue(paid.exists, "The breakdown should end with how the hand was paid")
+        app.swipeUp()
+        attach(app, "breakdown-british-paid")
+    }
+
+    @MainActor
+    func testARiichiBreakdownCountsTheFu() {
+        let app = launch("--demo", "riichi", "--seed", "3", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        attach(app, "breakdown-riichi-card")
+        app.buttons["Breakdown"].tap()
+        XCTAssertTrue(app.navigationBars["Hand 1"].waitForExistence(timeout: 5))
+        attach(app, "breakdown-riichi-1")
+        for i in 0..<4 {
+            app.swipeUp()
+            attach(app, "breakdown-riichi-\(i + 2)")
+        }
+    }
+
+    @MainActor
+    func testStatisticsAreOnTheHomeScreen() {
+        let app = launch()
+        button(app, "Statistics").tap()
+        XCTAssertTrue(app.navigationBars["Statistics"].waitForExistence(timeout: 5), "Statistics should open from the home screen")
+        attach(app, "statistics")
     }
 
     @MainActor
@@ -508,7 +554,7 @@ final class MahjongUITests: XCTestCase {
         app.buttons["Deal"].tap()
         XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10), "Dealing should show the table")
 
-        for (item, title) in [("Winning Hands", "Winning Hands"), ("Tile Guide", "Tile Guide"), ("How to Play", "How to Play"), ("Scores", "Scores"), ("Settings", "Settings")] {
+        for (item, title) in [("Winning Hands", "Winning Hands"), ("Tile Guide", "Tile Guide"), ("How to Play", "How to Play"), ("Hands", "Hands"), ("Settings", "Settings")] {
             app.buttons["Menu"].tap()
             let entry = app.buttons[item]
             XCTAssertTrue(entry.waitForExistence(timeout: 5), "\(item) is missing from the table menu")
