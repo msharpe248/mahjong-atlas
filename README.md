@@ -74,7 +74,11 @@ maps the engine's wall array onto the ring, so the wall wears away from the righ
 At a real table the four walls are the same length. On a table that is wider than it is tall
 (an iPad or a Mac window on its side) the walls at the top and bottom are drawn longer and the
 two at the sides shorter (`WallLayout.Sides`): the same stacks in the same order, in a
-rectangle. The height that saves goes to the player at the top. Discards have three styles
+rectangle. The height that saves goes to the player at the top, who has two rows (the name in
+a fixed place, the sets in a row of their own) on any table at least 600 points high. Where
+the system keeps a column down one side of a large screen for the clock, as on the inner
+screen of an iPhone Duo held on its side, the table is laid over the column (`SideStrip`) and
+the two side players start below the clock. Discards have three styles
 (`DiscardStyle`): tidy (`TidyDiscards.swift`: the latest ten loose, or seven on a narrow
 screen, in one row under a chart of the earlier ones with counts), one loose pile, or by
 player. The chart has four rows, three or two, whichever gives the largest tiles: two on a

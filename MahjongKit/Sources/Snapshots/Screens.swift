@@ -85,6 +85,53 @@ import MahjongUI
                 }
             }
         }
+        if which == "all" || which == "duo" {
+            // The inner screen of a folding phone on its side: 951 by 669 points, with a column
+            // 84 points wide down one side that the system keeps for the clock. The table is
+            // laid over the column, so the picture is of the whole screen. The margins at the
+            // top and bottom are not known for certain, so two likely pairs are drawn.
+            let side = CGSize(width: 951, height: 669)
+            let margins: [(String, CGSize, EdgeInsets)] = [
+                ("duo", side, EdgeInsets(top: 0, leading: 0, bottom: 21, trailing: 84)),
+                ("duo-short", side, EdgeInsets(top: 20, leading: 0, bottom: 34, trailing: 84)),
+                ("duo-left", side, EdgeInsets(top: 0, leading: 84, bottom: 21, trailing: 0)),
+                // Held upright the inner screen is a tall table, inside its margins as before.
+                ("duo-upright", CGSize(width: 669, height: 951), EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84)),
+            ]
+            // The fullest table that turns up in a run of deals: the most sets in front of the
+            // player and the one opposite, which is what has to fit.
+            func busiest(_ rules: RuleSet) -> Match {
+                var best = midGame(rules, seed: 1, minDiscards: 55)
+                var most = -1
+                for seed in UInt64(1)...60 {
+                    let match = midGame(rules, seed: seed, minDiscards: 55)
+                    let players = match.game.players
+                    let count = players[0].melds.count * 3 + players[2].melds.count * 2 + players[0].flowers.count
+                    if count > most { (best, most) = (match, count) }
+                }
+                return best
+            }
+            let stages: [(String, Match)] = [
+                ("early", midGame(.chinese, seed: 21, minDiscards: 7)),
+                ("late", midGame(.chinese, seed: 33, minDiscards: 70)),
+                ("busy", busiest(.hongKong)),
+                ("american", midGame(.american, seed: 5, minDiscards: 45)),
+                ("filipino", busiest(.filipino)),
+            ]
+            for (name, screen, edge) in margins {
+                for (stage, match) in stages {
+                    let session = GameSession(match: match, settings: app.settings, persists: false)
+                    let inside = CGSize(width: screen.width - edge.leading - edge.trailing, height: screen.height - edge.top - edge.bottom)
+                    let view = GameView(session: session, margins: edge)
+                        .environment(app)
+                        .frame(width: inside.width, height: inside.height)
+                        .padding(edge)
+                        .frame(width: screen.width, height: screen.height)
+                        .background(Color(red: 0.11, green: 0.33, blue: 0.24))
+                    render(view, to: out + "/\(name)-\(stage).png", scale: 1)
+                }
+            }
+        }
         if which == "all" || which == "styles" {
             // The other ways of laying out the discards.
             let match = midGame(.chinese, seed: 33, minDiscards: 70)

@@ -47,7 +47,14 @@ struct ActionBar: View {
                 HStack(spacing: 8) {
                     prompt
                     Spacer(minLength: 0)
-                    buttons(withSort: true)
+                    if compact {
+                        buttons(withSort: true)
+                    } else {
+                        // On a wide table the buttons are never the ones to be squeezed: the
+                        // prompt wraps, and the player's sets beside the bar are drawn smaller.
+                        HStack(spacing: 8) { buttons(withSort: true) }
+                            .fixedSize()
+                    }
                 }
             }
             if session.advanced {

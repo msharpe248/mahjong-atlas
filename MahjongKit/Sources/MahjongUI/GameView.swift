@@ -8,8 +8,16 @@ public struct GameView: View {
     @Namespace private var tileSpace
     @State private var drag = TableDrag()
     var session: GameSession
+    /// Stands in for the screen's own margins when a picture of the table is drawn off screen.
+    var margins: EdgeInsets?
 
     public init(session: GameSession) { self.session = session }
+
+    /// A table drawn as it would be on a screen with these margins round it.
+    public init(session: GameSession, margins: EdgeInsets) {
+        self.session = session
+        self.margins = margins
+    }
 
     public var body: some View {
         let look = TableLook(theme: app.theme, tiles: app.tileStyle, showIndex: app.settings.showIndices,
@@ -19,13 +27,20 @@ public struct GameView: View {
                              namespace: tileSpace)
         GeometryReader { geo in
             let tall = geo.size.width < 640 && geo.size.height > geo.size.width
+            // A column the system keeps at one side for the clock: the table is laid over it.
+            let strip = tall ? SideStrip.none : SideStrip(size: geo.size, margins: margins ?? geo.safeAreaInsets)
+            let size = CGSize(width: geo.size.width + strip.width, height: geo.size.height)
             ZStack {
                 FeltBackground(theme: look.theme)
                 Group {
-                    if tall { TallTable(session: session, size: geo.size) } else { WideTable(session: session, size: geo.size) }
+                    Group {
+                        if tall { TallTable(session: session, size: size) } else { WideTable(session: session, size: size, strip: strip) }
+                    }
+                    .padding(.top, 4)
+                    BannerView(session: session)
                 }
-                .padding(.top, 4)
-                BannerView(session: session)
+                .padding(.leading, -strip.leading)
+                .padding(.trailing, -strip.trailing)
                 if session.showResult {
                     Color.black.opacity(0.45).ignoresSafeArea()
                         .onTapGesture {}
@@ -43,6 +58,50 @@ public struct GameView: View {
         .sensoryFeedback(.impact(weight: .light), trigger: session.feedbackTick)
         .onAppear { session.start() }
         .onDisappear { session.stop() }
+    }
+}
+
+/// A column down one side of the screen that the system keeps clear for the clock and the
+/// signal marks, as on the inner screen of an iPhone Duo, where it is 84 points wide and the
+/// marks fill only its top. The felt already runs under it; on a table with room to spare the
+/// table does too, keeping clear of the marks, which makes the middle of the table that much
+/// wider.
+///
+/// It is told apart from the margins of an ordinary phone on its side by being on one side
+/// only: those are the same on both sides.
+struct SideStrip: Equatable {
+    /// How far the table reaches past the screen's own margin on each side.
+    var leading: CGFloat = 0
+    var trailing: CGFloat = 0
+    /// The height to keep clear at the top of the table on the strip's side, for the marks.
+    var top: CGFloat = 0
+
+    var width: CGFloat { leading + trailing }
+    var isEmpty: Bool { width == 0 }
+
+    static let none = SideStrip()
+
+    /// The narrowest margin that counts as a strip, beyond the margin on the other side.
+    static let narrowest: CGFloat = 40
+    /// How far down the screen the clock and signal marks reach. Nothing in the system says, so
+    /// this is measured: on the inner screen of an iPhone Duo they end about 110 points down.
+    static let marks: CGFloat = 118
+
+    init() {}
+
+    /// - Parameters:
+    ///   - size: The room inside the screen's margins.
+    ///   - margins: The screen's margins (its safe area).
+    init(size: CGSize, margins: EdgeInsets) {
+        let extra = abs(margins.leading - margins.trailing)
+        let wide = size.width + extra
+        // Only a table with room to spare, and wider than it is tall: there the players at the
+        // sides stand below the marks and the one at the top between them. A phone's outer
+        // screen, or any screen held upright, is left as the system gives it.
+        guard extra >= Self.narrowest, size.height >= 560, wide >= 700, size.height <= wide * 1.1 else { return }
+        if margins.trailing > margins.leading { trailing = extra } else { leading = extra }
+        // The table starts four points below the top margin.
+        top = max(0, Self.marks - margins.top - 4)
     }
 }
 
@@ -77,6 +136,8 @@ private struct ArrowKeys: ViewModifier {
 private struct WideTable: View {
     var session: GameSession
     var size: CGSize
+    /// A column at the side of the screen that the table has been laid over.
+    var strip = SideStrip.none
 
     var body: some View {
         // A table with room to spare (a Mac window or an iPad, never a phone): everything grows
@@ -91,6 +152,10 @@ private struct WideTable: View {
         // Tall enough for the players at the top and bottom to have their sets in a row of
         // their own, on the table side of their tiles. Everything but a short Mac window.
         let stacked = roomy && size.height >= 700
+        // The player at the top has two rows a little sooner than the one at the bottom, whose
+        // tiles are larger: a short iPad or Mac window, and the inner screen of a folding phone.
+        // The name then keeps its place and the sets have a row of their own.
+        let tiered = roomy && size.height >= 600
         // A wide table (an iPad or a Mac window on its side): the wall is a rectangle, wider
         // than it is tall, and the height that saves goes to the player at the top.
         let spacious = stacked && !upright
@@ -106,15 +171,18 @@ private struct WideTable: View {
                 TopOpponent(session: session, seat: 2, width: size.width - 16, scale: scale * 1.1 * lift, stacked: true)
             }
             HStack(alignment: .top, spacing: 6) {
-                SideOpponent(session: session, seat: 3, width: side, scale: scale, beside: roomy, lift: upright ? 1.15 : 1)
+                // Both side players start below the clock when it is on one side, to match.
+                SideOpponent(session: session, seat: 3, width: side, scale: scale, beside: roomy, lift: upright ? 1.15 : 1,
+                             top: strip.top)
                 VStack(spacing: 4) {
                     if !upright {
-                        TopOpponent(session: session, seat: 2, width: middle, scale: roomy ? scale * 1.1 : 1, stacked: stacked,
+                        TopOpponent(session: session, seat: 2, width: middle, scale: roomy ? scale * 1.1 : 1, stacked: tiered,
                                     spacious: spacious)
                     }
                     TableCenter(session: session, roomy: roomy, scale: scale)
                 }
-                SideOpponent(session: session, seat: 1, width: side, scale: scale, beside: roomy, lift: upright ? 1.15 : 1)
+                SideOpponent(session: session, seat: 1, width: side, scale: scale, beside: roomy, lift: upright ? 1.15 : 1,
+                             top: strip.top)
             }
             .frame(maxHeight: .infinity)
             HumanArea(session: session, tileWidth: handWidth, rows: 1, tableWidth: size.width, setsAbove: stacked,
@@ -324,10 +392,17 @@ private struct SideOpponent: View {
     var beside = true
     /// Enlarges the concealed tiles where the strip is tall (an iPad held upright).
     var lift: CGFloat = 1
+    /// Height to leave empty above the name, where the screen shows the clock in that corner.
+    var top: CGFloat = 0
 
     var body: some View {
         GeometryReader { geo in
-            if beside { edged(geo.size.height) } else { narrow(geo.size.height) }
+            if beside {
+                edged(max(120, geo.size.height - top))
+                    .frame(height: geo.size.height, alignment: .bottom)
+            } else {
+                narrow(geo.size.height)
+            }
         }
         .frame(width: width)
     }
@@ -625,12 +700,16 @@ private struct HumanArea: View {
             }
             HelperStrip(session: session)
             if rows == 1 {
-                HStack(alignment: .bottom, spacing: 10) {
-                    TableMenu(session: session)
-                    PlayerBadge(session: session, seat: session.seat, scale: setsAbove ? 1.2 : 1)
-                    if !setsAbove { MeldRow(player: p, width: tileWidth * 0.6) }
-                    Spacer(minLength: 4)
-                    ActionBar(session: session, compact: false, sort: tableWidth >= 900 ? .labelled : .icon)
+                if setsAbove || (p.melds.isEmpty && p.flowers.isEmpty) {
+                    controls(p, sets: nil)
+                } else {
+                    // The sets share the row with the buttons, and it is the sets that give way:
+                    // they are drawn smaller until the buttons and the prompt have the room they
+                    // need, and as a last resort they scroll.
+                    ViewThatFits(in: .horizontal) {
+                        ForEach(Self.setSizes, id: \.self) { controls(p, sets: tileWidth * $0) }
+                        controls(p, sets: tileWidth * (Self.setSizes.last ?? 0.3), scrolling: true)
+                    }
                 }
             } else {
                 HStack(alignment: .center, spacing: 8) {
@@ -641,6 +720,29 @@ private struct HumanArea: View {
                 ActionBar(session: session, compact: true, sort: .icon)
             }
             HandView(session: session, tileWidth: tileWidth, rows: rows)
+        }
+    }
+
+    /// The sizes tried for sets that share the row with the buttons, as fractions of a hand
+    /// tile, largest first.
+    static let setSizes: [CGFloat] = [0.6, 0.52, 0.45, 0.38, 0.32]
+
+    /// The row of controls on a wide table: the menu, the player's name, their sets where they
+    /// are not in a row of their own, and the buttons, which keep their full width.
+    private func controls(_ p: PlayerState, sets: CGFloat?, scrolling: Bool = false) -> some View {
+        HStack(alignment: .bottom, spacing: 10) {
+            TableMenu(session: session)
+            PlayerBadge(session: session, seat: session.seat, scale: setsAbove ? 1.2 : 1)
+                .fixedSize()
+            if let sets {
+                if scrolling {
+                    ScrollView(.horizontal, showsIndicators: false) { MeldRow(player: p, width: sets) }
+                } else {
+                    MeldRow(player: p, width: sets)
+                }
+            }
+            Spacer(minLength: 4)
+            ActionBar(session: session, compact: false, sort: tableWidth >= 900 ? .labelled : .icon)
         }
     }
 }

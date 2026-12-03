@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import Testing
 import MahjongCore
 @testable import MahjongUI
@@ -278,5 +279,41 @@ import MahjongCore
         #expect(old.discardStyle == .byPlayer)
         old.discardStyle = .pile
         #expect(AppSettings(defaults: defaults).discardStyle == .pile)
+    }
+
+    // MARK: - A column kept for the clock
+
+    /// The inner screen of an iPhone Duo on its side: 951 by 669, with an 84-point column down
+    /// one side for the clock. The table is laid over the column and stays clear of the clock.
+    @Test func theTableIsLaidOverAColumnKeptForTheClock() {
+        let inside = CGSize(width: 867, height: 648)
+        let right = SideStrip(size: inside, margins: EdgeInsets(top: 0, leading: 0, bottom: 21, trailing: 84))
+        #expect(right.trailing == 84 && right.leading == 0)
+        #expect(right.width == 84)
+        #expect(right.top >= 110, "the side players start below the clock and the signal marks")
+        // Turned the other way round, the column is on the left.
+        let left = SideStrip(size: inside, margins: EdgeInsets(top: 0, leading: 84, bottom: 21, trailing: 0))
+        #expect(left.leading == 84 && left.trailing == 0)
+        // A margin at the top is already clear of some of the clock's height.
+        let lower = SideStrip(size: CGSize(width: 867, height: 615), margins: EdgeInsets(top: 20, leading: 0, bottom: 34, trailing: 84))
+        #expect(lower.top == right.top - 20)
+        // The other side's margin is matched, not ignored.
+        let both = SideStrip(size: inside, margins: EdgeInsets(top: 0, leading: 10, bottom: 21, trailing: 84))
+        #expect(both.trailing == 74)
+    }
+
+    @Test func otherScreensKeepTheirMargins() {
+        // A phone on its side has the same margin on both sides.
+        #expect(SideStrip(size: CGSize(width: 750, height: 381), margins: EdgeInsets(top: 0, leading: 62, bottom: 21, trailing: 62)).isEmpty)
+        // An iPad and a Mac window have none.
+        #expect(SideStrip(size: CGSize(width: 1210, height: 790), margins: EdgeInsets(top: 24, leading: 0, bottom: 20, trailing: 0)).isEmpty)
+        #expect(SideStrip(size: CGSize(width: 1240, height: 820), margins: EdgeInsets()).isEmpty)
+        // The Duo's outer screen has the column, but not the room: upright and on its side.
+        #expect(SideStrip(size: CGSize(width: 382, height: 644), margins: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84)).isEmpty)
+        #expect(SideStrip(size: CGSize(width: 594, height: 445), margins: EdgeInsets(top: 0, leading: 0, bottom: 21, trailing: 84)).isEmpty)
+        // Its inner screen held upright is a tall table, which is left alone.
+        #expect(SideStrip(size: CGSize(width: 585, height: 917), margins: EdgeInsets(top: 0, leading: 0, bottom: 34, trailing: 84)).isEmpty)
+        // A few points' difference between the sides is not a column.
+        #expect(SideStrip(size: CGSize(width: 900, height: 640), margins: EdgeInsets(top: 0, leading: 0, bottom: 0, trailing: 20)).isEmpty)
     }
 }
