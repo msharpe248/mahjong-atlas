@@ -104,6 +104,36 @@ import Testing
         #expect(game.aimed(.named("All Pungs"), for: 0) == nil)
     }
 
+    /// The human holds six pairs and East. Each of the others throws an East, and then the
+    /// human draws West: two singles, either of which could make the seventh pair.
+    func sixPairsAndTwoSingles() throws -> Game {
+        let filler = TileFace.parse("147m 258p 369s ESWN")
+        var game = Game(rules: .chinese, hands: [TileFace.parse("1199m 3399p 2288s E"), filler, filler, filler],
+                        wall: TileFace.parse("9p 9p 9p 9p W 1p 1p 1p"), dealer: 1)
+        let east = TileFace.parse("E")[0]
+        for seat in 1...3 {
+            let tile = try #require(game.players[seat].hand.first { $0.face == east })
+            try game.apply(.discard(tile.id), by: seat)
+            while game.phase == .claims, let asked = game.seatsToAct.first { try game.apply(.claim(.pass), by: asked) }
+        }
+        #expect(game.phase == .turn && game.current == 0)
+        return game
+    }
+
+    @Test func ofTwoTilesThatWouldDoTheOneStillToBeFoundIsKept() throws {
+        let game = try sixPairsAndTwoSingles()
+        let hand = game.players[0].hand
+        let east = try #require(hand.first { $0.face == TileFace.parse("E")[0] })
+        let west = try #require(hand.first { $0.face == TileFace.parse("W")[0] })
+        #expect(game.lastDrawnID == west.id)
+        let aimed = try #require(game.aimed(.named("Seven Pairs"), for: 0))
+        #expect(aimed.layout.away == 1)
+        // Every other East has been thrown, so East can never be paired. West still can.
+        #expect(aimed.spare == [east.id], "the single with no copies left is the one to let go")
+        #expect(aimed.wanted == [AimedHand.Wanted(face: west.face, unseen: 3)])
+        #expect(Coach.suggestion(game, seat: 0, aim: .named("Seven Pairs")) == .discard(east.id))
+    }
+
     @Test func theAimIsSavedWithTheMatchAndEndsWithTheHand() throws {
         var match = Match(config: MatchConfig(rules: .chinese, hands: 2), seed: 5)
         // A match saved before a hand could be aimed for.

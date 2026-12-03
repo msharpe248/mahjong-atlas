@@ -152,7 +152,9 @@ extension ChineseBrain {
                     groups.append(HandLayout.Group(word: "pair", slots: [.held(TileFace(index: i)), .held(TileFace(index: i))]))
                 }
                 // A pair needs a tile of a kind not already paired: that is how the count is made.
-                var singles = (0..<34).filter { s.counts[$0] == 1 }
+                // Any single will do, so where there are more than are wanted, the ones kept
+                // are those with the most copies still to be seen.
+                var singles = (0..<34).filter { s.counts[$0] == 1 }.sorted(by: livelier)
                 while pairs < 7 {
                     if let i = singles.first {
                         singles.removeFirst(); c[i] -= 1
@@ -204,6 +206,12 @@ extension ChineseBrain {
         for i in 0..<34 { left[i] -= s.counts[i] - c[i] }
         layout.spare = (0..<34).flatMap { Array(repeating: TileFace(index: $0), count: max(0, left[$0])) } + wilds.dropFirst(wildsUsed)
         return layout
+    }
+
+    /// Of two tiles that would serve a hand equally, the one to keep: the one with more copies
+    /// the player has not yet seen, and of two alike in that, the lower.
+    func livelier(_ a: Int, _ b: Int) -> Bool {
+        unseen[a] != unseen[b] ? unseen[a] > unseen[b] : a < b
     }
 
     /// The parts of `need` sets and a pair made from `c`, nearest first: whole sets, sets with
@@ -263,7 +271,9 @@ extension ChineseBrain {
         }
         if let pair = reading.pair {
             groups.append(HandLayout.Group(word: "pair", slots: [.held(face(pair)), .held(face(pair))]))
-        } else if let i = seed() {
+        } else if let i = (0..<34).filter({ c[$0] > 0 }).min(by: livelier) {
+            // Any tile left over can grow into the pair: the one with most copies still unseen.
+            c[i] -= 1
             groups.append(HandLayout.Group(word: "pair", slots: [.held(face(i)), .missing(face(i))]))
         } else {
             groups.append(HandLayout.Group(word: "pair", slots: [.blank, .blank]))
@@ -324,7 +334,8 @@ extension ChineseBrain {
         }
         if let p = pair {
             groups.append(HandLayout.Group(word: p[0] == p[1] ? "pair" : "knit pair", slots: inOrder(p).map { .held(face($0)) }))
-        } else if let i = seed() {
+        } else if let i = (0..<34).filter({ c[$0] > 0 }).min(by: livelier) {
+            c[i] -= 1
             groups.append(HandLayout.Group(word: "pair", slots: [.held(face(i)), .missing(face(i))]))
         } else {
             groups.append(HandLayout.Group(word: "pair", slots: [.blank, .blank]))
