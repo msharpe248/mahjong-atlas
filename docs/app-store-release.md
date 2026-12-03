@@ -230,7 +230,7 @@ For the Mac, use the scheme `Mahjong Mac` and the destination `generic/platform=
 sending it, or `upload` to send it to App Store Connect. An upload needs the app record of
 section 3 to exist first.
 
-Uploaded so far, both apps each time, on 2 December 2026:
+Uploaded so far, both apps each time, on 2 December 2026 unless a row says otherwise:
 
 | Build | Commit tagged | What changed |
 | --- | --- | --- |
@@ -238,6 +238,7 @@ Uploaded so far, both apps each time, on 2 December 2026:
 | 1.0 (2) | `build-1.0-2` | Findings from trying build 1 on a phone: tiles can be dragged between the two rows of the hand without being thrown, the phone's loose discards are one row of seven, every hand in the closest-hands strip opens laid out with your tiles, and the table says when your call for a discard lost to another player's. |
 | 1.0 (3) | `build-1.0-3` | A table on its side: on a phone the side players' names sit down the sides with their tiles and the chart of discards is two rows the width of the table, with the loose discards in a row beneath; on an iPad or a Mac the wall is a rectangle, the chart has three rows and the player at the top has more room. A new shuffle and tile slide, and the players say Chow, Pung, Kong, Flower and Mahjong aloud, with a voice to choose for each player in Settings. |
 | 1.0 (4) | `build-1.0-4` | A new shuffle and tile slide, edited from a recording of real tiles (CC0; see `docs/sound-files.md`, Provenance). Nothing else changed. |
+| 1.0 (5) | `build-1.0-5` | An iPhone Duo opened and held on its side: the table is laid over the column the system keeps for the clock, the chart of discards has three rows, and the player at the top has two rows with the name in a fixed place (also on a short Mac window). The Sort, Hint and Discard buttons keep their width when your own sets share their row. Uploaded on 3 December 2026; the open Duo was checked in off-screen pictures only, not on its screen. |
 
 Choose the newest build in each version page's *Build* box before submitting. The archives are
 in Xcode's Organizer (*Window → Organizer*); keep them, because they hold the symbols needed to
