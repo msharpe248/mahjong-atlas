@@ -768,7 +768,8 @@ struct HandView: View {
                 HStack(spacing: 1.5) {
                     ForEach(tiles.dropFirst(row * perRow).prefix(perRow)) { tile in
                         HandTile(session: session, tile: tile, width: tileWidth,
-                                 index: places[tile.id] ?? 0, count: tiles.count, perRow: perRow, rows: rows)
+                                 index: places[tile.id] ?? 0, count: tiles.count, perRow: perRow, rows: rows,
+                                 drawn: rows == 1 ? drawn.flatMap { places[$0] } : nil)
                             .padding(.leading, tile.id == drawn && rows == 1 ? tileWidth * 0.3 : 0)
                     }
                 }
@@ -790,6 +791,8 @@ private struct HandTile: View {
     var count: Int
     var perRow: Int
     var rows: Int
+    /// Where the tile just drawn is, if it is set apart from the rest.
+    var drawn: Int?
     @Environment(TableDrag.self) private var table
     @State private var drag: CGSize = .zero
     @State private var hovering = false
@@ -798,6 +801,11 @@ private struct HandTile: View {
         let selected = session.selection.contains(tile.id)
         let hinted = session.hintTileIDs.contains(tile.id)
         let lift: CGFloat = selected ? -width * 0.28 : (hovering ? -width * 0.08 : 0)
+        let hand = HandDrop.Hand(index: index, count: count, perRow: perRow, rows: rows, tile: width,
+                                 rowPitch: TileView.height(for: width) + 4, frame: table.handFrame, drawn: drawn)
+        // While another tile is carried along the hand, this one stands aside to show where it would go.
+        let aside = table.carried.map { HandDrop.aside(from: $0.from, to: $0.to, hand: hand) } ?? CGSize.zero
+        let settle = HandDrop.settle(tile.id)
         Piece(tile: tile, width: width)
             .overlay {
                 if hinted {
@@ -816,7 +824,9 @@ private struct HandTile: View {
                 }
             }
             .shadow(color: .black.opacity(selected ? 0.35 : 0.18), radius: selected ? 5 : 1.5, y: selected ? 4 : 1)
-            .offset(x: drag.width, y: lift + drag.height)
+            // Roughly in line, as a person sets tiles down.
+            .rotationEffect(.degrees(settle.angle))
+            .offset(x: drag.width + aside.width + settle.x * width, y: lift + drag.height + aside.height + settle.y * width)
             .zIndex(drag == .zero ? 0 : 10)
             .onHover { hovering = $0 }
             .onTapGesture { session.tap(tile.id) }
@@ -827,26 +837,29 @@ private struct HandTile: View {
                 DragGesture(minimumDistance: 8, coordinateSpace: .named(TableDrag.space))
                     .onChanged { value in
                         drag = value.translation
+                        let over = table.pileFrame.contains(value.location)
                         if session.mode == .discard {
                             table.active = true
-                            table.overPile = table.pileFrame.contains(value.location)
+                            table.overPile = over
                         }
+                        // Over the discards there is nowhere in the hand it is going.
+                        table.carry(tile.id, from: index, to: over ? index : HandDrop.place(translation: value.translation, location: value.location, hand: hand))
                     }
                     .onEnded { value in
-                        let hand = HandDrop.Hand(index: index, count: count, perRow: perRow, rows: rows, tile: width,
-                                                 rowPitch: TileView.height(for: width) + 4, frame: table.handFrame)
                         let drop = HandDrop.decide(translation: value.translation, location: value.location,
                                                    predicted: value.predictedEndLocation, pile: table.pileFrame,
                                                    hand: hand, canDiscard: session.mode == .discard)
-                        table.end()
-                        withAnimation(.snappy(duration: 0.2)) { drag = .zero }
-                        switch drop {
-                        case .discard: session.discard(tile.id)
-                        case .move(let by): session.move(tile.id, by: by)
-                        case .nothing: break
+                        // The tiles that stood aside are already where the move leaves them. Closing
+                        // the gap and re-ordering the hand in one animation keeps them still.
+                        withAnimation(HandDrop.slide) {
+                            drag = .zero
+                            table.end()
+                            if case .move(let by) = drop { session.move(tile.id, by: by, animated: false) }
                         }
+                        if drop == .discard { session.discard(tile.id) }
                     }
             )
+            .animation(HandDrop.slide, value: aside)
             .animation(.snappy(duration: 0.18), value: selected)
             .animation(.snappy(duration: 0.18), value: hovering)
             // One element a tile, whatever is drawn over it: the star on a joker would

@@ -68,4 +68,77 @@ import Testing
         #expect(drop(9, by: CGSize(width: 0, height: -73), carriesOn: CGSize(width: 0, height: -260), rows: 1) == .discard)
         #expect(drop(9, by: CGSize(width: 103, height: 0), rows: 1) == .move(by: 2))
     }
+
+    // MARK: The gap that shows where a carried tile will go
+
+    @Test func theHandOpensAGapExactlyWhereLettingGoWouldPutTheTile() {
+        // Wherever the tile is held along its row, the place shown is the place it is moved to.
+        for index in [0, 2, 6, 9, 13] {
+            for step in -40...40 {
+                let t = CGSize(width: CGFloat(step) * 9, height: 3)
+                let start = centre(index)
+                let end = CGPoint(x: start.x + t.width, y: start.y + t.height)
+                let shown = HandDrop.place(translation: t, location: end, hand: hand(index))
+                let done = HandDrop.decide(translation: t, location: end, predicted: end, pile: pile, hand: hand(index), canDiscard: true)
+                #expect(done == (shown == index ? .nothing : .move(by: shown - index)), "tile \(index) held \(t.width) along")
+            }
+        }
+        // The same when it is carried to the other row.
+        let t = CGSize(width: 103, height: -70), start = centre(9)
+        #expect(HandDrop.place(translation: t, location: CGPoint(x: start.x + t.width, y: start.y + t.height), hand: hand(9)) == 4)
+    }
+
+    @Test func aTileCarriedAlongItsRowStopsAtTheEndOfTheRow() {
+        // It used to run on into the other row.
+        #expect(drop(2, by: CGSize(width: 900, height: 0)) == .move(by: 4))
+        #expect(drop(9, by: CGSize(width: -900, height: 0)) == .move(by: -2))
+    }
+
+    @Test func theTilesInBetweenStandAsideByOnePlace() {
+        let pitch: CGFloat = 51.5
+        func aside(_ index: Int, from: Int, to: Int, rows: Int = 1) -> CGSize {
+            HandDrop.aside(from: from, to: to, hand: hand(index, rows: rows))
+        }
+        // Carried to the right: the tiles passed over each move one place left.
+        #expect((0..<14).map { aside($0, from: 2, to: 5).width } == [0, 0, 0, -pitch, -pitch, -pitch, 0, 0, 0, 0, 0, 0, 0, 0])
+        // Carried to the left: they move one place right.
+        #expect((0..<14).map { aside($0, from: 5, to: 2).width } == [0, 0, pitch, pitch, pitch, 0, 0, 0, 0, 0, 0, 0, 0, 0])
+        // Held over its own place, nothing moves.
+        #expect((0..<14).allSatisfy { aside($0, from: 4, to: 4) == .zero })
+        // In two rows, the first tile of the lower row goes up to the end of the upper one.
+        #expect(aside(7, from: 2, to: 9, rows: 2) == CGSize(width: 6 * pitch, height: -rowPitch))
+        #expect(aside(6, from: 9, to: 2, rows: 2) == CGSize(width: -6 * pitch, height: rowPitch))
+    }
+
+    @Test func theTileJustDrawnTakesItsSpaceWithIt() {
+        // One row of fourteen with the drawn tile last, set a little apart.
+        var last = hand(13, rows: 1)
+        last.drawn = 13
+        let pitch: CGFloat = 51.5, apart = last.apart
+        func aside(_ index: Int, from: Int, to: Int) -> CGFloat {
+            var h = hand(index, rows: 1)
+            h.drawn = 13
+            return HandDrop.aside(from: from, to: to, hand: h).width
+        }
+        // Carrying the drawn tile to the middle: the tiles it passes move right by a place and by its space.
+        #expect((0..<13).map { aside($0, from: 13, to: 5) } == [0, 0, 0, 0, 0] + [CGFloat](repeating: pitch + apart, count: 8))
+        // Carrying another tile past it: the drawn tile moves left one place and keeps its space.
+        #expect(aside(13, from: 3, to: 13) == -pitch)
+        #expect(aside(12, from: 3, to: 13) == -pitch)
+        // The tile before it, carried right, has further to go than one place to get past it:
+        // the drawn tile's space lies in between.
+        var before = hand(12, rows: 1)
+        before.drawn = 13
+        #expect(HandDrop.place(translation: CGSize(width: 31, height: 0), location: .zero, hand: before) == 12)
+        #expect(HandDrop.place(translation: CGSize(width: 36, height: 0), location: .zero, hand: before) == 13)
+        // The drawn tile itself takes its space along, so the next place is one place away.
+        #expect(HandDrop.place(translation: CGSize(width: -32, height: 0), location: .zero, hand: last) == 12)
+    }
+
+    @Test func tilesInTheHandAreSetDownRoughlyInLine() {
+        let all = (0..<152).map(HandDrop.settle)
+        #expect(all.allSatisfy { abs($0.angle) <= 1.6 && abs($0.x) <= 0.012 && abs($0.y) <= 0.027 }, "a slight tilt and nudge, no more")
+        #expect(Set(all.map(\.angle)).count > 5 && Set(all.map(\.y)).count > 4, "and not the same for every tile")
+        #expect(HandDrop.settle(40).angle == HandDrop.settle(40).angle, "a tile keeps its own")
+    }
 }

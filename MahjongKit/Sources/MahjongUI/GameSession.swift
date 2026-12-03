@@ -646,12 +646,18 @@ public final class GameSession {
     }
 
     /// Moves a tile to a new position in the hand and switches off automatic sorting.
-    public func move(_ id: Int, by positions: Int) {
+    /// - Parameter animated: `false` when the caller is already animating the change.
+    public func move(_ id: Int, by positions: Int, animated: Bool = true) {
         guard let from = order.firstIndex(of: id), positions != 0 else { return }
         let to = min(max(from + positions, 0), order.count - 1)
         guard to != from else { return }
         if settings.autoSort { settings.autoSort = false }
-        withAnimation(.snappy(duration: 0.25)) {
+        if animated {
+            withAnimation(.snappy(duration: 0.25)) {
+                order.remove(at: from)
+                order.insert(id, at: to)
+            }
+        } else {
             order.remove(at: from)
             order.insert(id, at: to)
         }

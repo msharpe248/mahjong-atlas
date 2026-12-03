@@ -130,6 +130,37 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testATileHeldOverTheHandLandsInTheGapThatOpened() {
+        let app = launch("--demo", "chinese", "--seed", "7")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+
+        let before = labels(tiles)
+        let first = tiles.element(boundBy: 0)
+        // The tiles are still arriving from the deal for a moment: wait until they are at rest.
+        var last = CGRect.null
+        for _ in 0..<20 where first.frame != last || last.width < 20 {
+            last = first.frame
+            usleep(400_000)
+        }
+        // From one tile to the next, measured between the tiles themselves.
+        let pitch = tiles.element(boundBy: 1).frame.midX - first.frame.midX
+        XCTAssertGreaterThan(pitch, 20, "The tiles should be side by side")
+        // Carried three places along and held there: the three tiles passed over stand aside,
+        // and letting go puts the tile in the gap they leave, not a place to either side.
+        let start = first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
+        start.press(forDuration: 0.1, thenDragTo: start.withOffset(CGVector(dx: pitch * 3.1, dy: 4)), withVelocity: .slow, thenHoldForDuration: 3)
+
+        let moved = expectation(for: NSPredicate { _, _ in
+            let now = self.labels(tiles)
+            return now.count == 14 && Array(now[0...3]) == [before[1], before[2], before[3], before[0]]
+        }, evaluatedWith: nil)
+        wait(for: [moved], timeout: 5)
+        XCTAssertEqual(Array(labels(tiles)[4...]), Array(before[4...]), "The tiles beyond the gap stay where they were")
+        attach(app, "hand-after-carrying")
+    }
+
+    @MainActor
     func testHintPointsAtATile() {
         let app = launch("--demo", "chinese", "--seed", "7")
         waitForCount(handTiles(app), 14)

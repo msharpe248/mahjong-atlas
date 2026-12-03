@@ -26,10 +26,26 @@ final class TableDrag {
     var active = false
     /// ...and it is currently over the discard area.
     var overPile = false
+    /// A tile being carried along the player's hand: where it came from and where it would be
+    /// put if it were let go now. The tiles in between stand aside to show the place.
+    struct Carried: Equatable {
+        var id: Int
+        var from: Int
+        var to: Int
+    }
+    private(set) var carried: Carried?
+
+    /// Notes where the carried tile would land. Set only when it changes, so the hand is not
+    /// redrawn for every point the finger moves.
+    func carry(_ id: Int, from: Int, to: Int) {
+        let now = Carried(id: id, from: from, to: to)
+        if carried != now { carried = now }
+    }
 
     func end() {
         active = false
         overPile = false
+        carried = nil
     }
 }
 
@@ -39,6 +55,10 @@ enum HandDrop: Equatable {
     /// Move the tile this many places along the hand.
     case move(by: Int)
     case nothing
+
+    /// How tiles slide when one is carried along the hand: the same for standing aside and for
+    /// the move itself, so that the two cancel out exactly when the tile is let go.
+    static let slide = Animation.snappy(duration: 0.2)
 
     /// The tile that was dragged and the hand it is in.
     struct Hand {
@@ -53,6 +73,27 @@ enum HandDrop: Equatable {
         var rowPitch: CGFloat
         /// Where the rows of tiles are.
         var frame: CGRect
+        /// The place of the tile just drawn, where the hand is one row: it is set a little
+        /// apart from the tile before it, and takes that space with it wherever it goes.
+        var drawn: Int? = nil
+
+        /// The space left before the tile just drawn.
+        var apart: CGFloat { tile * 0.3 }
+
+        /// Where the tile in place `i` is along its row, given where the drawn tile is.
+        func along(_ i: Int, drawn: Int?) -> CGFloat {
+            let perRow = max(1, perRow), row = i / perRow
+            let size = min(perRow, count - row * perRow)
+            return (CGFloat(i % perRow) - CGFloat(size - 1) / 2) * (tile + 1.5) + (drawn.map { i >= $0 } == true ? apart : 0)
+        }
+
+        /// The place a tile ends up in when another is taken from `from` and put in at `to`.
+        func after(_ i: Int, from: Int, to: Int) -> Int {
+            if i == from { return to }
+            if from < to, i > from, i <= to { return i - 1 }
+            if to < from, i >= to, i < from { return i + 1 }
+            return i
+        }
     }
 
     /// - Parameters:
@@ -77,16 +118,55 @@ enum HandDrop: Equatable {
         let swiped = upward && !amongTiles && (pile.isEmpty || pile.contains(predicted))
         if canDiscard && (dropped || swiped) { return .discard }
         if dropped { return .nothing }
-        if amongTiles {
+        let to = place(translation: t, location: location, hand: hand)
+        return to == hand.index ? .nothing : .move(by: to - hand.index)
+    }
+
+    /// The place in the hand the tile would be put if it were let go here and not thrown: its
+    /// own place if it would stay where it is. The hand opens a gap at this place while the
+    /// tile is carried, so what is shown is exactly what letting go does.
+    nonisolated static func place(translation t: CGSize, location: CGPoint, hand: Hand) -> Int {
+        let pitch = hand.tile + 1.5
+        let perRow = max(1, hand.perRow)
+        let row = hand.index / perRow
+        let rowCount = max(1, (hand.count + perRow - 1) / perRow)
+        func size(_ r: Int) -> Int { min(perRow, hand.count - r * perRow) }
+        let targetRow = hand.rows > 1 ? min(max(row + Int((t.height / hand.rowPitch).rounded()), 0), rowCount - 1) : row
+        if targetRow != row && hand.frame.insetBy(dx: -hand.tile, dy: 0).contains(location) {
             // Rows are centred, so a shorter row sits half a tile in from a longer one.
             let x = (CGFloat(hand.index % perRow) - CGFloat(size(row) - 1) / 2) * pitch + t.width
             let column = min(max(Int((x / pitch + CGFloat(size(targetRow) - 1) / 2).rounded()), 0), size(targetRow) - 1)
-            let to = targetRow * perRow + column
-            return to == hand.index ? .nothing : .move(by: to - hand.index)
+            return targetRow * perRow + column
         }
-        guard abs(t.width) > hand.tile * 0.6, abs(t.width) > abs(t.height) else { return .nothing }
-        let by = Int((t.width / pitch).rounded())
-        return by == 0 ? .nothing : .move(by: by)
+        guard abs(t.width) > hand.tile * 0.6, abs(t.width) > abs(t.height) else { return hand.index }
+        // Along its own row, and no further than the row's ends: the place whose tile would
+        // sit nearest to where this one is being held.
+        let held = hand.along(hand.index, drawn: hand.drawn) + t.width
+        let places = (row * perRow)..<(row * perRow + size(row))
+        return places.min { a, b in
+            abs(hand.along(a, drawn: hand.drawn.map { hand.after($0, from: hand.index, to: a) }) - held)
+                < abs(hand.along(b, drawn: hand.drawn.map { hand.after($0, from: hand.index, to: b) }) - held)
+        } ?? hand.index
+    }
+
+    /// How far the tile at `hand.index` stands aside while another is carried from `from` to
+    /// `to`: from where it is to where it will be once the carried tile is put down.
+    nonisolated static func aside(from: Int, to: Int, hand: Hand) -> CGSize {
+        guard from != to, hand.index != from else { return .zero }
+        let perRow = max(1, hand.perRow)
+        let place = hand.after(hand.index, from: from, to: to)
+        let drawn = hand.drawn.map { hand.after($0, from: from, to: to) }
+        return CGSize(width: hand.along(place, drawn: drawn) - hand.along(hand.index, drawn: hand.drawn),
+                      height: CGFloat(place / perRow - hand.index / perRow) * hand.rowPitch)
+    }
+
+    /// A slight, fixed tilt and nudge for each tile in the hand, so that it looks set down by
+    /// a person and not ruled: about half of what the loose discards get.
+    nonisolated static func settle(_ id: Int) -> (angle: Double, x: CGFloat, y: CGFloat) {
+        let a = Double((id &* 41 + 7) % 9 - 4) * 0.4
+        let x = CGFloat((id &* 59 + 2) % 5 - 2) * 0.006
+        let y = CGFloat((id &* 31 + 4) % 7 - 3) * 0.009
+        return (a, x, y)
     }
 }
 
