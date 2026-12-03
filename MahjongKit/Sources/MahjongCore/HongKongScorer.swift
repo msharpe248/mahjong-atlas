@@ -108,8 +108,9 @@ public enum HongKongScorer {
     public static func score(_ win: ChineseWin) -> HandScore? {
         let counts = win.concealed.counts34
         var best: [HongKongFaan: Int]?
-        func consider(_ bag: [HongKongFaan: Int]) {
-            if best == nil || total(bag) > total(best!) { best = bag }
+        var bestReading: [ScoredGroup]?
+        func consider(_ bag: [HongKongFaan: Int], _ reading: [ScoredGroup]? = nil) {
+            if best == nil || total(bag) > total(best!) { best = bag; bestReading = reading }
         }
         if win.melds.isEmpty && ChineseScorer.isThirteenOrphans(counts) {
             var bag: [HongKongFaan: Int] = [.thirteenOrphans: 1]
@@ -129,7 +130,7 @@ public enum HongKongScorer {
                 flowerFaan(win, into: &bag)
             }
             winningFaan(win, strictlyConcealed: true, into: &bag)
-            consider(bag)
+            consider(bag, ScoredGroup.pairs(counts))
         }
         let made = win.melds.map { SetItem(chow: $0.kind == .chow, kong: $0.kind == .kong, face: $0.face.index, concealed: $0.concealed) }
         let w = win.winningTile.index
@@ -146,7 +147,8 @@ public enum HongKongScorer {
                 }
                 return SetItem(chow: set.chow, kong: false, face: set.face, concealed: concealed)
             }
-            consider(evaluate(sets: made + inHand, pair: d.pair, win: win, counts: counts))
+            consider(evaluate(sets: made + inHand, pair: d.pair, win: win, counts: counts),
+                     ScoredGroup.made(win.melds) + inHand.map { .set(chow: $0.chow, face: $0.face, concealed: $0.concealed) } + [.pair(d.pair)])
         }
         guard let bag = best else { return nil }
         let order = HongKongFaan.allCases
@@ -157,7 +159,9 @@ public enum HongKongScorer {
         if sum > limit {
             lines.append(ScoreLine(name: "Limit", detail: "No hand counts for more than \(limit) faan", points: limit - sum))
         }
-        return HandScore(lines: lines, points: min(sum, limit))
+        var score = HandScore(lines: lines, points: min(sum, limit))
+        score.reading = bestReading
+        return score
     }
 
     private static func total(_ bag: [HongKongFaan: Int]) -> Int { bag.reduce(0) { $0 + $1.key.faan * $1.value } }

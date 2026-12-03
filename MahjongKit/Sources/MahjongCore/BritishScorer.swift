@@ -249,6 +249,8 @@ public enum BritishScorer {
         var hand: BritishHand?
         /// The fixed score of a special hand, to which only the flowers are added.
         var fixed: Int?
+        /// The sets and pairs that were scored, each with its points, for the breakdown.
+        var reading: [ScoredGroup]?
 
         var total: Int { fixed.map { $0 + min(limit, points << min(doubles, 12)) } ?? min(limit, points << min(doubles, 12)) }
 
@@ -271,7 +273,9 @@ public enum BritishScorer {
             } else if points << min(doubles, 12) > limit {
                 out.append(ScoreLine(name: "Limit", detail: "No hand scores more than \(limit)", points: limit))
             }
-            return HandScore(lines: out, points: total)
+            var score = HandScore(lines: out, points: total)
+            score.reading = reading
+            return score
         }
     }
 
@@ -294,7 +298,12 @@ public enum BritishScorer {
     }
 
     /// Points and doubles that every player scores for their sets and pairs.
-    private static func addSets(_ sets: [SetInfo], pairs: [Int], seat: Wind, round: Wind, to tally: inout Tally) {
+    /// The first `made` of the sets are the ones on the table.
+    private static func addSets(_ sets: [SetInfo], made: Int, pairs: [Int], seat: Wind, round: Wind, to tally: inout Tally) {
+        tally.reading = sets.enumerated().map { i, s in
+            .set(chow: s.chow, kong: s.kong, face: s.face, melded: i < made, concealed: s.concealed,
+                 value: s.chow ? 0 : setPoints(kong: s.kong, face: TileFace(index: s.face), concealed: s.concealed))
+        } + pairs.map { .pair($0, value: pairPoints($0, seat: seat, round: round)) }
         for s in sets where !s.chow {
             let face = TileFace(index: s.face)
             tally.add("\(s.kong ? "Kong" : "Pung") of \(face.name())", s.concealed ? "concealed" : "exposed",
@@ -419,7 +428,7 @@ public enum BritishScorer {
 
             var tally = Tally()
             tally.add("Mah-Jong", "", mahjong)
-            addSets(sets, pairs: [d.pair], seat: win.seatWind, round: win.prevalentWind, to: &tally)
+            addSets(sets, made: win.melds.count, pairs: [d.pair], seat: win.seatWind, round: win.prevalentWind, to: &tally)
             if win.selfDrawn { tally.add("Winning tile from the wall", "", 2) }
             addFlowers(win.flowerTiles, seat: win.seatWind, to: &tally)
             if suits.count == 1 {
@@ -461,7 +470,7 @@ public enum BritishScorer {
             if counts[f] == 2 { pairs.append(f) }
         }
         var tally = Tally()
-        addSets(sets, pairs: pairs, seat: seat, round: round, to: &tally)
+        addSets(sets, made: melds.count, pairs: pairs, seat: seat, round: round, to: &tally)
         addFlowers(flowers, seat: seat, to: &tally)
         var best = tally
         if let hand = fishing(concealed: concealed, melds: melds, seat: seat, round: round, noChows: noChows) {

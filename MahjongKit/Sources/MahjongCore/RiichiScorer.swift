@@ -170,6 +170,9 @@ public enum RiichiScorer {
     private struct Reading {
         var yaku: [RiichiYaku: Int] = [:]
         var fu = 0
+        /// The sets and the pair with the fu each one adds, and the whole count line by line.
+        var groups: [ScoredGroup]?
+        var fuLines: [ScoreLine] = []
         var yakuman: Int { yaku.keys.filter(\.isYakuman).count }
         var han: Int { yaku.reduce(0) { $0 + $1.value } }
     }
@@ -196,6 +199,8 @@ public enum RiichiScorer {
         if win.melds.isEmpty && isSevenPairs(counts) {
             var r = Reading()
             r.fu = 25
+            r.groups = ScoredGroup.pairs(counts)
+            r.fuLines = [ScoreLine(name: "Seven pairs", detail: "always 25, never rounded", points: 25)]
             r.yaku[.chiitoitsu] = 2
             let tiles = (0..<34).filter { counts[$0] > 0 }
             tileYaku(tiles, hasChow: false, menzen: true, into: &r)
@@ -248,6 +253,9 @@ public enum RiichiScorer {
         var score = HandScore(lines: lines, points: yakuHan, extra: bonus)
         score.fu = r.fu
         score.yakuman = r.yakuman
+        score.reading = r.groups
+        // A limit hand is paid by its name, so the fu behind it are not shown.
+        score.fuLines = r.yakuman > 0 || r.fuLines.isEmpty ? nil : r.fuLines
         return score
     }
 
@@ -313,21 +321,40 @@ public enum RiichiScorer {
         // Fu.
         let isPinfu = menzen && pungs.isEmpty && !isValue(pair) && wait == .twoSided
         var fu = 20
-        for p in pungs {
-            var v = outside(p.face) ? 4 : 2
-            if p.concealed { v *= 2 }
-            if p.kong { v *= 4 }
-            fu += v
+        var counted = [ScoreLine(name: "A winning hand", detail: "every hand starts with 20", points: 20)]
+        func add(_ name: String, _ detail: String, _ n: Int) {
+            fu += n
+            counted.append(ScoreLine(name: name, detail: detail, points: n))
         }
-        if pair >= 31 { fu += 2 }
-        if pair == 27 + win.seatWind.rawValue { fu += 2 }
-        if pair == 27 + win.prevalentWind.rawValue { fu += 2 }
-        if wait == .middle || wait == .edge || wait == .pair { fu += 2 }
-        if win.selfDrawn && !isPinfu { fu += 2 }
-        if menzen && !win.selfDrawn { fu += 10 }
+        var groups: [ScoredGroup] = []
+        // The sets on the table come first in `sets`, in the order they were made.
+        for (i, p) in sets.enumerated() {
+            var v = 0
+            if !p.chow {
+                v = outside(p.face) ? 4 : 2
+                if p.concealed { v *= 2 }
+                if p.kong { v *= 4 }
+                add("\(p.kong ? "Kong" : "Pung") of \(TileFace(index: p.face).name())", p.concealed ? "concealed" : "open", v)
+            }
+            groups.append(.set(chow: p.chow, kong: p.kong, face: p.face, melded: i < win.melds.count, concealed: p.concealed, value: v))
+        }
+        var pairFu = 0
+        if pair >= 31 { pairFu += 2 }
+        if pair == 27 + win.seatWind.rawValue { pairFu += 2 }
+        if pair == 27 + win.prevalentWind.rawValue { pairFu += 2 }
+        if pairFu > 0 { add("Pair of \(TileFace(index: pair).name())", pairFu == 4 ? "seat wind and round wind" : "a scoring pair", pairFu) }
+        groups.append(.pair(pair, value: pairFu))
+        if wait == .middle { add("Middle wait", "the tile inside a chow", 2) }
+        if wait == .edge { add("Edge wait", "the 3 beside 1-2, or the 7 beside 8-9", 2) }
+        if wait == .pair { add("Pair wait", "the tile that finished the pair", 2) }
+        if win.selfDrawn && !isPinfu { add("Self-drawn", "the winning tile came from the wall", 2) }
+        if menzen && !win.selfDrawn { add("Concealed hand won on a discard", "", 10) }
         // An open hand with nothing to add still counts thirty.
-        if !menzen && fu == 20 { fu = 30 }
+        if !menzen && fu == 20 { add("Open hand with nothing to add", "counts 30", 10) }
         r.fu = (fu + 9) / 10 * 10
+        if r.fu != fu { counted.append(ScoreLine(name: "Rounded up to the next ten", detail: "", points: r.fu - fu)) }
+        r.groups = groups
+        r.fuLines = counted
 
         // Ordinary yaku.
         if isPinfu { r.yaku[.pinfu] = 1 }

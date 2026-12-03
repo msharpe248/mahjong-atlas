@@ -68,8 +68,9 @@ public enum SichuanScorer {
         guard suits.count <= 2 else { return nil }
 
         var best: [SichuanFan: Int]?
-        func consider(_ bag: [SichuanFan: Int]) {
-            if best == nil || total(bag) > total(best!) { best = bag }
+        var bestReading: [ScoredGroup]?
+        func consider(_ bag: [SichuanFan: Int], _ reading: [ScoredGroup]?) {
+            if best == nil || total(bag) > total(best!) { best = bag; bestReading = reading }
         }
         // Every four of a kind is a root, whether it was declared or sits in the hand.
         let roots = (0..<27).filter { all[$0] >= 4 }.count
@@ -87,7 +88,7 @@ public enum SichuanScorer {
             return bag
         }
         if win.melds.isEmpty && ChineseScorer.isSevenPairs(counts) {
-            consider(finish([.sevenPairs: 1]))
+            consider(finish([.sevenPairs: 1]), ScoredGroup.pairs(counts))
         }
         for d in ChineseScorer.decompositions(counts, need: 4 - win.melds.count) {
             var bag: [SichuanFan: Int] = [:]
@@ -105,14 +106,16 @@ public enum SichuanScorer {
                 && hasTerminal(d.pair, chow: false) {
                 bag[.terminalSets] = 1
             }
-            consider(finish(bag))
+            consider(finish(bag), ScoredGroup.made(win.melds) + d.sets.map { .set(chow: $0.chow, face: $0.face) } + [.pair(d.pair)])
         }
         guard let bag = best else { return nil }
         let order = SichuanFan.allCases
         let lines = bag.sorted { order.firstIndex(of: $0.key)! < order.firstIndex(of: $1.key)! }
             .sorted { $0.key.fan * $0.value > $1.key.fan * $1.value }
             .map { ScoreLine(name: $0.value > 1 ? "\($0.key.name) ×\($0.value)" : $0.key.name, detail: $0.key.chineseName, points: $0.key.fan * $0.value) }
-        return HandScore(lines: lines, points: total(bag))
+        var score = HandScore(lines: lines, points: total(bag))
+        score.reading = bestReading
+        return score
     }
 
     private static func total(_ bag: [SichuanFan: Int]) -> Int { bag.reduce(0) { $0 + $1.key.fan * $1.value } }

@@ -12,6 +12,11 @@ public struct HandScore: Sendable, Hashable {
     /// Riichi: the hand's fu, and how many yakuman it holds.
     public var fu = 0
     public var yakuman = 0
+    /// How the tiles were read to reach this score: the sets on the table, the sets in the
+    /// hand, then the pair. Nil for a hand that is not sets and a pair.
+    public var reading: [ScoredGroup]?
+    /// Riichi: how the fu were counted, line by line.
+    public var fuLines: [ScoreLine]?
 
     public var total: Int { points + extra }
 
@@ -28,6 +33,7 @@ public struct HandScore: Sendable, Hashable {
         }
         points = score.points
         extra = score.flowerPoints
+        reading = score.reading
     }
 }
 

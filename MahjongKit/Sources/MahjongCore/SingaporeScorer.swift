@@ -108,8 +108,9 @@ public enum SingaporeScorer {
     public static func score(_ win: ChineseWin) -> HandScore? {
         let counts = win.concealed.counts34
         var best: [SingaporeTai: Int]?
-        func consider(_ bag: [SingaporeTai: Int]) {
-            if best == nil || total(bag) > total(best!) { best = bag }
+        var bestReading: [ScoredGroup]?
+        func consider(_ bag: [SingaporeTai: Int], _ reading: [ScoredGroup]? = nil) {
+            if best == nil || total(bag) > total(best!) { best = bag; bestReading = reading }
         }
         if win.melds.isEmpty && ChineseScorer.isThirteenOrphans(counts) {
             var bag: [SingaporeTai: Int] = [.thirteenWonders: 1]
@@ -122,12 +123,13 @@ public enum SingaporeScorer {
             let suits = Set(tiles.filter { $0 < 27 }.map { $0 / 9 })
             if suits.count <= 1 { bag[suits.count == 1 && tiles.contains { $0 >= 27 } ? .halfColor : .fullColor] = 1 }
             extras(win, into: &bag)
-            consider(bag)
+            consider(bag, ScoredGroup.pairs(counts))
         }
         for d in ChineseScorer.decompositions(counts, need: 4 - win.melds.count) {
             var sets = win.melds.map { (chow: $0.kind == .chow, face: $0.face.index) }
             sets += d.sets.map { (chow: $0.chow, face: $0.face) }
-            consider(evaluate(sets: sets, pair: d.pair, win: win))
+            consider(evaluate(sets: sets, pair: d.pair, win: win),
+                     ScoredGroup.made(win.melds) + d.sets.map { .set(chow: $0.chow, face: $0.face) } + [.pair(d.pair)])
         }
         guard let bag = best else { return nil }
         let order = SingaporeTai.allCases
@@ -138,7 +140,9 @@ public enum SingaporeScorer {
         if sum > limit {
             lines.append(ScoreLine(name: "Limit", detail: "No hand counts for more than \(limit) tai", points: limit - sum))
         }
-        return HandScore(lines: lines, points: min(sum, limit))
+        var score = HandScore(lines: lines, points: min(sum, limit))
+        score.reading = bestReading
+        return score
     }
 
     private static func total(_ bag: [SingaporeTai: Int]) -> Int { bag.reduce(0) { $0 + $1.key.tai * $1.value } }

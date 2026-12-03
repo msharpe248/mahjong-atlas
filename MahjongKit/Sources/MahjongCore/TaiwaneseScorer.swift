@@ -107,6 +107,7 @@ public enum TaiwaneseScorer {
 
         let made = win.melds.map { SetItem(chow: $0.kind == .chow, kong: $0.kind == .kong, face: $0.face.index, concealed: $0.concealed) }
         var best: [TaiwaneseTai: Int]?
+        var bestReading: [ScoredGroup]?
         for d in ChineseScorer.decompositions(counts, need: 5 - win.melds.count) {
             // A discard completes one group. If it can be the pair or part of a chow, every
             // pung in the hand was drawn; otherwise the pung it finished counts as claimed.
@@ -124,14 +125,19 @@ public enum TaiwaneseScorer {
             // finished at its other end.
             let twoSided = d.sets.contains { $0.chow && (($0.face == w && $0.face % 9 <= 5) || ($0.face + 2 == w && $0.face % 9 >= 1)) }
             let bag = evaluate(sets: made + inHand, pair: d.pair, win: win, waits: waits, twoSided: twoSided)
-            if best == nil || total(bag) > total(best!) { best = bag }
+            if best == nil || total(bag) > total(best!) {
+                best = bag
+                bestReading = ScoredGroup.made(win.melds) + inHand.map { .set(chow: $0.chow, face: $0.face, concealed: $0.concealed) } + [.pair(d.pair)]
+            }
         }
         guard let bag = best else { return nil }
         let order = TaiwaneseTai.allCases
         let lines = bag.sorted { order.firstIndex(of: $0.key)! < order.firstIndex(of: $1.key)! }
             .sorted { $0.key.tai * $0.value > $1.key.tai * $1.value }
             .map { ScoreLine(name: $0.value > 1 ? "\($0.key.name) ×\($0.value)" : $0.key.name, detail: $0.key.chineseName, points: $0.key.tai * $0.value) }
-        return HandScore(lines: lines, points: total(bag))
+        var score = HandScore(lines: lines, points: total(bag))
+        score.reading = bestReading
+        return score
     }
 
     private static func total(_ bag: [TaiwaneseTai: Int]) -> Int { bag.reduce(0) { $0 + $1.key.tai * $1.value } }

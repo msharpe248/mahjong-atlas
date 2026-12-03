@@ -93,6 +93,8 @@ public struct ChineseScore: Codable, Sendable, Hashable {
     /// Points that count toward the 8-point minimum.
     public var points: Int
     public var flowerPoints: Int
+    /// How the tiles were read: the sets on the table, the sets in the hand, then the pair.
+    public var reading: [ScoredGroup]? = nil
     public var total: Int { points + flowerPoints }
     /// Enough points to go out under the official rules. A game may set its own minimum: ask
     /// `Game.canGoOut` when deciding whether a hand may be declared.
@@ -270,11 +272,12 @@ public enum ChineseScorer {
 
         var best: FanBag?
         var bestTotal = -1
-        func consider(_ bag: FanBag) {
+        var bestReading: [ScoredGroup]?
+        func consider(_ bag: FanBag, _ reading: [ScoredGroup]? = nil) {
             var b = bag
             adjust(&b)
             let t = total(b)
-            if t > bestTotal { bestTotal = t; best = b }
+            if t > bestTotal { bestTotal = t; best = b; bestReading = reading }
         }
 
         func considerRegular(_ d: Decomposition, knitted: [Int]) {
@@ -291,8 +294,17 @@ public enum ChineseScorer {
             for pos in positions {
                 var sets = meldSets + d.sets.map { SetItem(chow: $0.chow, kong: false, face: $0.face, concealed: !$0.chow) }
                 if !win.selfDrawn, case .set(let i) = pos { sets[i].concealed = false }
+                // The same reading for the breakdown: a knitted straight is nine loose tiles.
+                var reading = ScoredGroup.made(win.melds)
+                if !knitted.isEmpty { reading.append(ScoredGroup(.loose, faces: knitted.sorted(), name: "Knitted straight")) }
+                for (i, set) in d.sets.enumerated() {
+                    var drawn = true
+                    if !win.selfDrawn, case .set(let at) = pos, at == meldSets.count + i { drawn = false }
+                    reading.append(.set(chow: set.chow, face: set.face, concealed: drawn))
+                }
+                reading.append(.pair(d.pair))
                 consider(regularFans(sets: sets, pair: d.pair, knitted: knitted, win: win, before: before,
-                                     uniqueWait: unique, position: pos, exposed: exposed))
+                                     uniqueWait: unique, position: pos, exposed: exposed), reading)
             }
         }
 
@@ -313,7 +325,7 @@ public enum ChineseScorer {
                 }
                 tileFans(win.concealed.map(\.index), hogCounts: counts, into: &bag)
                 occasionFans(win, concealedHand: true, special: true, into: &bag)
-                consider(bag)
+                consider(bag, ScoredGroup.pairs(counts))
             }
             if isThirteenOrphans(counts) {
                 var bag: FanBag = [.thirteenOrphans: 1]
@@ -336,7 +348,7 @@ public enum ChineseScorer {
             .sorted { ($0.fan.points, -$0.fan.rawValue) > ($1.fan.points, -$1.fan.rawValue) }
         let points = fans.reduce(0) { $0 + $1.points }
         if win.flowers > 0 { fans.append(FanCount(fan: .flowerTiles, count: win.flowers)) }
-        return ChineseScore(fans: fans, points: points, flowerPoints: win.flowers)
+        return ChineseScore(fans: fans, points: points, flowerPoints: win.flowers, reading: bestReading)
     }
 
     // MARK: Pattern groups

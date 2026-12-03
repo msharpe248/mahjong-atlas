@@ -201,9 +201,10 @@ public enum FilipinoScorer {
         let t = win.winningTile.index
         let waiting = waits(win)
         var best: [FilipinoBonus]?
+        var bestReading: [ScoredGroup]?
         func total(_ bag: [FilipinoBonus]) -> Int { bag.reduce(0) { $0 + $1.value } }
-        func consider(_ bag: [FilipinoBonus]) {
-            if best == nil || total(bag) > total(best!) { best = bag }
+        func consider(_ bag: [FilipinoBonus], _ reading: [ScoredGroup]? = nil) {
+            if best == nil || total(bag) > total(best!) { best = bag; bestReading = reading }
         }
         var common: [FilipinoBonus] = [.winning]
         if win.melds.allSatisfy({ $0.kind == .kong && $0.concealed }) { common.append(.concealed) }
@@ -236,10 +237,12 @@ public enum FilipinoScorer {
             } else if waiting.count == 1 {
                 bag.append(middle && d.pair != t ? .paningit : .single)
             }
-            consider(bag)
+            consider(bag, ScoredGroup.made(win.melds) + d.sets.map { .set(chow: $0.chow, face: $0.face) } + [.pair(d.pair)])
         }
         guard let bag = best else { return nil }
         let lines = bag.map { ScoreLine(name: $0.name, detail: $0.localName, points: $0.value) }
-        return HandScore(lines: lines, points: total(bag))
+        var score = HandScore(lines: lines, points: total(bag))
+        score.reading = bestReading
+        return score
     }
 }

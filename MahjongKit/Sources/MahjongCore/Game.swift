@@ -143,6 +143,13 @@ public struct Game: Codable, Sendable {
     public private(set) var sidePaid: [SidePayment]?
     private var kongDeclared: Bool?
 
+    // The breakdown of the hand. Optional, so that games saved before it was kept still load.
+
+    /// Every payment made so far in this hand, one by one, with what it was for.
+    private var paidSoFar: [Transfer]?
+    /// The hands already scored: the winners', and the losers' where the rules score them.
+    private var sheetsSoFar: [HandSheet]?
+
     public func hasWon(_ seat: Seat) -> Bool { wonSeats?.contains(seat) == true }
 
     /// The next seat in turn after `seat` that is still playing.
@@ -195,6 +202,7 @@ public struct Game: Codable, Sendable {
         self.wall = tiles
         self.rng = rng
         start(charleston: charleston)
+        closeHand()
     }
 
     /// Builds a hand from explicit tiles, for tests and puzzles. `hands` are in seat order and the
@@ -215,6 +223,7 @@ public struct Game: Codable, Sendable {
         self.wall = make(wall)
         self.rng = SeededRNG(seed: 1)
         start(charleston: charleston, dealerHasExtraTile: true)
+        closeHand()
     }
 
     private mutating func start(charleston: Bool, dealerHasExtraTile: Bool = false) {
@@ -797,6 +806,7 @@ public struct Game: Codable, Sendable {
         var copy = self
         var events: [GameEvent] = []
         try copy.perform(action, seat, &events)
+        copy.closeHand()
         self = copy
         return events
     }
@@ -1151,6 +1161,7 @@ public struct Game: Codable, Sendable {
                 if rules == .australian {
                     let points = australianPoints(winner: nil, worth: 0)
                     let fishing = (0..<4).filter { calling?[$0] == true }
+                    for s in 0..<4 { notePayment(from: nil, to: s, points[s], "Flowers and fishing") }
                     result?.payments = points
                     result?.readySeats = fishing
                 }
@@ -1202,21 +1213,28 @@ public struct Game: Codable, Sendable {
         var cardHandID: Int?
         var riichiOutcome: (dealerKeeps: Bool, sticksLeft: Int)?
         var handScores: [Int]?
+        // For the breakdown: how the winner's tiles were read, and any other hand scored here.
+        var read: HandScore?
+        var alsoRead: [(seat: Seat, score: HandScore, won: Bool)] = []
         let others = (0..<4).filter { $0 != seat }
         switch rules {
         case .chinese:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            read = score
             points = score.total
             lines = score.lines
             for o in others {
                 // Everyone pays the basic 8; that part is the same under relaxed scoring.
-                let pay = ChineseScorer.minimumPoints + (loser == nil || loser == o ? points : 0)
+                let whole = loser == nil || loser == o
+                let pay = ChineseScorer.minimumPoints + (whole ? points : 0)
                 payments[o] -= pay
                 payments[seat] += pay
+                notePayment(from: o, to: seat, pay, whole ? "The basic \(ChineseScorer.minimumPoints) + the hand's \(points)" : "The basic \(ChineseScorer.minimumPoints)")
             }
             headline = "\(points) points"
         case .hongKong:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            read = score
             points = score.points
             lines = score.lines
             // The faan table gives what a self-drawn hand collects from each player. The
@@ -1227,10 +1245,13 @@ public struct Game: Codable, Sendable {
                 let pay = loser == nil ? base : (loser == o ? 2 * base : 0)
                 payments[o] -= pay
                 payments[seat] += pay
+                notePayment(from: o, to: seat, pay, loser == nil ? "\(points) faan is \(base) from each player when the tile is drawn"
+                     : "\(points) faan is \(base), doubled for throwing the winning tile")
             }
             headline = "\(points) faan"
         case .filipino:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            read = score
             points = score.points
             lines = score.lines
             // Whoever threw the winning tile pays double; if it was drawn, everyone does.
@@ -1239,6 +1260,9 @@ public struct Game: Codable, Sendable {
                 let pay = points * (loser == nil || loser == o ? 2 : 1) * doubled
                 payments[o] -= pay
                 payments[seat] += pay
+                notePayment(from: o, to: seat, pay, "The hand's \(points)"
+                     + (loser == nil ? ", doubled for a tile drawn from the wall" : loser == o ? ", doubled for throwing the winning tile" : "")
+                     + (doubled > 1 ? ", doubled for the dice" : ""))
             }
             if doubled > 1 { lines.append(ScoreLine(name: "Doubles rolled", detail: "every payment in the hand", points: 0, doubles: 1)) }
             for s in 0..<4 { payments[s] += ledger?[s] ?? 0 }
@@ -1246,22 +1270,27 @@ public struct Game: Codable, Sendable {
         case .indian:
             // Nothing is added up and nothing is paid: the hand is won, and counts one.
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            read = score
             points = score.points
             lines = score.lines
             payments[seat] = points
+            notePayment(from: nil, to: seat, points, "A hand won")
             headline = "Mahjong"
         case .australian:
             // Points go on each player's own score; nobody pays anybody.
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            read = score
             points = score.points
             lines = score.lines
             payments = australianPoints(winner: seat, worth: points)
+            for s in 0..<4 { notePayment(from: nil, to: s, payments[s], s == seat ? "Went out" : "Flowers and fishing") }
             let faces = handFaces(seat) + [claimed?.face].compactMap { $0 }
             let hand = AustralianScorer.made(faces.counts34, melds: sets(of: seat), crossed: crossed(seat))
             cardHandID = hand?.id
             headline = hand?.name ?? "Mahjong"
         case .british:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            read = score
             points = score.points
             lines = score.lines
             // Every hand is scored. The losers each pay the winner the winner's score, and
@@ -1270,8 +1299,10 @@ public struct Game: Codable, Sendable {
             scores[seat] = points
             for o in others {
                 let p = players[o]
-                scores[o] = BritishScorer.loserScore(concealed: p.hand.filter { $0.id != claimed?.id }.map(\.face), melds: sets(of: o),
-                                                     flowers: p.flowers.map(\.face), seat: seatWind(o), round: prevalentWind).points
+                let theirs = BritishScorer.loserScore(concealed: p.hand.filter { $0.id != claimed?.id }.map(\.face), melds: sets(of: o),
+                                                      flowers: p.flowers.map(\.face), seat: seatWind(o), round: prevalentWind)
+                scores[o] = theirs.points
+                alsoRead.append((o, theirs, false))
             }
             func stake(_ a: Seat, _ b: Seat) -> Int { a == dealer || b == dealer ? 2 : 1 }
             let cannon = britishCannon(seat, claimed: claimed, loser: loser, rob: rob)
@@ -1279,6 +1310,12 @@ public struct Game: Codable, Sendable {
                 let pay = points * stake(seat, o)
                 payments[cannon?.seat ?? o] -= pay
                 payments[seat] += pay
+                let east = stake(seat, o) == 2 ? ", doubled for East" : ""
+                if let cannon, cannon.seat != o {
+                    notePayment(from: cannon.seat, to: seat, pay, "The winning hand's \(points)\(east), which @\(o) would have paid")
+                } else {
+                    notePayment(from: o, to: seat, pay, "The winning hand's \(points)\(east)")
+                }
             }
             if let cannon {
                 // Whoever threw so dangerous a tile pays the winner for all three, and the
@@ -1290,6 +1327,9 @@ public struct Game: Codable, Sendable {
                         let difference = (scores[a] - scores[b]) * stake(a, b)
                         payments[a] += difference
                         payments[b] -= difference
+                        let (high, low) = difference >= 0 ? (a, b) : (b, a)
+                        notePayment(from: low, to: high, abs(difference), "The difference between their hands, \(scores[high]) and \(scores[low])"
+                             + (stake(a, b) == 2 ? ", doubled for East" : ""))
                     }
                 }
             }
@@ -1297,6 +1337,7 @@ public struct Game: Codable, Sendable {
             headline = "\(points) points"
         case .singaporean:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            read = score
             points = score.points
             lines = score.lines
             // One point, doubled for each tai. Whoever throws the winning tile pays double, and
@@ -1309,7 +1350,18 @@ public struct Game: Codable, Sendable {
                 payments[o] -= pay
                 payments[seat] += pay
             }
-            if let (liable, why) = singaporeLiable(seat, claimed: claimed, loser: loser, rob: rob, score) {
+            let liable = singaporeLiable(seat, claimed: claimed, loser: loser, rob: rob, score)
+            for o in others {
+                let pay = -payments[o]
+                let doubled = pay == 2 * base ? (wonders ? ", doubled as Thirteen Wonders always is" : loser == nil ? ", doubled for a tile drawn from the wall"
+                                                 : ", doubled for throwing the winning tile") : ""
+                if let liable, liable.0 != o {
+                    notePayment(from: liable.0, to: seat, pay, "\(points) tai is \(base)\(doubled), which @\(o) would have paid")
+                } else {
+                    notePayment(from: o, to: seat, pay, "\(points) tai is \(base)\(doubled)")
+                }
+            }
+            if let (liable, why) = liable {
                 let total = payments[seat]
                 payments = [0, 0, 0, 0]
                 payments[seat] = total
@@ -1320,6 +1372,7 @@ public struct Game: Codable, Sendable {
             headline = "\(points) tai"
         case .riichi:
             let score = handScore(for: seat, claimed: claimed, robbing: rob, revealUra: true)!
+            read = score
             points = score.total
             lines = score.lines
             let basic = RiichiScorer.basicPoints(han: score.total, fu: score.fu, yakuman: score.yakuman)
@@ -1337,14 +1390,19 @@ public struct Game: Codable, Sendable {
                     payments[liable] = -total
                 }
                 lines.append(ScoreLine(name: "Paid for by @\(liable)", detail: "責任払い", points: 0))
+                for s in others { notePayment(from: s, to: seat, -payments[s], s == liable ? "Answers for the hand, having fed the set that made it" : "Half the hand, for throwing the winning tile") }
+            } else {
+                for s in others { notePayment(from: s, to: seat, -payments[s], riichiWhy(basic: basic, winner: seat, payer: s, loser: loser, honba: honba ?? 0)) }
             }
             // Riichi stakes: each declarer puts in 1,000, and the winner takes everything on
             // the table. A riichi whose own discard is won on never took effect.
             var pot = sticks ?? 0
+            notePayment(from: nil, to: seat, 1000 * pot, "Riichi stakes left on the table by earlier hands")
             for s in 0..<4 where riichi?[s].declared == true {
                 if s == loser, let id = riichi?[s].tileID, id == claimed?.id { continue }
                 payments[s] -= 1000
                 pot += 1
+                if s != seat { notePayment(from: s, to: seat, 1000, "Riichi stake") }
             }
             payments[seat] += 1000 * pot
             let name = RiichiScorer.limitName(han: score.total, fu: score.fu, yakuman: score.yakuman)
@@ -1356,6 +1414,8 @@ public struct Game: Codable, Sendable {
                 let theirBasic = RiichiScorer.basicPoints(han: theirs.total, fu: theirs.fu, yakuman: theirs.yakuman)
                 let pay = RiichiScorer.payments(basic: theirBasic, winner: other, dealer: dealer, loser: loser)
                 for s in 0..<4 { payments[s] += pay[s] }
+                for s in 0..<4 where s != other { notePayment(from: s, to: other, -pay[s], riichiWhy(basic: theirBasic, winner: other, payer: s, loser: loser, honba: 0)) }
+                alsoRead.append((other, theirs, true))
                 let theirName = RiichiScorer.limitName(han: theirs.total, fu: theirs.fu, yakuman: theirs.yakuman)
                 alsoWon.append(OtherWinner(seat: other, headline: theirName ?? "\(theirs.total) han \(theirs.fu) fu", lines: theirs.lines, points: theirs.total))
             }
@@ -1364,15 +1424,18 @@ public struct Game: Codable, Sendable {
             break   // settled in sichuanWin
         case .taiwanese:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            read = score
             points = score.points
             lines = score.lines
             // Each payer owes the base and one for each tai. The dealer's tai are already in
             // the hand when the dealer wins; when someone else wins, only the dealer pays them.
             let dealerTai = TaiwaneseScorer.dealerTai(streak: dealerStreak ?? 0)
             for o in others where loser == nil || loser == o {
-                let pay = TaiwaneseScorer.base + points + (o == dealer && seat != dealer ? dealerTai : 0)
+                let extra = o == dealer && seat != dealer ? dealerTai : 0
+                let pay = TaiwaneseScorer.base + points + extra
                 payments[o] -= pay
                 payments[seat] += pay
+                notePayment(from: o, to: seat, pay, "The base of \(TaiwaneseScorer.base) + \(points) tai" + (extra > 0 ? " + \(extra) as the dealer" : ""))
             }
             if seat != dealer && (loser == nil || loser == dealer) {
                 lines.append(ScoreLine(name: "Paid by the dealer as well", detail: "莊家", points: dealerTai))
@@ -1391,6 +1454,8 @@ public struct Game: Codable, Sendable {
                 let pay = points * (loser == nil || loser == o ? 2 : 1)
                 payments[o] -= pay
                 payments[seat] += pay
+                notePayment(from: o, to: seat, pay, "The hand's \(points)"
+                     + (loser == nil ? ", doubled for a tile drawn from the wall" : loser == o ? ", doubled for throwing the winning tile" : ""))
             }
             headline = "\(points)-point hand"
         }
@@ -1402,6 +1467,12 @@ public struct Game: Codable, Sendable {
             lastDrawnID = t.id
         }
         let winningTile = players[seat].hand.first { $0.id == lastDrawnID }
+        noteSheet(seat, won: true, score: read, lines: read == nil ? lines : nil, value: points, headline: headline)
+        for other in alsoRead {
+            let name = RiichiScorer.limitName(han: other.score.total, fu: other.score.fu, yakuman: other.score.yakuman)
+            noteSheet(other.seat, won: other.won, score: other.score, value: other.won ? other.score.total : other.score.points,
+                      headline: other.won ? name ?? "\(other.score.total) han \(other.score.fu) fu" : nil, with: other.won ? claimed : nil)
+        }
         result = HandResult(winner: seat, loser: loser, selfDrawn: loser == nil, winningTile: winningTile,
                             headline: headline, lines: lines, points: points, payments: payments,
                             cardHandID: cardHandID)
@@ -1458,9 +1529,11 @@ public struct Game: Codable, Sendable {
         }
         var payments = [0, 0, 0, 0]
         for o in 0..<4 where o != winner && (loser == nil || loser == o) {
-            let pay = TaiwaneseScorer.base + points + (o == dealer && winner != dealer ? dealerTai : 0)
+            let extra = o == dealer && winner != dealer ? dealerTai : 0
+            let pay = TaiwaneseScorer.base + points + extra
             payments[o] -= pay
             payments[winner] += pay
+            notePayment(from: o, to: winner, pay, "The base of \(TaiwaneseScorer.base) + \(points) tai" + (extra > 0 ? " + \(extra) as the dealer" : ""))
         }
         result = HandResult(winner: winner, loser: loser, selfDrawn: loser == nil, winningTile: nil,
                             headline: "\(points) tai", lines: lines, points: points, payments: payments, cardHandID: nil)
@@ -1484,6 +1557,7 @@ public struct Game: Codable, Sendable {
             let pay = 2 * points * (payoutMultiplier ?? 1)
             payments[o] -= pay
             payments[winner] += pay
+            notePayment(from: o, to: winner, pay, "Pop eye: \(points), doubled as for a tile drawn from the wall" + ((payoutMultiplier ?? 1) > 1 ? ", doubled for the dice" : ""))
         }
         result = HandResult(winner: winner, loser: nil, selfDrawn: true, winningTile: nil, headline: "Pop eye",
                             lines: [ScoreLine(name: "Pop eye", detail: "all four jokers", points: points)],
@@ -1526,6 +1600,127 @@ public struct Game: Codable, Sendable {
                 return pool.remove(at: i).id
             }
         }
+    }
+
+    // MARK: The breakdown
+
+    /// Records one payment for the breakdown. The payments themselves are worked out where
+    /// they always were; this only keeps the reason beside each.
+    private mutating func notePayment(from: Seat?, to: Seat?, _ amount: Int, _ why: String) {
+        guard amount > 0 else { return }
+        paidSoFar = (paidSoFar ?? []) + [Transfer(from: from, to: to, amount: amount, why: why)]
+    }
+
+    /// Riichi: how one player's payment for a hand is reached from its basic points.
+    private func riichiWhy(basic: Int, winner: Seat, payer: Seat, loser: Seat?, honba: Int) -> String {
+        let times = loser != nil ? (winner == dealer ? 6 : 4) : (winner == dealer || payer == dealer ? 2 : 1)
+        var why = "\(basic) basic points" + (times > 1 ? " × \(times)" : "")
+        if basic * times % 100 != 0 { why += ", rounded up to the hundred" }
+        if honba > 0 { why += " + \((loser != nil ? 300 : 100) * honba) for the counter\(honba == 1 ? "" : "s")" }
+        return why
+    }
+
+    /// Records what `seat`'s hand came to, for the breakdown: the tiles set by set as `score`
+    /// read them, and what they scored. `claimed` is a winning tile that is not in the hand
+    /// (a second player winning on the same discard).
+    private mutating func noteSheet(_ seat: Seat, won: Bool, score: HandScore? = nil, lines: [ScoreLine]? = nil,
+                                    value: Int? = nil, headline: String? = nil, note: String? = nil, with claimed: Tile? = nil) {
+        let p = players[seat]
+        var pool = p.hand
+        if let claimed, !pool.contains(where: { $0.id == claimed.id }) { pool.append(claimed) }
+        pool.sort { ($0.face, $0.id) < ($1.face, $1.id) }
+        let made = score?.reading?.filter(\.melded) ?? []
+        var groups = p.melds.enumerated().map { i, m in
+            SheetGroup(kind: SheetGroup.Kind(rawValue: m.kind.rawValue) ?? .loose, tiles: m.tiles, melded: true, concealed: m.concealed,
+                       value: made.indices.contains(i) ? made[i].value : nil)
+        }
+        var inHand = won ? readGroups(seat) ?? [] : []
+        var rest = inHand.isEmpty ? pool : []
+        if inHand.isEmpty, let reading = score?.reading?.filter({ !$0.melded }) {
+            var fits = true
+            for g in reading {
+                var tiles: [Tile] = []
+                for f in g.faces {
+                    // The tile itself, or a wild tile standing for it.
+                    guard let i = rest.firstIndex(where: { !isWild($0) && $0.face.index == f }) ?? rest.firstIndex(where: isWild) else {
+                        fits = false
+                        break
+                    }
+                    tiles.append(rest.remove(at: i))
+                }
+                inHand.append(SheetGroup(kind: SheetGroup.Kind(rawValue: g.kind.rawValue) ?? .loose, tiles: tiles, melded: false,
+                                         concealed: g.concealed, value: g.value, name: g.name))
+            }
+            if !fits {
+                inHand = []
+                rest = pool
+            }
+        }
+        groups += inHand
+        if !rest.isEmpty { groups.append(SheetGroup(kind: .loose, tiles: rest, melded: false, concealed: true)) }
+        let waiting = !won && rules.isClassic && p.hand.count % 3 == 1 ? waitingFaces(for: seat) : []
+        let sheet = HandSheet(seat: seat, wind: seatWind(seat), groups: groups, flowers: p.flowers, won: won,
+                              winningTileID: won ? claimed?.id ?? lastDrawnID : nil, waiting: waiting,
+                              lines: lines ?? score?.lines ?? [], fu: score?.fuLines, value: value, headline: headline, note: note)
+        sheetsSoFar = (sheetsSoFar ?? []).filter { $0.seat != seat } + [sheet]
+    }
+
+    /// The winner's concealed tiles set by set, under the rules that read a hand in their own
+    /// way: Indian (sets that run across the suits) and Australian (the parts of a hand on the sheet).
+    private func readGroups(_ seat: Seat) -> [SheetGroup]? {
+        let byID = Dictionary(uniqueKeysWithValues: players[seat].hand.map { ($0.id, $0) })
+        func tiles(_ ids: [Int]) -> [Tile] { ids.compactMap { byID[$0] } }
+        switch rules {
+        case .indian:
+            let hand = players[seat].hand
+            guard let ids = arrangement(of: seat),
+                  let kinds = IndianScorer.reading(hand.filter { !isWild($0) }.map(\.face).counts34, need: 4 - players[seat].melds.count,
+                                                   jokers: hand.filter(isWild).count)?.map(\.kind),
+                  kinds.count == ids.count else { return nil }
+            return zip(kinds, ids).map { kind, ids in
+                let shape: SheetGroup.Kind = kind == .pung ? .pung : kind == .kong ? .kong : kind == .chow ? .chow : kind.isSet ? .loose : .pair
+                return SheetGroup(kind: shape, tiles: tiles(ids), melded: false, concealed: true, name: kind.name)
+            }
+        case .australian:
+            return australianArrangement(of: seat)?.map { ids in
+                let part = tiles(ids)
+                let faces = part.map(\.face)
+                var kind = SheetGroup.Kind.loose
+                if Set(faces).count == 1 {
+                    kind = [2: .pair, 3: .pung, 4: .kong][part.count] ?? .loose
+                } else if part.count == 3, let suit = faces[0].suit, faces.allSatisfy({ $0.suit == suit }),
+                          faces.map(\.index).sorted() == Array(faces.map(\.index).min()!...faces.map(\.index).min()! + 2) {
+                    kind = .chow
+                }
+                return SheetGroup(kind: kind, tiles: part, melded: false, concealed: true)
+            }
+        default:
+            return nil
+        }
+    }
+
+    /// Once the hand is over, completes the record of it: a sheet for every player, and the
+    /// payments one by one, kept only if they add up to exactly what was paid.
+    private mutating func closeHand() {
+        guard phase == .finished, let r = result, r.sheets == nil else { return }
+        for s in 0..<4 where sheetsSoFar?.contains(where: { $0.seat == s }) != true {
+            if r.winner == s {
+                // A hand won without being scored tile by tile: all the flowers, pop eye.
+                noteSheet(s, won: true, lines: r.lines, value: r.points, headline: r.headline)
+            } else if let other = r.otherWinners?.first(where: { $0.seat == s }) {
+                noteSheet(s, won: true, lines: other.lines, value: other.points, headline: other.headline)
+            } else if rules == .australian {
+                let fishing = calling?[s] == true
+                let lines = (fishing ? [ScoreLine(name: "Fishing", detail: "one tile from going out", points: AustralianScorer.fishing)] : [])
+                    + australianLines(for: s)
+                noteSheet(s, won: false, lines: lines, value: lines.reduce(0) { $0 + $1.points })
+            } else {
+                noteSheet(s, won: false, note: r.readySeats.map { $0.contains(s) ? "Ready" : "Not ready" })
+            }
+        }
+        result?.sheets = (sheetsSoFar ?? []).sorted { $0.seat < $1.seat }
+        let paid = paidSoFar ?? []
+        result?.transfers = Transfer.net(paid) == r.payments ? paid : nil
     }
 
     // MARK: Australian
@@ -1640,6 +1835,7 @@ public struct Game: Codable, Sendable {
     private mutating func sidePay(_ seat: Seat, _ amount: Int, _ reason: String, _ ev: inout [GameEvent]) {
         let each = amount * (payoutMultiplier ?? 1)
         for o in 0..<4 { ledger?[o] += o == seat ? 3 * each : -each }
+        for o in 0..<4 where o != seat { notePayment(from: o, to: seat, each, "Paid at once: \(reason.prefix(1).lowercased() + reason.dropFirst())") }
         sidePaid = (sidePaid ?? []) + [SidePayment(seat: seat, each: each, reason: reason)]
         ev.append(.bonusPaid(seat, 3 * each, reason))
     }
@@ -1750,6 +1946,7 @@ public struct Game: Codable, Sendable {
             let pay = loser == nil || loser == o ? 2 * base : base
             payments[o] -= pay
             payments[winner] += pay
+            notePayment(from: o, to: winner, pay, "\(limit) tai is \(base)" + (pay == 2 * base ? ", doubled" : ""))
         }
         result = HandResult(winner: winner, loser: loser, selfDrawn: loser == nil, winningTile: nil,
                             headline: "\(limit) tai", lines: lines, points: limit, payments: payments, cardHandID: nil)
@@ -1814,7 +2011,10 @@ public struct Game: Codable, Sendable {
             return
         }
         guard rules == .sichuan, !payers.isEmpty else { return }
-        for p in payers { ledger?[p] -= each * SichuanScorer.base }
+        for p in payers {
+            ledger?[p] -= each * SichuanScorer.base
+            notePayment(from: p, to: seat, each * SichuanScorer.base, "Paid at once: kong\(face.map { " of \($0.name())" } ?? "")")
+        }
         ledger?[seat] += each * SichuanScorer.base * payers.count
         kongMoney?.append(KongPayment(to: seat, payers: payers, each: each * SichuanScorer.base))
         ev.append(.kongPaid(seat, each * SichuanScorer.base * payers.count))
@@ -1829,7 +2029,10 @@ public struct Game: Codable, Sendable {
             let value = SichuanScorer.value(fan: score.points)
             // A discard is paid for by whoever threw it; a self-drawn hand by everyone still in.
             let payers = loser.map { [$0] } ?? (0..<4).filter { $0 != seat && !hasWon($0) }
-            for p in payers { ledger?[p] -= value }
+            for p in payers {
+                ledger?[p] -= value
+                notePayment(from: p, to: seat, value, "\(score.points) fan is \(value)" + (loser == nil ? ", from everyone still playing" : ", from whoever threw the tile"))
+            }
             ledger?[seat] += value * payers.count
             winRecords?.append(OtherWinner(seat: seat, headline: "\(score.points) fan", lines: score.lines, points: score.points))
             if let t = claimed, let from = loser, !shown {
@@ -1840,6 +2043,7 @@ public struct Game: Codable, Sendable {
                 players[seat].hand.append(t)
                 shown = true
             }
+            noteSheet(seat, won: true, score: score, value: score.points, headline: "\(score.points) fan", with: claimed)
         }
         for seat in winners {
             wonSeats?.append(seat)
@@ -1879,15 +2083,23 @@ public struct Game: Codable, Sendable {
                     let pay = SichuanScorer.value(fan: SichuanScorer.cap)
                     ledger?[p] -= pay
                     ledger?[r] += pay
+                    notePayment(from: p, to: r, pay, "Still holding the suit given up: the most a hand can be worth")
                 }
                 for u in unready {
                     ledger?[u] -= worth[r] ?? 0
                     ledger?[r] += worth[r] ?? 0
+                    notePayment(from: u, to: r, worth[r] ?? 0, "Not ready: what the ready hand could have won")
                 }
             }
             for k in kongMoney ?? [] where pigs.contains(k.to) || unready.contains(k.to) {
-                for p in k.payers { ledger?[p] += k.each }
+                for p in k.payers {
+                    ledger?[p] += k.each
+                    notePayment(from: k.to, to: p, k.each, "Kong money handed back, for not being ready at the end")
+                }
                 ledger?[k.to] -= k.each * k.payers.count
+            }
+            for s in stillIn {
+                noteSheet(s, won: false, note: pigs.contains(s) ? "Still holding the suit given up" : ready.contains(s) ? "Ready" : "Not ready")
             }
             func names(_ seats: [Seat]) -> String { seats.map { "@\($0)" }.joined(separator: ", ") }
             var parts: [String] = []
@@ -1917,6 +2129,7 @@ public struct Game: Codable, Sendable {
         for s in 0..<4 where riichi?[s].declared == true {
             payments[s] -= 1000
             pot += 1
+            notePayment(from: s, to: nil, 1000, "Riichi stake, left on the table for the next winner")
         }
         result = HandResult(winner: nil, loser: nil, selfDrawn: false, winningTile: nil,
                             headline: "Abortive draw", lines: [], points: 0, payments: payments, cardHandID: nil,
@@ -1942,17 +2155,24 @@ public struct Game: Codable, Sendable {
             for s in outside {
                 let pay = RiichiScorer.payments(basic: 2000, winner: s, dealer: dealer, loser: nil)
                 for i in 0..<4 { payments[i] += pay[i] }
+                for i in 0..<4 where i != s { notePayment(from: i, to: s, -pay[i], "A mangan for discarding only terminals and honors") }
             }
             note = "A mangan for discarding only terminals and honors, none of them called: " + outside.map { "@\($0)" }.joined(separator: " and ")
         } else if (1...3).contains(ready.count) {
             for s in 0..<4 {
                 payments[s] = ready.contains(s) ? 3000 / ready.count : -3000 / (4 - ready.count)
+                if ready.contains(s) {
+                    notePayment(from: nil, to: s, payments[s], "Ready: a share of the 3,000")
+                } else {
+                    notePayment(from: s, to: nil, -payments[s], "Not ready: a share of the 3,000 paid to those who were")
+                }
             }
         }
         var pot = sticks ?? 0
         for s in 0..<4 where riichi?[s].declared == true {
             payments[s] -= 1000
             pot += 1
+            notePayment(from: s, to: nil, 1000, "Riichi stake, left on the table for the next winner")
         }
         result = HandResult(winner: nil, loser: nil, selfDrawn: false, winningTile: nil,
                             headline: "Exhaustive draw", lines: [], points: 0, payments: payments, cardHandID: nil,

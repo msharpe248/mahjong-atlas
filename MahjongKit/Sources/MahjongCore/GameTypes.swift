@@ -189,6 +189,11 @@ public struct HandResult: Codable, Sendable {
     public var otherWinners: [OtherWinner]?
     /// Players who called the winning tile too and lost it to the winner.
     public var beaten: [BeatenClaim]?
+    /// Every player's tiles when the hand ended and what they scored, in seat order.
+    public var sheets: [HandSheet]?
+    /// Every payment that makes up `payments`, with what it was for. Nil where the payments
+    /// could not be accounted for one by one (a hand begun before this was recorded).
+    public var transfers: [Transfer]?
 }
 
 /// A call for a discard that lost out to another player's.
