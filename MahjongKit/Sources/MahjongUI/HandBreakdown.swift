@@ -50,7 +50,7 @@ struct HandsView: View {
                     ScoreRow(label: Text("Total"), cells: (0..<4).map { Text("\(match.scores[$0])") })
                         .font(.body.bold())
                 } header: {
-                    Text("This match — \(session.config.rules.title)")
+                    Text("This match — \(session.config.rules.title)").heading()
                 } footer: {
                     Text(match.history.isEmpty ? "Each hand is listed here as it finishes, with what every player won or lost."
                          : "Choose a hand to see every player's tiles and how each was scored. The letter is the wind of the round.").wrapped()
@@ -123,13 +123,8 @@ struct BreakdownView: View {
             if let sheets = result.sheets {
                 ForEach(ordered(sheets)) { sheet in
                     Section {
-                        SheetCard(sheet: sheet, rules: rules, status: status(sheet))
-                    } header: {
-                        HStack {
-                            Text("\(seats.name(sheet.seat)) · \(sheet.wind.name)\(sheet.seat == record.dealer ? ", dealer" : "")")
-                            Spacer()
-                            if sheet.won { Text("Won") }
-                        }
+                        SheetCard(sheet: sheet, rules: rules, status: status(sheet), name: seats.name(sheet.seat),
+                                  seat: "\(sheet.wind.name)\(sheet.seat == record.dealer ? ", dealer" : "")")
                     }
                     .accessibilityIdentifier("sheet-\(sheet.seat)")
                 }
@@ -142,8 +137,6 @@ struct BreakdownView: View {
             }
             Section {
                 payments
-            } header: {
-                Text("How it was paid")
             }
         }
         .navigationTitle("Hand \(record.number)")
@@ -223,6 +216,7 @@ struct BreakdownView: View {
 
     @ViewBuilder private var payments: some View {
         VStack(alignment: .leading, spacing: 10) {
+            Text("How it was paid").font(.title3.bold()).accessibilityAddTraits(.isHeader)
             if let transfers = result.transfers, !transfers.isEmpty {
                 VStack(spacing: 0) {
                     ForEach(Array(transfers.enumerated()), id: \.offset) { _, t in
@@ -292,9 +286,28 @@ struct SheetCard: View {
     var sheet: HandSheet
     var rules: RuleSet
     var status: String
+    /// Whose hand it is and where they sat, as the heading of the card.
+    var name: String?
+    var seat: String?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
+            if let name {
+                // The same size and weight as the page's own heading, so the players stand out
+                // on every platform. A Mac list draws its section headings very small.
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    Text(name).font(.title3.bold())
+                    if let seat { Text(seat).font(.subheadline).foregroundStyle(.secondary) }
+                    Spacer(minLength: 8)
+                    if sheet.won {
+                        Text("Won").font(.subheadline.bold())
+                            .padding(.horizontal, 9).padding(.vertical, 2)
+                            .background(Color.accentColor.opacity(0.18), in: Capsule())
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityAddTraits(.isHeader)
+            }
             SheetTiles(sheet: sheet, american: rules == .american, shown: rules == .riichi ? "open" : "exposed")
             Text(status)
                 .font(.system(size: 13))
@@ -340,7 +353,7 @@ private struct SheetTiles: View {
     var compact = false
 
     var body: some View {
-        let width: CGFloat = compact ? 17 : sizeClass == .compact ? 22 : 26
+        let width: CGFloat = compact ? (sizeClass == .compact ? 17 : 22) : sizeClass == .compact ? 22 : 26
         Flow(spacing: compact ? 5 : 9, lineSpacing: compact ? 4 : 8) {
             ForEach(Array(sheet.groups.enumerated()), id: \.offset) { _, group in
                 VStack(spacing: 2) {
@@ -444,6 +457,11 @@ private struct MacChevron: View {
 }
 
 extension Text {
+    /// For a section's heading: large enough to read on the Mac, where a list draws them very small.
+    func heading() -> some View {
+        font(.headline).foregroundStyle(.primary).textCase(nil)
+    }
+
     /// For a section's footer: on the Mac a footer is cut to one line unless it is told otherwise.
     func wrapped() -> some View {
         lineLimit(nil).fixedSize(horizontal: false, vertical: true)
@@ -517,24 +535,35 @@ struct StatisticsView: View {
             ForEach(played) { rules in
                 let s = app.settings.stats(for: rules)
                 let best = app.settings.bestHands(for: rules)
-                Section(rules.title) {
+                Section {
                     stat("Hands played", "\(s.handsPlayed)")
                     stat("Hands won", s.handsPlayed == 0 ? "0" : "\(s.handsWon) (\(s.handsWon * 100 / s.handsPlayed)%)")
                     stat("Wall games", "\(s.wallGames)")
                     stat("Matches won", "\(s.matchesWon) of \(s.matchesPlayed)")
-                    stat("Best hand", s.bestPoints == 0 ? "—" : "\(rules.amount(s.bestPoints))\(s.bestHand.isEmpty ? "" : " · \(s.bestHand)")")
-                    if !best.isEmpty {
+                    // A best hand from before the tiles were kept can only be named.
+                    if best.isEmpty || s.bestPoints > (best.first?.points ?? 0) {
+                        stat("Best hand", s.bestPoints == 0 ? "—" : "\(rules.amount(s.bestPoints))\(s.bestHand.isEmpty ? "" : " · \(s.bestHand)")")
+                    }
+                    if let top = best.first {
+                        // The best of them with its tiles; the rest are a tap away.
                         NavigationLink {
                             BestHandsView(rules: rules)
                         } label: {
-                            HStack {
-                                Text(best.count == 1 ? "Your best hand" : "Your \(best.count) best hands")
-                                Spacer()
-                                MacChevron()
+                            VStack(alignment: .leading, spacing: 6) {
+                                HStack {
+                                    Text(best.count == 1 ? "Your best hand" : "Your \(best.count) best hands")
+                                    Spacer()
+                                    Text(BestHandsView.worth(top)).foregroundStyle(.secondary)
+                                    MacChevron()
+                                }
+                                SheetTiles(sheet: top.sheet, american: rules == .american, compact: true)
                             }
+                            .padding(.vertical, 2)
                         }
                         .accessibilityIdentifier("best-\(rules.rawValue)")
                     }
+                } header: {
+                    Text(rules.title).heading()
                 }
             }
             if !played.isEmpty {
@@ -627,9 +656,10 @@ struct BestHandView: View {
             } footer: {
                 Text(BreakdownView.method(hand.rules)).wrapped()
             }
-            Section("Your hand · \(hand.sheet.wind.name)") {
+            Section {
                 SheetCard(sheet: hand.sheet, rules: hand.rules,
-                          status: hand.rules == .sichuan ? "Went out." : "Went out \(hand.from.map { "on \($0)'s discard" } ?? "by drawing the tile").")
+                          status: hand.rules == .sichuan ? "Went out." : "Went out \(hand.from.map { "on \($0)'s discard" } ?? "by drawing the tile").",
+                          name: "Your hand", seat: hand.sheet.wind.name)
             }
         }
         .navigationTitle("Best Hand")
