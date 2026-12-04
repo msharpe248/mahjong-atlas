@@ -75,13 +75,42 @@ Do not repeat words that are already in the name or subtitle; Apple indexes thos
 
 ## Notes for App Review
 
-> Mahjong Atlas is a single-player board game against three computer opponents. It needs no account and makes no network connections.
+The first submission of 1.0 was sent back on 4 December 2026 with a request for six things in
+the Notes box: a screen recording made on a real device, the app's purpose and audience, how
+to reach its main features, the outside services it uses, any regional differences, and any
+regulated or third-party material. The text below was drafted in answer (about 3,600
+characters; the box takes 4,000), and the version was approved after the resubmission. What
+was pasted may differ from this draft in places. Keep the notes this full for later versions,
+and bring items 3 and 6 up to date when the screens or the sounds change. The recording is
+not in the repository.
+
+> 1. SCREEN RECORDING
+> [link to the recording, or "Attached below."]
+> The app has no account registration or login, no user-generated content, and no paid content or features inside the app, so there are none of those flows to show. The app is paid for once on the App Store; everything is available from first launch.
 >
-> To see a game quickly: on the first screen keep the rules as they are and tap Deal. Tap a tile to raise it and tap Discard to throw it; Hint suggests a move.
+> 2. PURPOSE AND AUDIENCE
+> Mahjong Atlas is a single-player board game: traditional four-player mahjong (the tile game played around a table, not the tile-matching puzzle) against three computer opponents. It offers eleven regional rule sets: Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan Bloody Battle, Singaporean, British, Filipino, Indian, Australian and American.
+> It is for people who play mahjong and want to practise or play alone, and for people learning the game or a regional style new to them. The problem it solves: mahjong needs four players and its rules and scoring differ by region. The app supplies the other three players at three levels of skill, applies each rule set's rules and scoring, lists every point when a hand is won, and has built-in help, a tile guide, hints and a display of the hands the player is closest to.
 >
-> The game is played for points only. There is no real-money gambling, no in-app purchase and nothing to buy with real money. The points shown in some rule sets as "stakes" or a "pot" are score only.
+> 3. SETUP AND MAIN FEATURES
+> No login, credentials, sample files or setup are needed. The app asks for no permissions.
+> - Launch the app and tap New Game on the home screen. Choose a rule set and opponent level, or leave them as they are, and tap Deal.
+> - On your turn, tap a tile to raise it and tap Discard (or drag the tile to the table). When another player's discard can be claimed, buttons such as Chow, Pung, Kong or Mahjong appear, with Pass.
+> - Hint suggests a move. The strip above your tiles shows the hands you are closest to; tap one to see it laid out.
+> - When a hand is won, a result screen lists the score.
+> - The home screen also has Winning Hands (every scoring pattern), Tile Guide, How to Play (rules and scoring for each rule set), Statistics and Settings (table themes, tile styles, sounds and voices).
+> - The match is saved on the device and resumes at next launch.
+> The iPhone, iPad and Mac versions work the same way.
 >
-> The American rule set uses a card of hands written for this app. It does not reproduce any published card.
+> 4. EXTERNAL SERVICES
+> None. The app makes no network connections and uses no data providers, authentication services, payment processors, analytics, advertising or AI services. The computer opponents are ordinary game logic that runs on the device. The app contains no third-party code or SDKs, only Apple's frameworks. It has no in-app purchases. The app has links to its support website, privacy policy and source code; these open in the device's web browser.
+>
+> 5. REGIONAL DIFFERENCES
+> The app works the same in every region where it is offered. It is in English only, and no feature or content depends on the region or locale.
+>
+> 6. REGULATED INDUSTRY AND THIRD-PARTY MATERIAL
+> The app is not in a regulated industry. Play is for points only: there is no real-money gambling, no betting and nothing to buy. The "stakes" and "pot" shown in some rule sets are score only.
+> The app contains no licensed or protected third-party material. Mahjong is a traditional game in the public domain, and the app uses no third-party brand, characters or artwork. The tiles and tables are drawn by the app's own code. The American rule set uses a card of hands written for this app; it does not reproduce any published card. The sound effects and spoken calls were generated for the app by the developer with an AI tool (OpenAI's ChatGPT) during development and are bundled as audio files; two effects (the shuffle and the tile slide) derive from a recording released under Creative Commons Zero, a public domain dedication.
 
 ## Answers for the forms
 
