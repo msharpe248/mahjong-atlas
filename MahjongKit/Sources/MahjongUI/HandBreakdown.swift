@@ -187,11 +187,20 @@ struct BreakdownView: View {
             return rules == .sichuan || result.winningTile == nil && sheet.winningTileID == nil ? "Went out." : "Went out \(how)."
         }
         let note = sheet.note.map { seats.naming($0) + "." } ?? "Did not go out."
+        if let held = sheet.held {
+            // Counted as it stood: the lines under the tiles say the rest.
+            return held.isEmpty ? note + " None of its finished sets or \(Self.bonusWord(rules)) counts for anything by itself." : note
+        }
         return sheet.value == nil && Self.scoresOnlyTheWinner(rules) ? note + " Only a hand that goes out is counted." : note
     }
 
     static func scoresOnlyTheWinner(_ rules: RuleSet) -> Bool {
         rules != .british && rules != .australian
+    }
+
+    /// What the tiles set aside are called under these rules.
+    static func bonusWord(_ rules: RuleSet) -> String {
+        rules == .singaporean ? "bonus tiles" : "flowers"
     }
 
     /// How hands are counted under these rules, in a sentence or two.
@@ -207,6 +216,8 @@ struct BreakdownView: View {
             "Each player's points go on their own score: nobody pays anybody."
         case .american:
             "The hand is worth what the card gives for it. Nothing else in the tiles scores."
+        case _ where RuleSet.countsHeld.contains(rules):
+            "Only the hand that goes out is scored and paid, in \(rules.unit) for the patterns it holds, which are listed under its tiles. Under each of the other hands is what its finished sets and \(bonusWord(rules)) would have counted for. Nobody is paid for those."
         default:
             "Under these rules a set scores nothing by itself. The hand that goes out is counted in \(rules.unit) for the patterns it holds, which are listed under its tiles."
         }
@@ -321,6 +332,12 @@ struct SheetCard: View {
             }
             if !sheet.lines.isEmpty || sheet.value != nil {
                 ScoreLines(lines: sheet.lines, heading: sheet.fu == nil ? nil : "Han", hidesZero: rules == .indian, total: total)
+            }
+            if let held = sheet.held, !held.isEmpty, let value = sheet.heldValue {
+                ScoreLines(lines: held, heading: "Finished parts, not scored", total: ("Partial count", rules.amount(value)))
+                    .accessibilityIdentifier("held-\(sheet.seat)")
+                Text("Finished sets and \(BreakdownView.bonusWord(rules)) only. Nothing is counted that needs the whole hand, the pair, or going out.")
+                    .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if let note = sheet.note, sheet.won {
                 Text(note).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

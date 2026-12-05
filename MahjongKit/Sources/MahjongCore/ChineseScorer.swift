@@ -524,10 +524,10 @@ public enum ChineseScorer {
         return best
     }
 
-    static func regularFans(sets: [SetItem], pair: Int, knitted: [Int], win: ChineseWin, before: [Int],
-                            uniqueWait: Bool, position: WinPosition, exposed: Int) -> FanBag {
+    /// Patterns that come from the sets themselves: what they are, how they go together and
+    /// how they were made. `pair` is the pair's tile, or -1 for a hand that has none yet.
+    static func setFans(sets: [SetItem], pair: Int, seat: Wind, round: Wind) -> FanBag {
         var f = FanBag()
-        let full = knitted.isEmpty
         let chows = sets.filter(\.chow).map(\.face)
         let pungs = sets.filter { !$0.chow }
 
@@ -553,11 +553,11 @@ public enum ChineseScorer {
             if p.face < 27 {
                 if p.face % 9 == 0 || p.face % 9 == 8 { terminalPungs += 1 }
             } else if p.face <= 30 {
-                let seat = p.face == 27 + win.seatWind.rawValue
-                let round = p.face == 27 + win.prevalentWind.rawValue
-                if seat { f[.seatWind] = 1 }
-                if round { f[.prevalentWind] = 1 }
-                if !seat && !round { terminalPungs += 1 }
+                let own = p.face == 27 + seat.rawValue
+                let prevailing = p.face == 27 + round.rawValue
+                if own { f[.seatWind] = 1 }
+                if prevailing { f[.prevalentWind] = 1 }
+                if !own && !prevailing { terminalPungs += 1 }
             }
         }
         if terminalPungs > 0 { f[.pungOfTerminalsOrHonors] = terminalPungs }
@@ -585,6 +585,15 @@ public enum ChineseScorer {
         case 2 where !(kongs.count == 2 && concealedKongs == 2): f[.twoConcealedPungs] = 1
         default: break
         }
+        return f
+    }
+
+    static func regularFans(sets: [SetItem], pair: Int, knitted: [Int], win: ChineseWin, before: [Int],
+                            uniqueWait: Bool, position: WinPosition, exposed: Int) -> FanBag {
+        var f = setFans(sets: sets, pair: pair, seat: win.seatWind, round: win.prevalentWind)
+        let full = knitted.isEmpty
+        let chows = sets.filter(\.chow).map(\.face)
+        let pungs = sets.filter { !$0.chow }
 
         // Tiles.
         var tiles = knitted + [pair, pair]

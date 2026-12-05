@@ -111,6 +111,13 @@ public struct HandSheet: Codable, Sendable, Hashable, Identifiable {
     public var headline: String?
     /// Anything else to say about the hand, with players written `@0` to `@3`.
     public var note: String?
+    /// A hand that did not go out, under rules that score only the hand that does: what its
+    /// finished sets and bonus tiles would have counted for, line by line. It was never
+    /// scored or paid. Empty when nothing in the hand counted; nil when the rules have no
+    /// such count, or the hand was played before the app kept one.
+    public var held: [ScoreLine]?
+    /// What `held` comes to, in the rules' own unit.
+    public var heldValue: Int?
 
     public var id: Int { seat }
 

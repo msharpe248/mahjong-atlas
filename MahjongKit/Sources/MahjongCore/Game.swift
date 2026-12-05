@@ -1642,6 +1642,9 @@ public struct Game: Codable, Sendable {
         var pool = p.hand
         if let claimed, !pool.contains(where: { $0.id == claimed.id }) { pool.append(claimed) }
         pool.sort { ($0.face, $0.id) < ($1.face, $1.id) }
+        // A hand that did not go out and was not scored: count what was finished in it.
+        let held = !won && score == nil && lines == nil && value == nil ? heldScore(for: seat) : nil
+        let score = score ?? held
         let made = score?.reading?.filter(\.melded) ?? []
         var groups = p.melds.enumerated().map { i, m in
             SheetGroup(kind: SheetGroup.Kind(rawValue: m.kind.rawValue) ?? .loose, tiles: m.tiles, melded: true, concealed: m.concealed,
@@ -1672,10 +1675,27 @@ public struct Game: Codable, Sendable {
         groups += inHand
         if !rest.isEmpty { groups.append(SheetGroup(kind: .loose, tiles: rest, melded: false, concealed: true)) }
         let waiting = !won && rules.isClassic && p.hand.count % 3 == 1 ? waitingFaces(for: seat) : []
-        let sheet = HandSheet(seat: seat, wind: seatWind(seat), groups: groups, flowers: p.flowers, won: won,
+        var sheet = HandSheet(seat: seat, wind: seatWind(seat), groups: groups, flowers: p.flowers, won: won,
                               winningTileID: won ? claimed?.id ?? lastDrawnID : nil, waiting: waiting,
-                              lines: lines ?? score?.lines ?? [], fu: score?.fuLines, value: value, headline: headline, note: note)
+                              lines: held == nil ? lines ?? score?.lines ?? [] : [], fu: score?.fuLines, value: value, headline: headline, note: note)
+        sheet.held = held?.lines
+        sheet.heldValue = held?.total
         sheetsSoFar = (sheetsSoFar ?? []).filter { $0.seat != seat } + [sheet]
+    }
+
+    /// What the finished parts of `seat`'s hand count for as it stands: the finished sets and
+    /// the bonus tiles set aside. Nil under rules that have no such count (see `HeldScorer`).
+    public func heldScore(for seat: Seat) -> HandScore? {
+        guard RuleSet.countsHeld.contains(rules) else { return nil }
+        let hand = HeldHand(concealed: handFaces(seat), melds: sets(of: seat), seatWind: seatWind(seat), prevalentWind: prevalentWind,
+                            flowerTiles: players[seat].flowers.map(\.face), setsInHand: rules.setsInHand)
+        switch rules {
+        case .chinese: return HeldScorer.chinese(hand)
+        case .hongKong: return HeldScorer.hongKong(hand)
+        case .taiwanese: return HeldScorer.taiwanese(hand)
+        case .singaporean: return HeldScorer.singaporean(hand)
+        default: return nil
+        }
     }
 
     /// The winner's concealed tiles set by set, under the rules that read a hand in their own

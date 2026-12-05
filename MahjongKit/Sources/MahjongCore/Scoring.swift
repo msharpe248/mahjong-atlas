@@ -164,6 +164,12 @@ extension RuleSet {
         }
     }
 
+    /// The rules under which a hand that did not go out is still counted for the breakdown:
+    /// what its finished sets and bonus tiles would have brought to it. These are the rules
+    /// that score only the hand that goes out, and that give a set or a bonus tile a value
+    /// of its own.
+    public static let countsHeld: Set<RuleSet> = [.chinese, .hongKong, .taiwanese, .singaporean]
+
     /// Whether a match may drop the minimum (relaxed scoring). Riichi cannot: its minimum is
     /// having a yaku at all, and its points are worked out from the yaku.
     public var allowsRelaxed: Bool { standardMinimum > 0 && self != .riichi }
