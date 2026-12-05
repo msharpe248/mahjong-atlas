@@ -298,6 +298,27 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testTheBreakdownCountsTheFinishedPartsOfAHandThatDidNotGoOut() {
+        let app = launch("--demo", "chinese", "--seed", "3", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        app.buttons["Breakdown"].tap()
+        XCTAssertTrue(app.navigationBars["Hand 1"].waitForExistence(timeout: 5), "Breakdown should open the hand just finished")
+        attach(app, "held-chinese-1")
+        // Somebody who did not go out held flowers or a finished set that counts: the count is
+        // under their tiles, marked as not scored, with its total.
+        let total = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Partial count'")).firstMatch
+        let paid = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'How it was paid'")).firstMatch
+        var found = total.exists
+        for i in 0..<12 where !paid.exists {
+            app.swipeUp()
+            found = found || total.exists
+            attach(app, "held-chinese-\(i + 2)")
+        }
+        XCTAssertTrue(found, "A hand that did not go out should show what its finished parts counted for")
+        XCTAssertTrue(paid.exists, "The breakdown should still end with how the hand was paid")
+    }
+
+    @MainActor
     func testARiichiBreakdownCountsTheFu() {
         let app = launch("--demo", "riichi", "--seed", "3", "--autoplay", "--fast")
         XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")

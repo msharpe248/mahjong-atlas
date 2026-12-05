@@ -217,7 +217,7 @@ struct BreakdownView: View {
         case .american:
             "The hand is worth what the card gives for it. Nothing else in the tiles scores."
         case _ where RuleSet.countsHeld.contains(rules):
-            "Only the hand that goes out is scored and paid, in \(rules.unit) for the patterns it holds, which are listed under its tiles. Under each of the other hands is what its finished sets and \(bonusWord(rules)) would have counted for. Nobody is paid for those."
+            "Only the hand that goes out is scored and paid, for the patterns listed under its tiles. The other hands show what their finished sets and \(bonusWord(rules)) would have counted for."
         default:
             "Under these rules a set scores nothing by itself. The hand that goes out is counted in \(rules.unit) for the patterns it holds, which are listed under its tiles."
         }
@@ -336,8 +336,6 @@ struct SheetCard: View {
             if let held = sheet.held, !held.isEmpty, let value = sheet.heldValue {
                 ScoreLines(lines: held, heading: "Finished parts, not scored", total: ("Partial count", rules.amount(value)))
                     .accessibilityIdentifier("held-\(sheet.seat)")
-                Text("Finished sets and \(BreakdownView.bonusWord(rules)) only. Nothing is counted that needs the whole hand, the pair, or going out.")
-                    .font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             if let note = sheet.note, sheet.won {
                 Text(note).font(.system(size: 13)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
