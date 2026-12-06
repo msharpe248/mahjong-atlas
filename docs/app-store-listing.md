@@ -50,6 +50,7 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 > • A hint whenever you ask for one
 > • When a hand cannot go out, the app says why
 > • When a hand is won, every point is listed
+> • After a hand, go back over the play step by step with all four hands face up
 >
 > THREE LEVELS OF OPPONENT
 > Play three computer players, from a beginner who makes mistakes to an expert who notices what you throw.
@@ -64,6 +65,23 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 > Your match is saved on your device as you play, along with your statistics for each rule set.
 >
 > Problems and rules questions are welcome at the support page.
+
+## What's New in This Version
+
+Each update needs this text (the limit is 4,000 characters). The description above gained one
+line in 1.1, under LEARN AS YOU PLAY.
+
+**1.1**
+
+> REVIEW THE PLAY
+> After a hand, open its Breakdown and choose Review the Play to go back over it step by step: every draw, discard and call, with all four hands face up. It shows how far each player was from a complete hand at every point, and the moment anyone became ready.
+>
+> MORE IN THE BREAKDOWN
+> • Each hand that did not go out now says how many tiles it was from complete, and which hands it was closest to.
+> • Under Chinese Official, Hong Kong, Taiwanese, Singaporean, Riichi, Sichuan and Filipino rules, it also shows what that hand's finished sets and flowers would have counted for.
+>
+> FIXED
+> • On the Mac, the note at the top of a British breakdown was cut off.
 
 ## Keywords (100 characters, comma-separated, no spaces needed)
 
@@ -97,7 +115,7 @@ not in the repository.
 > - Launch the app and tap New Game on the home screen. Choose a rule set and opponent level, or leave them as they are, and tap Deal.
 > - On your turn, tap a tile to raise it and tap Discard (or drag the tile to the table). When another player's discard can be claimed, buttons such as Chow, Pung, Kong or Mahjong appear, with Pass.
 > - Hint suggests a move. The strip above your tiles shows the hands you are closest to; tap one to see it laid out.
-> - When a hand is won, a result screen lists the score.
+> - When a hand is won, a result screen lists the score. Breakdown on that screen shows every player's hand, and Review the Play there steps back through the hand.
 > - The home screen also has Winning Hands (every scoring pattern), Tile Guide, How to Play (rules and scoring for each rule set), Statistics and Settings (table themes, tile styles, sounds and voices).
 > - The match is saved on the device and resumes at next launch.
 > The iPhone, iPad and Mac versions work the same way.
