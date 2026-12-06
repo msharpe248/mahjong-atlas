@@ -21,6 +21,13 @@ public struct HeldHand: Sendable {
     public var redMelded = 0
     /// Riichi: 1 if the player had declared riichi, 2 if on the very first turn.
     public var riichi = 0
+    /// Vietnamese: the jokers set aside, the frames of the Big Flowers set aside, the jokers
+    /// still among the player's own tiles, and how the match is set up.
+    public var asideJokers: [AsideJoker] = []
+    public var bigFlowers: [Int] = []
+    public var heldJokers: [JokerTile] = []
+    public var vietnamese = VietnameseSetup()
+    public var options: Set<HouseRule> = []
 
     public init(concealed: [TileFace], melds: [ChineseMeld] = [], seatWind: Wind = .east, prevalentWind: Wind = .east,
                 flowerTiles: [TileFace] = [], setsInHand: Int = 4) {
@@ -126,6 +133,46 @@ public enum HeldScorer {
         let flowers = hand.flowerTiles.count
         if flowers > 0 { fans.append(FanCount(fan: .flowerTiles, count: flowers)) }
         var score = HandScore(ChineseScore(fans: fans, points: points, flowerPoints: flowers))
+        score.reading = reading(hand, sets)
+        return score
+    }
+
+    // MARK: Vietnamese
+
+    /// Vietnamese: the flowers and jokers set aside, which score whatever the hand, and the
+    /// sets that score by themselves: dragons, the seat and round winds, and kongs. Three
+    /// dragon sets are Big Three Dragons and four wind sets Big Four Winds.
+    public static func vietnamese(_ hand: HeldHand) -> HandScore {
+        struct Count {
+            var lines: [ScoreLine] = []
+            var total: Int { lines.reduce(0) { $0 + $1.points } }
+        }
+        func line(_ p: VietnamesePattern, _ phan: Int? = nil, times: Int = 1) -> ScoreLine {
+            ScoreLine(name: times > 1 ? "\(p.name) ×\(times)" : p.name, detail: p.nativeName, points: (phan ?? p.phan) * times)
+        }
+        let (count, sets) = best(hand, { sets -> Count in
+            var c = Count()
+            let pungs = hand.melds.filter { $0.kind != .chow }.map { (face: $0.face.index, kong: $0.kind == .kong) }
+                + sets.filter { !$0.chow }.map { (face: $0.face, kong: false) }
+            let winds = pungs.filter { (27...30).contains($0.face) }
+            let dragons = pungs.filter { $0.face >= 31 }.count
+            if winds.count == 4 {
+                c.lines.append(line(.bigFourWinds))
+            } else {
+                if winds.contains(where: { $0.face == 27 + hand.seatWind.rawValue }) { c.lines.append(line(.seatWindSet)) }
+                if winds.contains(where: { $0.face == 27 + hand.prevalentWind.rawValue }) { c.lines.append(line(.roundWindSet)) }
+            }
+            if dragons == 3 { c.lines.append(line(.bigThreeDragons)) } else if dragons > 0 { c.lines.append(line(.dragonSet, times: dragons)) }
+            let kongs = pungs.filter(\.kong).count
+            if kongs > 0 && !hand.vietnamese.quadBonusOnly { c.lines.append(line(.quad, times: kongs)) }
+            return c
+        }, total: { $0.total })
+        var lines = count.lines
+        lines += VietnameseScorer.flowerLines(hand.flowerTiles.filter(\.isFlower), bigFlowers: hand.bigFlowers.count, seat: hand.seatWind, options: hand.options)
+        lines += VietnameseScorer.jokerLines(aside: hand.asideJokers, held: hand.heldJokers, bigFlowers: hand.bigFlowers,
+                                             seat: hand.seatWind, setup: hand.vietnamese)
+        lines.sort { $0.points > $1.points }
+        var score = HandScore(lines: lines, points: lines.reduce(0) { $0 + $1.points })
         score.reading = reading(hand, sets)
         return score
     }

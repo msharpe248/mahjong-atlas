@@ -691,7 +691,9 @@ public final class GameSession {
     /// jokers are all kept.
     public func setAside() {
         let allowed = asideTiles
-        let chosen = selection.filter(allowed.contains)
+        var chosen = selection.filter(allowed.contains)
+        // A flower that has to be thrown or set aside needs no raising first.
+        if chosen.isEmpty, mode == .discard, let flower = turnOptions.heldFlower, allowed.contains(flower) { chosen = [flower] }
         if mode == .setAside {
             perform(.setAside(chosen))
         } else if !chosen.isEmpty {
@@ -1350,7 +1352,14 @@ public final class AppModel {
             let seed = UInt64(value("--seed") ?? "") ?? 42
             // `--rule <name>` switches on one of the rule set's options, and may be repeated.
             let options = zip(args, args.dropFirst()).filter { $0.0 == "--rule" }.compactMap { HouseRule(rawValue: $0.1) }
-            var match = Match(config: MatchConfig(rules: rules, hands: 2, houseRules: options.isEmpty ? nil : options), seed: seed)
+            // `--jokers <n>` plays Vietnamese with that many sets of jokers.
+            var setup: VietnameseSetup?
+            if rules == .vietnamese, let sets = value("--jokers").flatMap(Int.init), sets > 1 {
+                var modern = VietnameseSetup()
+                modern.jokerSets = sets
+                setup = modern
+            }
+            var match = Match(config: MatchConfig(rules: rules, hands: 2, houseRules: options.isEmpty ? nil : options, vietnamese: setup), seed: seed)
             // `--goulash` deals the British hand that follows a drawn one.
             if (rules == .british || rules == .australian) && args.contains("--goulash") {
                 match.game = Game(rules: rules, dealer: match.game.dealer, seed: seed, goulash: true)

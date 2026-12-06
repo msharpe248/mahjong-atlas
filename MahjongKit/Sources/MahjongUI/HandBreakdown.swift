@@ -224,6 +224,7 @@ struct BreakdownView: View {
     static func finishedParts(_ rules: RuleSet) -> String {
         switch rules {
         case .singaporean: "finished sets or bonus tiles"
+        case .vietnamese: "finished sets, flowers or jokers set aside"
         case .riichi, .sichuan, .filipino: "finished sets"
         default: "finished sets or flowers"
         }

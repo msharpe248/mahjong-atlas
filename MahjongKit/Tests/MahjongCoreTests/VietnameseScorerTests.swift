@@ -440,3 +440,30 @@ import Testing
         #expect(worth([.flower(1), .king(2), dot, .joker(.wind), .queen(3), .season(2)]) == 12)
     }
 }
+
+/// What an unfinished Vietnamese hand's finished parts would have counted for.
+@Suite struct VietnameseHeldTests {
+    @Test func theSetsThatScoreAloneAndTheBonusTilesAreCounted() {
+        var hand = HeldHand(concealed: TileFace.parse("CCC 2m 4m 7m 3p 5p 8p 2s"), melds: [ChineseMeld(.kong, .wind(.south))],
+                            seatWind: .south, prevalentWind: .east, flowerTiles: TileFace.parse("2h 3h"))
+        hand.asideJokers = [AsideJoker(JokerTile(.joker(.dot)))]
+        hand.bigFlowers = [0]
+        let score = HeldScorer.vietnamese(hand)
+        // A dragon set, the seat wind, a kong, South's own flower, the Big Flower, and the Dot Joker, which is South's.
+        #expect(Dictionary(uniqueKeysWithValues: score.lines.map { ($0.name, $0.points) })
+                == ["Dragon Set": 1, "Seat Wind Set": 1, "Kong": 1, "Seat Flower": 1, "Big Flower": 2, "Dot Joker": 2])
+        #expect(score.points == 8)
+        #expect(score.reading?.count == 2)
+    }
+
+    @Test func aHandWithNothingFinishedCountsForNothing() {
+        let score = HeldScorer.vietnamese(HeldHand(concealed: TileFace.parse("147m 258p 369s ESWN")))
+        #expect(score.points == 0 && score.lines.isEmpty)
+    }
+
+    @Test func threeDragonSetsAreCountedAsBigThreeDragons() {
+        let melds = [ChineseMeld(.pung, .dragon(.red)), ChineseMeld(.pung, .dragon(.green))]
+        let score = HeldScorer.vietnamese(HeldHand(concealed: TileFace.parse("PPP 2m 4m 7m 3p"), melds: melds))
+        #expect(score.lines.map(\.name) == ["Big Three Dragons"] && score.points == 9)
+    }
+}

@@ -1951,6 +1951,14 @@ public struct Game: Codable, Sendable {
             return HeldScorer.riichi(hand)
         case .sichuan: return HeldScorer.sichuan(hand)
         case .filipino: return HeldScorer.filipino(hand)
+        case .vietnamese:
+            let p = players[seat]
+            hand.asideJokers = asideJokers?[seat] ?? []
+            hand.bigFlowers = p.flowers.filter(\.face.isBigFlower).map { $0.frame ?? 0 }
+            hand.heldJokers = (p.hand + p.melds.flatMap(\.tiles)).filter(\.face.isLimitedJoker).map { JokerTile($0.face, frame: $0.frame ?? 0) }
+            hand.vietnamese = vietnamese ?? VietnameseSetup()
+            hand.options = Set(houseRules ?? [])
+            return HeldScorer.vietnamese(hand)
         default: return nil
         }
     }

@@ -250,7 +250,7 @@ struct ActionBar: View {
         }
         if !o.setAside.isEmpty {
             TableButton("Set Aside", key: "a") { session.setAside() }
-                .disabled(!(session.selection.count == 1 && o.setAside.contains(session.selection[0])))
+                .disabled(!(session.selection.count == 1 && o.setAside.contains(session.selection[0])) && o.heldFlower == nil)
                 .accessibilityIdentifier("set-aside")
         }
     }

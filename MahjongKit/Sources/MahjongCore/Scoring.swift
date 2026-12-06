@@ -201,7 +201,7 @@ extension RuleSet {
     /// that score only the hand that goes out, and under which finished sets can be worth
     /// something by themselves. British and Australian play score every hand as it is; the
     /// Indian game adds nothing up, and the American card pays only for a whole hand.
-    public static let countsHeld: Set<RuleSet> = [.chinese, .hongKong, .taiwanese, .singaporean, .riichi, .sichuan, .filipino]
+    public static let countsHeld: Set<RuleSet> = [.chinese, .hongKong, .taiwanese, .singaporean, .vietnamese, .riichi, .sichuan, .filipino]
 
     /// Whether a match may drop the minimum (relaxed scoring). Riichi cannot: its minimum is
     /// having a yaku at all, and its points are worked out from the yaku.
