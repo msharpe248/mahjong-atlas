@@ -20,21 +20,19 @@ struct ReviewView: View {
     @State private var room = Room()
     @State private var fit = Fit()
 
-    /// The part of the page the contents scroll in, and the height of the sheet it is in
-    /// (nothing where the page is not in a sheet that can be resized). Taken in one
-    /// measurement, so that the difference between the two heights, which is the bars above
-    /// and below, is right even while the sheet is changing size.
+    /// The part of the page the contents scroll in, and the height of the bars above and
+    /// below it (the title, and the controls), which with it make up the whole sheet.
     struct Room: Equatable {
         var width: CGFloat = 0
         var height: CGFloat = 0
-        var sheet: CGFloat = 0
+        var bars: CGFloat = 0
 
         init() {}
 
         init(_ proxy: GeometryProxy) {
             width = proxy.size.width
             height = proxy.size.height
-            sheet = proxy.bounds(of: .named(SheetWish.space))?.height ?? 0
+            bars = proxy.safeAreaInsets.top + proxy.safeAreaInsets.bottom
         }
     }
 
@@ -57,8 +55,14 @@ struct ReviewView: View {
         }
     }
 
-    /// Wide enough for two players side by side.
-    static func sideBySide(_ width: CGFloat) -> Bool { width >= 860 }
+    /// Two players fit side by side from this width, and with the smaller tiles of an
+    /// iPhone or of a sheet on an iPad, from less.
+    nonisolated static let sideBySide: CGFloat = 860
+    nonisolated static let sideBySideSmall: CGFloat = 700
+
+    nonisolated static func columns(width: CGFloat, small: Bool) -> Int {
+        width >= (small ? sideBySideSmall : sideBySide) ? 2 : 1
+    }
 
     /// How near each hand is at each step, worked out once and kept: going back and forth
     /// asks for the same steps again and again.
@@ -83,11 +87,9 @@ struct ReviewView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
-        #if os(macOS)
         .onChange(of: room) { ask() }
         .onChange(of: fit) { ask() }
         .onDisappear { app.sheetWish = nil }
-        #endif
         .task {
             guard !loaded else { return }
             steps = record.review()
@@ -100,7 +102,7 @@ struct ReviewView: View {
         let step = steps[min(max(index, 0), steps.count - 1)]
         // In turn from the player.
         let order = (0..<4).map { (seats.seat + $0) % 4 }
-        let wide = Self.sideBySide(room.width)
+        let wide = Self.columns(width: room.width, small: sizeClass == .compact) == 2
         return ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 caption(step, of: steps.count)
@@ -126,11 +128,12 @@ struct ReviewView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) { controls(steps.count) }
     }
 
-    /// On the Mac, asks the sheet for the height that shows everything without scrolling:
-    /// the tallest the contents have been, and the bars above and below them.
+    /// Asks the sheet for the height that shows everything without scrolling: the tallest
+    /// the contents have been, and the bars above and below them. Only the Mac and the iPad
+    /// have a sheet that can be resized; elsewhere nothing comes of asking.
     private func ask() {
-        guard room.sheet > 0, fit.tallest > 0 else { return }
-        app.sheetWish = SheetWish(width: room.width, height: (fit.tallest + room.sheet - room.height).rounded(.up))
+        guard room.height > 0, fit.tallest > 0 else { return }
+        app.sheetWish = SheetWish(width: room.width, height: (fit.tallest + room.bars).rounded(.up))
     }
 
     // MARK: What happened
@@ -252,6 +255,7 @@ struct ReviewView: View {
             .frame(minHeight: TileView.height(for: small), alignment: .topLeading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Discards: " + (p.discards.isEmpty ? "none on the table" : p.discards.map { $0.face.name(american: american) }.joined(separator: ", ")))
+            .accessibilityIdentifier("review-discards-\(s)")
         }
         .accessibilityElement(children: .contain)
     }

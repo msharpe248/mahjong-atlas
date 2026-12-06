@@ -65,33 +65,59 @@ import Testing
         #expect(!text.contains("not counted this way yet"))
     }
 
-    // MARK: Room on the Mac
+    // MARK: Room on the Mac and the iPad
 
     @Test func aTallWindowShowsThePlayersInOneColumnAndAWideOneInTwo() throws {
-        // The window as it first opens, and the smallest it can be made: two side by side.
+        // The Mac's window as it first opens, and the smallest it can be made: two side by side.
         for window in [CGSize(width: 1240, height: 792), CGSize(width: 900, height: 620)] {
             let most = try #require(SheetRoom.most(in: window))
-            let width = SheetRoom.width(most: most)
-            #expect(ReviewView.sideBySide(width), "a \(window) window should show two players side by side")
+            let width = SheetRoom.mac.width(most: most)
+            #expect(ReviewView.columns(width: width, small: false) == 2, "a \(window) window should show two players side by side")
             #expect(width <= window.width - 40)
         }
         // Tall enough for all four, one above the other.
         let tall = try #require(SheetRoom.most(in: CGSize(width: 1240, height: 1000)))
-        #expect(SheetRoom.width(most: tall) == 560)
-        #expect(!ReviewView.sideBySide(560))
-        // Nothing is decided until the window has been measured.
+        #expect(SheetRoom.mac.width(most: tall) == 560)
+        #expect(ReviewView.columns(width: 560, small: false) == 1)
+
+        // An iPad held upright has the height for one column; on its side, the width for two,
+        // whichever size of tile the sheet turns out to show.
+        let upright = try #require(SheetRoom.most(in: CGSize(width: 820, height: 1128)))
+        #expect(SheetRoom.pad.width(most: upright) == 580)
+        for side in [CGSize(width: 1180, height: 768), CGSize(width: 1133, height: 692)] {
+            let most = try #require(SheetRoom.most(in: side))
+            let width = SheetRoom.pad.width(most: most)
+            #expect(ReviewView.columns(width: width, small: true) == 2)
+            #expect(ReviewView.columns(width: width, small: false) == 2)
+            #expect(width <= side.width - 40)
+        }
+
+        // An iPhone's sheet is not resized, and nothing is decided before the window is measured.
         #expect(SheetRoom.most(in: .zero) == nil)
+        #expect(SheetRoom.pad.usual(in: .zero) == nil)
+        // On its side an iPhone is wide enough for two columns of its smaller tiles; upright it is not.
+        #expect(ReviewView.columns(width: 734, small: true) == 2)
+        #expect(ReviewView.columns(width: 440, small: true) == 1)
+        #expect(ReviewView.columns(width: 580, small: true) == 1, "the usual sheet on an iPad keeps one column")
     }
 
     @Test func theSheetTakesTheHeightThePageNeedsAsFarAsTheWindowAllows() throws {
+        let room = SheetRoom.mac
         let most = try #require(SheetRoom.most(in: CGSize(width: 1240, height: 792)))
         // The page measured itself at the old width: the sheet widens first, at the usual height.
-        #expect(SheetRoom.size(for: SheetWish(width: 560, height: 811), most: most) == CGSize(width: 1080, height: 640))
+        #expect(room.size(for: SheetWish(width: 560, height: 811), most: most) == CGSize(width: 1080, height: 640))
         // Measured at the new width, it gets what it asks for,
-        #expect(SheetRoom.size(for: SheetWish(width: 1080, height: 566), most: most) == CGSize(width: 1080, height: 566))
+        #expect(room.size(for: SheetWish(width: 1080, height: 566), most: most) == CGSize(width: 1080, height: 566))
         // but never more than fits inside the window, nor less than a sheet's usual least.
-        #expect(SheetRoom.size(for: SheetWish(width: 1080, height: 900), most: most) == CGSize(width: 1080, height: 752))
-        #expect(SheetRoom.size(for: SheetWish(width: 1080, height: 300), most: most) == CGSize(width: 1080, height: 520))
+        #expect(room.size(for: SheetWish(width: 1080, height: 900), most: most) == CGSize(width: 1080, height: 752))
+        #expect(room.size(for: SheetWish(width: 1080, height: 300), most: most) == CGSize(width: 1080, height: 520))
+
+        // An iPad upright: the usual width, and the height for all four players.
+        let upright = try #require(SheetRoom.most(in: CGSize(width: 820, height: 1128)))
+        #expect(SheetRoom.pad.size(for: SheetWish(width: 580, height: 712), most: upright) == CGSize(width: 580, height: 712))
+        // The usual size of a sheet is cut down to a window too small for it.
+        #expect(SheetRoom.pad.usual(in: CGSize(width: 1133, height: 692)) == CGSize(width: 580, height: 640))
+        #expect(SheetRoom.pad.usual(in: CGSize(width: 600, height: 600)) == CGSize(width: 560, height: 560))
     }
 
     @Test func theRoomAskedForIsTheTallestStepSeenInThatLayout() {

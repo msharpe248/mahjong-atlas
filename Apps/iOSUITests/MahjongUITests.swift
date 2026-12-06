@@ -374,6 +374,46 @@ final class MahjongUITests: XCTestCase {
         attach(app, "review-5-near")
     }
 
+    /// Going over a hand is easiest with all four players in sight at once. An iPad has the
+    /// room, upright or on its side, and its sheet grows to show them. An iPhone on its side
+    /// has not the height, but sets the players two by two to show as much as it can.
+    @MainActor
+    func testTheReviewShowsAllFourPlayersAtOnceWhereThereIsRoom() {
+        let app = launch("--demo", "chinese", "--seed", "3", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        app.buttons["Breakdown"].tap()
+        let review = app.buttons["review-play"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5))
+        review.tap()
+        XCTAssertTrue(app.navigationBars["Hand 1: the play"].waitForExistence(timeout: 5))
+        // The end of the hand has the most on the page: every discard and every called set.
+        app.buttons["review-last"].tap()
+        let pad = UIDevice.current.userInterfaceIdiom == .pad
+        for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
+            XCUIDevice.shared.orientation = orientation
+            sleep(2)
+            attach(app, "review-fit-\(name)")
+            let controls = app.buttons["review-forward"].frame
+            let players = (0..<4).map { app.descendants(matching: .any)["review-player-\($0)"] }
+            for (s, player) in players.enumerated() {
+                XCTAssertTrue(player.exists, "Player \(s) should be on the page")
+            }
+            if pad {
+                // A player's discards are the last thing in that player's part of the page.
+                for s in 0..<4 {
+                    let discards = app.descendants(matching: .any)["review-discards-\(s)"]
+                    XCTAssertTrue(discards.exists, "Player \(s)'s discards should be on the page")
+                    XCTAssertLessThanOrEqual(discards.frame.maxY, controls.minY + 1, "In \(name), player \(s)'s discards should be above the controls with no scrolling")
+                }
+            } else if name == "landscape" {
+                // Two by two: the first two players start level with each other.
+                let tops = players.map(\.frame.minY).sorted()
+                XCTAssertEqual(tops[0], tops[1], accuracy: 2, "On its side an iPhone should set the players side by side")
+            }
+        }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     @MainActor
     func testARiichiBreakdownCountsTheFu() {
         let app = launch("--demo", "riichi", "--seed", "3", "--autoplay", "--fast")

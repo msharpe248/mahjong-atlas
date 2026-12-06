@@ -5,7 +5,8 @@ import MahjongCore
 public struct RootView: View {
     @Environment(AppModel.self) private var app
 
-    /// How much room the window has, which on the Mac decides how large a sheet may grow.
+    @Environment(\.horizontalSizeClass) private var sizeClass
+    /// How much room the window has, which decides how large a sheet may grow.
     @State private var room = CGSize.zero
 
     public init() {}
@@ -23,11 +24,10 @@ public struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: app.session == nil)
-        #if os(macOS)
         .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
-        #endif
         .sheet(item: $app.sheet) { sheet in
-            SheetContainer(cancels: sheet == .newGame, room: room) {
+            // On an iPhone a sheet already takes the whole width, so there is nothing to grow.
+            SheetContainer(cancels: sheet == .newGame, room: sizeClass == .compact ? .zero : room) {
                 switch sheet {
                 case .newGame: NewGameView()
                 case .help: HelpView()
@@ -44,7 +44,8 @@ public struct RootView: View {
     }
 }
 
-/// Wraps sheet content in a navigation stack with a Done button, sized sensibly on the Mac.
+/// Wraps sheet content in a navigation stack with a Done button, sized sensibly on the Mac,
+/// and on the Mac and the iPad given more room when a page asks for it.
 private struct SheetContainer<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(AppModel.self) private var app
@@ -62,46 +63,96 @@ private struct SheetContainer<Content: View>: View {
                 }
         }
         #if os(macOS)
-        .coordinateSpace(.named(SheetWish.space))
         .frame(minWidth: roomy?.width ?? 560, idealWidth: roomy?.width ?? 640, maxWidth: roomy?.width,
                minHeight: roomy?.height ?? 520, idealHeight: roomy?.height ?? 640, maxHeight: roomy?.height)
+        #else
+        .modifier(SheetSized(size: roomy, usual: SheetRoom.here.usual(in: room)))
         #endif
     }
 
     /// The size for a page that has asked for room, or nil for the usual size.
     private var roomy: CGSize? {
         guard let wish = app.sheetWish, let most = SheetRoom.most(in: room) else { return nil }
-        return SheetRoom.size(for: wish, most: most)
+        return SheetRoom.here.size(for: wish, most: most)
     }
 }
 
-/// How large a sheet on the Mac may grow for a page that asks for room.
-enum SheetRoom {
-    /// Two players of a hand being gone over fit side by side from this width, which the
-    /// smallest window the app allows just gives.
-    static let sideBySide: CGFloat = 860
-    /// All four fit one above the other in about this height.
-    static let stacked: CGFloat = 860
+#if !os(macOS)
+/// On an iPad, gives a sheet the size a page has asked for. A sheet there keeps the size it
+/// opened with unless it is told to fit its contents, so it is told that, and its contents
+/// are given the usual size of a sheet until a page asks for more. Before iPadOS 18 a sheet's
+/// size cannot be chosen, and on an iPhone a sheet is as wide as the screen, so there this
+/// changes nothing.
+private struct SheetSized: ViewModifier {
+    var size: CGSize?
+    var usual: CGSize?
 
-    /// The largest sheet that stays inside the window. Nil until the window has been measured.
+    func body(content: Content) -> some View {
+        if #available(iOS 18, *) {
+            content
+                .frame(minWidth: size?.width, idealWidth: size?.width ?? usual?.width, maxWidth: size?.width,
+                       minHeight: size?.height, idealHeight: size?.height ?? usual?.height, maxHeight: size?.height)
+                .presentationSizing(.form.fitted(horizontal: true, vertical: true))
+        } else {
+            content
+        }
+    }
+}
+#endif
+
+/// How large a sheet on the Mac or an iPad may grow for a page that asks for room.
+struct SheetRoom: Equatable {
+    /// The usual size of a sheet.
+    var width: CGFloat
+    var height: CGFloat
+    /// All four players of a hand being gone over fit one above the other in about this height.
+    var stacked: CGFloat
+    /// The widest a sheet showing the players two by two need be.
+    var widest: CGFloat
+
+    static let mac = SheetRoom(width: 560, height: 640, stacked: 860, widest: 1080)
+    /// A sheet of the usual width on an iPad shows smaller tiles than the Mac's, so the four
+    /// players need less height one above the other. The sheet itself comes out 20 points
+    /// taller than its contents are asked to be, which makes the 660 a sheet there usually is.
+    static let pad = SheetRoom(width: 580, height: 640, stacked: 760, widest: 1080)
+
+    static var here: SheetRoom {
+        #if os(macOS)
+        mac
+        #else
+        pad
+        #endif
+    }
+
+    /// No sheet is made shorter than this.
+    static let least: CGFloat = 520
+
+    /// The largest sheet that stays inside the window. Nil until the window has been measured,
+    /// and where sheets cannot be resized.
     static func most(in room: CGSize) -> CGSize? {
         guard room.width > 100, room.height > 100 else { return nil }
-        return CGSize(width: max(room.width - 40, 560), height: max(room.height - 40, 520))
+        return CGSize(width: max(room.width - 40, 560), height: max(room.height - 40, least))
+    }
+
+    /// The usual size, as far as the window allows.
+    func usual(in room: CGSize) -> CGSize? {
+        guard let most = SheetRoom.most(in: room) else { return nil }
+        return CGSize(width: min(width, most.width), height: min(height, most.height))
     }
 
     /// One column of players if the window is tall enough to show all four, else two columns
     /// if it is wide enough, else the usual width, scrolling.
-    static func width(most: CGSize) -> CGFloat {
-        if most.height >= stacked || most.width < sideBySide { return 560 }
-        return min(most.width, 1080)
+    func width(most: CGSize) -> CGFloat {
+        if most.height >= stacked || most.width < ReviewView.sideBySide { return min(width, most.width) }
+        return min(most.width, widest)
     }
 
     /// The sheet goes to its new width first, at the usual height. What the page then says
     /// it needs at that width is what it gets, as far as the window allows.
-    static func size(for wish: SheetWish, most: CGSize) -> CGSize {
+    func size(for wish: SheetWish, most: CGSize) -> CGSize {
         let width = width(most: most)
-        let height = abs(wish.width - width) < 1 ? wish.height : 640
-        return CGSize(width: width, height: min(max(height, 520), most.height))
+        let wanted = abs(wish.width - width) < 1 ? wish.height : height
+        return CGSize(width: width, height: min(max(wanted, SheetRoom.least), most.height))
     }
 }
 

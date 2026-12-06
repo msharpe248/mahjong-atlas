@@ -1202,8 +1202,6 @@ public enum DemoScenes {
 
 /// What a page asks of the sheet it is shown in (see `AppModel.sheetWish`).
 struct SheetWish: Equatable {
-    /// The name of the sheet's own coordinate space, by which a page can measure the sheet.
-    static let space = "sheet"
     /// How wide the page is now, and how tall the sheet would have to be at that width.
     var width: CGFloat
     var height: CGFloat
