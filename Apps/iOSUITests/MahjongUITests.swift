@@ -361,7 +361,10 @@ final class MahjongUITests: XCTestCase {
         XCTAssertEqual(step.label, "The deal")
 
         // The breakdown is still there behind it, and says how near the other hands were.
-        app.navigationBars["Hand 1: the play"].buttons.firstMatch.tap()
+        // The closed iPhone Duo puts the back button in the column beside the screen, outside
+        // the bar that carries the title.
+        let inBar = app.navigationBars["Hand 1: the play"].buttons.firstMatch
+        (inBar.exists ? inBar : app.buttons["BackButton"].firstMatch).tap()
         XCTAssertTrue(app.navigationBars["Hand 1"].waitForExistence(timeout: 5))
         let near = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'from a complete hand'")).firstMatch
         let paid = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'How it was paid'")).firstMatch
@@ -405,7 +408,8 @@ final class MahjongUITests: XCTestCase {
                     XCTAssertTrue(discards.exists, "Player \(s)'s discards should be on the page")
                     XCTAssertLessThanOrEqual(discards.frame.maxY, controls.minY + 1, "In \(name), player \(s)'s discards should be above the controls with no scrolling")
                 }
-            } else if name == "landscape" {
+            } else if name == "landscape", app.windows.firstMatch.frame.width > app.windows.firstMatch.frame.height {
+                // (The closed iPhone Duo does not turn, and stays in one column.)
                 // Two by two: the first two players start level with each other.
                 let tops = players.map(\.frame.minY).sorted()
                 XCTAssertEqual(tops[0], tops[1], accuracy: 2, "On its side an iPhone should set the players side by side")
