@@ -23,7 +23,7 @@ struct HelpTopic: Identifiable, Hashable {
     var american = false
     var sections: [Section]
 
-    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, british, filipino, indian, australian, americanPlay, americanScoring, controls]
+    static let all: [HelpTopic] = [tiles, chinesePlay, chineseScoring, hongKong, taiwanese, riichi, sichuan, singaporean, vietnamese, british, filipino, indian, australian, americanPlay, americanScoring, controls]
 
     static let tiles = HelpTopic(
         id: "tiles", title: "The Tiles", icon: "square.grid.3x3.fill",
@@ -414,6 +414,160 @@ struct HelpTopic: Identifiable, Hashable {
                 "The limit of 5 and the minimum of 1 are the usual settings; other tables change them. Relaxed scoring removes the minimum.",
                 "Seven pairs, where you switch them on, have no tai of their own: the published rules allow the hand but give it no value.",
                 "Dragon and wind sets winning at once, where you switch it on, is paid at the limit: like a win on the discard that completed the last set, or like a self-drawn hand if you completed it from your own tiles.",
+            ]),
+        ])
+
+    static let vietnamese = HelpTopic(
+        id: "vietnamese", title: "Vietnamese", icon: "crown",
+        summary: "Sixteen flowers, eight jokers that each stand for one kind of tile, and scoring in phán and mủn.",
+        sections: [
+            Section(heading: "How it differs", body: [
+                "Vietnamese mahjong (mạt chược) is played like the Hong Kong game: draw and discard, chow from the player before you, pung and kong from anyone. What sets it apart is the tile set. There are twice as many flowers, and there are jokers, each of which can stand for one kind of tile and no other. Much of the play is in what you do with them.",
+            ], bullets: [
+                "The Classic set has 160 tiles: the usual 144, four kings and four queens, and eight jokers.",
+                "The kings and queens are flowers of two more kinds. They are set aside and replaced like the others.",
+                "A hand is four sets and a pair. Thirteen Orphans also wins. There is no minimum: any complete hand goes out.",
+                "Only the winner is paid, and only one player can win on a discard: the nearest in turn after the player who threw it.",
+                "The last 26 tiles of the wall are never drawn. When the wall is down to them the hand is a draw, and nothing is paid.",
+            ], tiles: [
+                Example(caption: "The kings and the queens", notation: "1234k 1234q"),
+                Example(caption: "The blue jokers: Anything, Dot, Bamboo, Character", notation: "1234j"),
+                Example(caption: "The red ones: the Big Flower, then the Wind, Dragon and Number Jokers", notation: "5678j"),
+            ]),
+            Section(heading: "The jokers", body: [
+                "A joker takes the place of a tile in your hand. Which tiles it can be is written on it.",
+            ], bullets: [
+                "Anything Joker: any suit tile, wind or dragon.",
+                "Dot, Bamboo and Character Jokers: any tile of that suit.",
+                "Number Joker: any tile of any suit, but no wind or dragon.",
+                "Wind Joker: any wind. Dragon Joker: any dragon.",
+                "Any number of jokers may be in a pung, a chow or the pair. A kong takes none: it is four real tiles.",
+                "The Big Flower comes with the jokers but is not one. It is a flower, worth more than the others, and stands for nothing.",
+            ], tiles: [
+                Example(caption: "A Dot Joker as the 6 of Dots", notation: "4p 5p 2j"),
+                Example(caption: "A Wind Joker making a pung of East", notation: "E E 6j"),
+                Example(caption: "Not a set: a Dot Joker cannot be a bamboo", notation: "4s 5s 2j"),
+                Example(caption: "A complete hand. The Wind Joker is the third East, and the Number Joker the second 9 of Characters", notation: "123m 456p 789s EE 6j 9m 8j"),
+            ]),
+            Section(heading: "Before play", bullets: [
+                "The dealer has fourteen tiles, the others thirteen. Any flowers dealt are set aside and replaced from the back of the wall.",
+                "Then each player holding a joker says whether to set it aside too, as a bonus tile, and take a replacement. Raise the jokers you want to set aside and press Set Aside, or press Keep to play with them all.",
+                "An Anything Joker or a Number Joker set aside before play is worth 3 phán to anyone.",
+                "A dealer dealt just one flower, and with nothing else laid down, may keep it to throw as the first discard (see Throwing flowers and jokers).",
+            ]),
+            Section(heading: "Setting jokers aside", body: [
+                "A joker set aside scores when you win, whatever your hand. One kept in the hand helps you finish it. Deciding which is the heart of the game.",
+            ], bullets: [
+                "On any turn that began with a draw, you may set aside a joker you hold: raise it and press Set Aside. You draw a replacement from the back of the wall, and may go out on it.",
+                "Each joker belongs to a seat and is worth more to that player: Anything to East, Dot and Wind to South, Bamboo and Dragon to West, Character and Number to North.",
+                "The Anything and Number Jokers are 2 phán, or 3 for their own seat. The others are 1 phán, or 2 for their own seat. The Big Flower is always 2.",
+                "An Anything Joker and a Number Joker set aside in one move are worth 1 mủn, or 9 phán before play. Set Both Aside does this.",
+                "All four jokers of one colour are a Joker Set: 1 mủn more, wherever they are, or 2 mủn in all if every one is set aside. The red set is the Big Flower with the Wind, Dragon and Number Jokers.",
+                "A flower you draw is set aside and replaced without asking, once you have laid any flower or joker down.",
+            ]),
+            Section(heading: "Pushing a joker out", bullets: [
+                "If a pung of yours on the table has a joker in it and you hold the real tile, press Push Out Joker. The real tile goes into the pung, the joker comes out as a bonus tile, and you draw a replacement.",
+                "Once every tile of the pung is real, a fourth can be added to make a kong.",
+                "A joker in a chow stays where it is.",
+            ]),
+            Section(heading: "Calling", bullets: [
+                "Chow only from the player before you; pung or kong from anyone. Going out comes first, then a kong, then a pung, then a chow.",
+                "A pung or chow may be made with jokers from your hand. Of two players calling a pung, the one using fewer jokers has it, or the one whose jokers stand for less.",
+                "A joker that is thrown can be called as the joker it is: a Dot Joker with two dots that it makes a run or a pung with.",
+                "A flower that is thrown can only be gone out on. It then counts as an Anything Joker.",
+                "If you let a tile go by that you could have called for a pung, you may not pung one like it until you have drawn and discarded again. The same goes for a tile you could have gone out on, though you may still draw it yourself.",
+                "After the last tile of the wall has been drawn, nothing more is set aside, pushed out or made into a kong, and a discard can only be gone out on.",
+            ]),
+            Section(heading: "Throwing flowers and jokers", body: [
+                "A player who has laid down no flower and no joker, as a bonus tile or in a set on the table, may throw them instead. This is how the hands called No Flowers, No Leaves are made. Once you have laid one down you can throw neither for the rest of the hand.",
+            ], bullets: [
+                "A flower you draw then comes into your hand, and you choose: throw it, or press Set Aside. It cannot stay.",
+                "True No Flowers, No Leaves: a complete hand with no flower, no joker and no wind or dragon. 1 mủn on top of the hand's own patterns, or 2 mủn with more than one set of jokers.",
+                "Discarding Flowers and Jokers: once you have thrown three safely and hold no joker, wind or dragon, the next suit tile wins, whatever your hand looks like. 1 mủn, or 2 mủn with five thrown. The sixth thrown wins at once.",
+                "Discarding Blue Jokers: three blue jokers thrown safely, and no red joker or flower, win at once for 1 mủn. Each further one is a mủn more. Here the Number Joker counts as blue.",
+                "A win at once is paid as if the tile had been drawn: double by everyone.",
+                "The danger: anyone who is waiting can go out on a flower, and on a joker that fits. Whoever threw it pays the whole hand for all three players, and a mủn more.",
+            ]),
+            Section(heading: "Scoring", body: [
+                "Add up the phán for everything that applies: the hand, how it was won, and the flowers and jokers set aside. Six phán make a mủn. The full table is under Winning Hands.",
+            ], bullets: [
+                "1 phán each: All Runs, Fully Closed, a drawn hand that was waiting for one tile, a pung of dragons, of your seat wind or of the round's wind, a kong, a flower with your seat's number.",
+                "3 phán each: All Sets, Half Flush, All Called.",
+                "1 mủn each: Full Flush, All Terminals and Honors, Little Three Dragons, a bouquet of four flowers of one kind.",
+                "More: Big Three Dragons 9 phán, Thirteen Orphans 13, Nine Gates and Four Closed Sets 3 mủn, All Honors, All Terminals, Little Four Winds and Four Kongs 4 mủn, Big Four Winds 8 mủn.",
+                "Progressive Counting: beside a pattern worth a mủn or more, each 3-phán pattern counts as a mủn. Without one, two of them make a mủn between them and each further one is a mủn.",
+                "A pattern worth a mủn or more made without a joker in the hand earns a mủn more, once. All Sets without a joker earns 1 phán.",
+                "A hand that scores nothing at all is a Mosquito Hand: every player pays 1. Made without a joker, it is worth 1 mủn instead.",
+            ]),
+            Section(heading: "What a hand pays", body: [
+                "A hand starts at half a point and doubles with every phán up to a mủn: 1, 2, 4, 8, 16, then 32 for a mủn. Each mủn after that is 32 more, and each phán left over adds 6.",
+            ], bullets: [
+                "On a discard, the player who threw the tile pays double and the other two pay once.",
+                "Drawn yourself, all three pay double.",
+                "The 6 for each phán left over is added after the doubling, so everyone pays the same for it.",
+                "Robbing a kong is paid like a win on a discard, but the player whose kong it was covers what the extra phán for robbing it adds to everyone's share.",
+            ]),
+            Section(heading: "Paying for everyone", body: [
+                "Throw a tile that was plainly dangerous and you pay the winner for all three players.",
+            ], bullets: [
+                "A flower or joker that is gone out on: the whole hand and a mủn more.",
+                "A tile of the suit, into three or four sets of one suit on the table, if the hand is a Full Flush. The same for sets of ones and nines and All Terminals, and for sets of winds and dragons and All Honors.",
+                "The third dragon, into two dragon sets on the table, for Big Three Dragons. The fourth wind, into three wind sets, for Little or Big Four Winds.",
+                "Feeding the fourth of those sets, the third dragon set or the fourth wind set, if the player then draws the winning tile.",
+                "With fewer than four tiles left to draw, a winning tile that nobody had thrown before.",
+                "You are excused if every tile you could have thrown was as dangerous.",
+            ]),
+            Section(heading: "The deal", bullets: [
+                "The dealer deals again after winning and after a drawn hand. Otherwise the deal passes to the right.",
+                "The round's wind changes each time the deal has been all the way round.",
+            ]),
+            Section(heading: "Options", body: [
+                "These can be chosen when you start a match. All of them are off, or at the first value given, unless you change them.",
+            ], bullets: [
+                "Jokers: one set (the Classic game), or two, three or four (the Modern game). Each copy of a joker then has a frame of its own shape. With them, two Anything Jokers or two Number Jokers set aside in one move are 1 mủn (9 phán before play); an Anything and a Number Joker with the same frame are 9 phán (2 mủn before play).",
+                "Honor Joker: Modern game only. It stands for any wind or dragon, and is played in place of the Wind Jokers or of the Dragon Jokers.",
+                "Each phán above a mủn: 6 points, 2 or 1.",
+                "Bonus for each mủn: none, or 6, 10, 20 or 40 points for every mủn in the hand.",
+                "Bonus for each kong: none, or 5 or 6 points, as well as the kong's phán or in place of it.",
+                "Seven pairs win: Classic game only. Seven pairs are a hand worth 1 mủn, if the last tile is drawn.",
+                "Discarding Flowers: three flowers thrown safely, and no joker, win at once for 1 mủn, and each further one is a mủn more.",
+                "Six wins in a row: a player's sixth win running, and each after it, scores 1 mủn more.",
+                "Blessing of Man: a player other than the dealer going out on their first draw scores 2 mủn.",
+                "Eight Flowers: eight or more flowers set aside score 1 mủn more, ten or more 2 mủn.",
+                "Bouquets by number: all four flowers with one number are a bouquet too.",
+                "Robbing a bounce: the tile used to push a joker out of a pung can be gone out on by a player waiting for it.",
+            ]),
+            Section(heading: "Where these rules come from", body: [
+                "The rules and values here are those set out by Bridget Young in \u{201C}How to Play Vietnamese Mahjong\u{201D} (Revised and Expanded Edition, 2026), which draws on accounts written in Vietnamese by players of the game. The values are the ones she gives as current. The wording here is this game's own.",
+            ]),
+            Section(heading: "How this game reads the rules", body: [
+                "Where the book leaves something open, where it records more than one practice, or where a table does something a computer cannot, this is what the game does.",
+            ], bullets: [
+                "Before play, each player finishes setting aside and replacing before the next begins, the dealer first. The book has everyone replace in rounds; only the order tiles leave the back of the wall differs.",
+                "Jokers may be set aside on a turn that began with a draw, a replacement tile included, and not on a turn that began by calling a tile.",
+                "Jokers set aside \u{201C}at the same time\u{201D} are jokers set aside in one move.",
+                "A set made by calling a tile must show at least one real tile, so that everyone can see what it is.",
+                "When you pung with jokers, the game uses your real tiles first and then the jokers that stand for least.",
+                "A joker pushed out of a pung scores as one set aside during play. It can be pushed out on any turn that began with a draw.",
+                "A flower or joker counts as thrown safely if nobody goes out on it, even if another player calls it for a set.",
+                "The game does not make you throw the jokers you were dealt at once. What matters is that none is laid down, and none is left in your hand when you go out.",
+                "After three thrown safely, any later suit tile wins, not only the very next. A win at once is offered as soon as nobody has gone out on your discard, ahead of any call for it.",
+                "In True No Flowers, No Leaves, a joker thrown before the third scores as one set aside during play, never at the before-play value.",
+                "\u{201C}Without a joker\u{201D} means none among the tiles of the hand. Jokers set aside do not spoil it. No Flowers, No Leaves does not earn the No Jokers Bonus by itself, and the No Jokers Mosquito Hand earns nothing more.",
+                "All Terminals and Honors needs both ones or nines and winds or dragons. Half Flush needs both a suit and winds or dragons.",
+                "Jokers may stand for tiles in Thirteen Orphans, Seven Pairs and Nine Gates, and may stand for a tile whose four real copies are all in the hand already.",
+                "Two 3-phán patterns with nothing worth a mủn beside them simply add up, and All Sets then keeps its 1 phán for having no joker.",
+                "Win on Last Tile is for the player who draws it. If the last tile drawn is a flower that has to be set aside, there is nothing to replace it and the hand is a draw.",
+                "A drawn hand neither adds to a run of wins nor ends it.",
+                "Robbing a bounce is scored and paid like robbing a kong.",
+                "The Honor Joker counts as a red joker. Set aside, it scores as the joker it is played in place of, and it takes that joker's place in the red Joker Set.",
+                "A player who feeds a third dragon set or a fourth wind set pays for everyone only if the hand is then drawn. If it is won on a discard instead, the usual rules for that discard apply.",
+                "You are excused from paying for everyone only if every tile you could have thrown was dangerous in the same way, and you had not begun that turn by calling a tile. The book also refuses the excuse to a player who got there by calling earlier in the hand; the game looks only at the turn in hand.",
+                "If the only tiles left to throw are jokers that may not be thrown, one of them may be.",
+                "Thirteen Orphans is always 13 phán. The book notes that some tables count it as 2 mủn.",
+                "Scores start at nothing and may go below it. The book gives each player 300 in chips.",
+                "In advanced play with False Calls Cost Points on, a wrong Mahjong costs 1 mủn (32) to each of the other players, the lighter of the two penalties the book records, and other wrong calls cost 2. The other penalties in the book are for mistakes the game does not let you make.",
+                "Not included: the larger bonus for the first hand of a match to reach a mủn; the older tables of values and of payments that the book describes as history; the two rare patterns it records from single sources (Double Triplet Wait and Four Single Waits); and play with five or six players.",
             ]),
         ])
 

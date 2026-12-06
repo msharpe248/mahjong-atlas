@@ -74,7 +74,7 @@ struct ResultView: View {
                     VStack(alignment: .leading, spacing: 2) {
                         Text("\(other.seat == session.seat ? "You" : session.name(other.seat)) also won: \(other.headline)")
                             .font(.system(size: 15, weight: .bold))
-                        Text(other.lines.map { "\($0.name) \($0.points)" }.joined(separator: " · "))
+                        Text(other.lines.map { "\($0.name) \(session.rules.lineValue($0.points))" }.joined(separator: " · "))
                             .font(.system(size: 13))
                             .foregroundStyle(.secondary)
                     }
@@ -186,7 +186,7 @@ struct ResultView: View {
             }
             if !p.flowers.isEmpty {
                 HStack(spacing: 1) {
-                    ForEach(p.flowers) { TileView(face: $0.face, width: 20, style: look.tiles, showIndex: look.showIndex, american: look.american) }
+                    ForEach(p.flowers) { TileView(face: $0.face, width: 20, style: look.tiles, showIndex: look.showIndex, american: look.american, frame: $0.frame) }
                 }
             }
         }
@@ -196,7 +196,7 @@ struct ResultView: View {
         HStack(spacing: width * 0.3) {
             ForEach(p.melds) { meld in
                 HStack(spacing: 1) {
-                    ForEach(meld.tiles) { TileView(face: $0.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: $0.isRed) }
+                    ForEach(meld.tiles) { TileView(face: $0.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: $0.isRed, frame: $0.frame) }
                 }
             }
             // Indian: the concealed tiles set by set, so that a mixed chow or a crochet shows.
@@ -205,7 +205,7 @@ struct ResultView: View {
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                 HStack(spacing: 1) {
                     ForEach(group) { t in
-                        TileView(face: t.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: t.isRed)
+                        TileView(face: t.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: t.isRed, frame: t.frame)
                             .overlay {
                                 if t.id == result.winningTile?.id {
                                     RoundedRectangle(cornerRadius: width * 0.16).strokeBorder(Color.orange, lineWidth: 2.5)
@@ -226,7 +226,7 @@ struct ResultView: View {
                     Spacer()
                     // Indian: the lines after the first only say what the hand was made of.
                     if !(session.rules == .indian && line.points == 0) {
-                        Text(line.doubles.map { "×\(1 << $0)" } ?? "\(line.points)").font(.system(size: 15, weight: .semibold).monospacedDigit())
+                        Text(line.doubles.map { "×\(1 << $0)" } ?? session.rules.lineValue(line.points)).font(.system(size: 15, weight: .semibold).monospacedDigit())
                     }
                 }
                 .padding(.vertical, 4)
@@ -235,7 +235,7 @@ struct ResultView: View {
             HStack {
                 Text(session.rules == .indian ? "Hand won" : session.rules == .australian ? "Points" : "Hand value").font(.system(size: 15, weight: .bold))
                 Spacer()
-                Text("\(result.points)").font(.system(size: 17, weight: .heavy).monospacedDigit())
+                Text(session.rules == .vietnamese ? session.rules.amount(result.points) : "\(result.points)").font(.system(size: 17, weight: .heavy).monospacedDigit())
             }
             .padding(.top, 6)
         }

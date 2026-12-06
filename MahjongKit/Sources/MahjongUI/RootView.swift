@@ -268,6 +268,54 @@ struct NewGameView: View {
     @State private var config = MatchConfig(rules: .chinese)
     @State private var loaded = false
 
+    /// The Vietnamese set-up as it stands, or the usual one. Setting it back to the usual
+    /// one stores nothing.
+    private var setup: Binding<VietnameseSetup> {
+        Binding(get: { config.vietnamese ?? VietnameseSetup() },
+                set: { config.vietnamese = $0 == VietnameseSetup() ? nil : $0 })
+    }
+
+    /// Vietnamese: the choices that are a number, or one of several.
+    @ViewBuilder private var vietnameseSetup: some View {
+        Picker("Jokers", selection: setup.jokerSets) {
+            Text("One set: Classic, 160 tiles").tag(1)
+            Text("Two sets: Modern, 168 tiles").tag(2)
+            Text("Three sets: Modern, 176 tiles").tag(3)
+            Text("Four sets: Modern, 184 tiles").tag(4)
+        }
+        .accessibilityIdentifier("vietnamese-joker-sets")
+        Text("The Classic game has one of each joker. The Modern game has two, three or four of each, told apart by the shape of their frames, and scores a few things differently.")
+            .font(.footnote).foregroundStyle(.secondary)
+        if setup.wrappedValue.isModern {
+            Picker("Honor Joker", selection: setup.honorFor) {
+                Text("Not played").tag(LimitedJoker?.none)
+                Text("In place of the Wind Joker").tag(LimitedJoker?.some(.wind))
+                Text("In place of the Dragon Joker").tag(LimitedJoker?.some(.dragon))
+            }
+            Text("The Honor Joker stands for any wind or dragon. It takes the place of the Wind Jokers or of the Dragon Jokers.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+        Picker("Each phán above a mủn", selection: setup.extraPhan) {
+            Text("6 points").tag(6)
+            Text("2 points").tag(2)
+            Text("1 point").tag(1)
+        }
+        Picker("Bonus for each mủn", selection: setup.munBonus) {
+            Text("None").tag(0)
+            ForEach([6, 10, 20, 40], id: \.self) { Text("\($0) points").tag($0) }
+        }
+        Picker("Bonus for each kong", selection: setup.quadBonus) {
+            Text("None").tag(0)
+            Text("5 points").tag(5)
+            Text("6 points").tag(6)
+        }
+        if setup.wrappedValue.quadBonus > 0 {
+            Toggle("The kong bonus replaces the kong's phán", isOn: setup.quadBonusOnly)
+        }
+        Text("Six phán make a mủn. Every phán left over above that, and these bonuses where they are played, add the same number of points to what each player pays.")
+            .font(.footnote).foregroundStyle(.secondary)
+    }
+
     var body: some View {
         Form {
             Section("Rules") {
@@ -283,6 +331,7 @@ struct NewGameView: View {
                     Toggle(rule.title, isOn: $config[rule])
                     Text(rule.summary).font(.footnote).foregroundStyle(.secondary)
                 }
+                if config.rules == .vietnamese { vietnameseSetup }
                 if config.rules.allowsRelaxed {
                     Toggle("Relaxed scoring", isOn: $config.relaxedScoring)
                     Text(config.relaxedScoring

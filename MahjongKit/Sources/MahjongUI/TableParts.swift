@@ -189,7 +189,7 @@ struct Piece: View {
 
     var body: some View {
         let view = TileView(face: faceUp ? tile.face : nil, width: width, style: look.tiles,
-                            showIndex: look.showIndex, american: look.american, red: tile.isRed)
+                            showIndex: look.showIndex, american: look.american, red: tile.isRed, frame: tile.frame)
         if let ns = look.namespace {
             view.matchedGeometryEffect(id: tile.id, in: ns)
         } else {

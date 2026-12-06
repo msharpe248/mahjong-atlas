@@ -12,14 +12,19 @@ public struct TileView: View {
     public var american: Bool
     /// A red five: the same tile drawn entirely in red.
     public var red: Bool
+    /// Vietnamese: which copy of a joker this is, shown by the shape of the frame round it
+    /// (0 rectangle, 1 circle, 2 diamond, 3 hexagon).
+    public var frame: Int
 
-    public init(face: TileFace?, width: CGFloat, style: TileStyle, showIndex: Bool = false, american: Bool = false, red: Bool = false) {
+    public init(face: TileFace?, width: CGFloat, style: TileStyle, showIndex: Bool = false, american: Bool = false, red: Bool = false,
+                frame: Int? = nil) {
         self.face = face
         self.width = width
         self.style = style
         self.showIndex = showIndex
         self.american = american
         self.red = red
+        self.frame = frame ?? 0
     }
 
     /// The style a red tile is drawn in: every ink replaced by the red.
@@ -36,7 +41,7 @@ public struct TileView: View {
 
     public var body: some View {
         Canvas { ctx, size in
-            TileArt.draw(&ctx, size: size, face: face, style: inks, showIndex: showIndex, american: american)
+            TileArt.draw(&ctx, size: size, face: face, style: inks, showIndex: showIndex, american: american, frame: frame)
             // In a tile set whose fives are already drawn in one colour, mark the red one.
             if red, face != nil, style.glyphs == .simple {
                 let d = size.width * 0.2
@@ -101,7 +106,7 @@ public struct TileEdge: View {
 
 enum TileArt {
     static func draw(_ ctx: inout GraphicsContext, size: CGSize, face: TileFace?, style: TileStyle,
-                     showIndex: Bool, american: Bool) {
+                     showIndex: Bool, american: Bool, frame: Int = 0) {
         let w = size.width, h = size.height
         let depth = w * 0.09
         let radius = w * 0.14
@@ -140,8 +145,8 @@ enum TileArt {
         let area = top.insetBy(dx: w * 0.11, dy: w * 0.11)
         let art = Painter(ctx: ctx, style: style, w: w)
         switch style.glyphs {
-        case .traditional: art.traditional(face, in: area, american: american)
-        case .simple: art.simple(face, in: area, american: american)
+        case .traditional: art.traditional(face, in: area, american: american, frame: frame)
+        case .simple: art.simple(face, in: area, american: american, frame: frame)
         }
         // The corner label sits on top of the artwork, which keeps its full size. A small disc
         // in the tile's own colour keeps the label readable where it crosses the picture.
@@ -194,8 +199,10 @@ private struct Painter {
 
     // MARK: Traditional faces
 
-    func traditional(_ face: TileFace, in r: CGRect, american: Bool) {
-        if let suit = face.suit, let rank = face.rank {
+    func traditional(_ face: TileFace, in r: CGRect, american: Bool, frame: Int = 0) {
+        if face.index >= 47 {
+            vietnamese(face, in: r, frame: frame, plain: false)
+        } else if let suit = face.suit, let rank = face.rank {
             switch suit {
             case .characters:
                 let numerals = ["一", "二", "三", "四", "五", "六", "七", "八", "九"]
@@ -513,13 +520,127 @@ private struct Painter {
         text("JOKER", size: r.width * 0.27, color: style.ink.color, at: point(0.5, 0.84, in: r), weight: .black, design: .rounded)
     }
 
+    // MARK: Vietnamese kings, queens and jokers
+
+    /// The outline round a Vietnamese joker. Each copy of a joker has its own shape.
+    func jokerFrame(_ frame: Int, in r: CGRect) -> Path {
+        switch frame % 4 {
+        case 1:
+            return Path(ellipseIn: r)
+        case 2:
+            var p = Path()
+            p.move(to: CGPoint(x: r.midX, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.midY))
+            p.addLine(to: CGPoint(x: r.midX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.midY))
+            p.closeSubpath()
+            return p
+        case 3:
+            var p = Path()
+            let inset = r.height * 0.24
+            p.move(to: CGPoint(x: r.midX, y: r.minY))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.minY + inset))
+            p.addLine(to: CGPoint(x: r.maxX, y: r.maxY - inset))
+            p.addLine(to: CGPoint(x: r.midX, y: r.maxY))
+            p.addLine(to: CGPoint(x: r.minX, y: r.maxY - inset))
+            p.addLine(to: CGPoint(x: r.minX, y: r.minY + inset))
+            p.closeSubpath()
+            return p
+        default:
+            return Path(roundedRect: r, cornerRadius: r.width * 0.08)
+        }
+    }
+
+    /// A small crown: three points on a band.
+    func crown(at c: CGPoint, width cw: CGFloat, _ color: Color) {
+        let h = cw * 0.62
+        var p = Path()
+        p.move(to: CGPoint(x: c.x - cw / 2, y: c.y + h / 2))
+        p.addLine(to: CGPoint(x: c.x - cw / 2, y: c.y - h / 2))
+        p.addLine(to: CGPoint(x: c.x - cw / 4, y: c.y))
+        p.addLine(to: CGPoint(x: c.x, y: c.y - h / 2))
+        p.addLine(to: CGPoint(x: c.x + cw / 4, y: c.y))
+        p.addLine(to: CGPoint(x: c.x + cw / 2, y: c.y - h / 2))
+        p.addLine(to: CGPoint(x: c.x + cw / 2, y: c.y + h / 2))
+        p.closeSubpath()
+        ctx.fill(p, with: .color(color))
+    }
+
+    /// What a joker stands for, in a word short enough for the foot of a tile.
+    static func jokerWord(_ joker: LimitedJoker) -> String {
+        switch joker {
+        case .anything: "ANY"
+        case .dot: "DOT"
+        case .bamboo: "BAM"
+        case .character: "CHAR"
+        case .wind: "WIND"
+        case .dragon: "DRAG"
+        case .number: "1–9"
+        case .honor: "HON"
+        }
+    }
+
+    /// The kings and queens (flowers of two more kinds), the Big Flower and the jokers.
+    /// - Parameter plain: The easy-read tile set, which says in letters what the tile is.
+    func vietnamese(_ face: TileFace, in r: CGRect, frame: Int, plain: Bool) {
+        let line = max(0.8, r.width * 0.045)
+        if face.isFlower {
+            // A king or a queen: its number, a crown, and the character.
+            let king = face.index <= 50
+            let n = face.flowerNumber ?? 1
+            let main = king ? style.ink.color : style.green.color
+            let gold = king ? style.red.color : style.blue.color
+            if plain {
+                crown(at: point(0.5, 0.36, in: r), width: r.width * 0.78, gold)
+                text("\(king ? "K" : "Q")\(n)", size: r.width * 0.34, color: main, at: point(0.5, 0.83, in: r), design: .rounded)
+            } else {
+                text("\(n)", size: r.width * 0.3, color: main, at: point(0.14, 0.1, in: r), design: .rounded)
+                crown(at: point(0.62, 0.2, in: r), width: r.width * 0.44, gold)
+                text(king ? "皇" : "后", size: min(r.width * 0.78, r.height * 0.5), color: main, at: point(0.5, 0.7, in: r))
+            }
+            return
+        }
+        // The blue jokers and the red ones, each in a frame; the Big Flower is among the red.
+        let joker = face.limitedJoker
+        let color = joker?.isBlue == true ? style.blue.color : style.red.color
+        let box = CGRect(x: r.minX + r.width * 0.04, y: r.minY + r.height * 0.02, width: r.width * 0.92, height: r.height * (plain ? 0.68 : 0.96))
+        ctx.stroke(jokerFrame(frame, in: box), with: .color(color), lineWidth: line)
+        let inner = jokerFrame(frame, in: box.insetBy(dx: line * 1.7, dy: line * 1.7))
+        ctx.stroke(inner, with: .color(color.opacity(0.55)), lineWidth: line * 0.5)
+        let centre = CGPoint(x: box.midX, y: box.midY)
+        // A diamond leaves less room inside it than the other frames.
+        let room = min(box.width, box.height) * (frame % 4 == 2 ? 0.5 : frame % 4 == 1 ? 0.66 : 0.74)
+        guard let joker else {
+            // The Big Flower.
+            if plain {
+                blossom(at: centre, radius: room * 0.42, petals: style.red.color, center: style.face.color)
+                text("BIG", size: r.width * 0.3, color: style.ink.color, at: point(0.5, 0.86, in: r), weight: .black, design: .rounded)
+            } else {
+                text("花", size: room, color: color, at: centre)
+            }
+            return
+        }
+        if joker == .honor {
+            // Both characters, one above the other: it stands for winds and dragons alike.
+            text("元", size: room * 0.58, color: color, at: CGPoint(x: centre.x - room * 0.17, y: centre.y - room * 0.27))
+            text("喜", size: room * 0.58, color: color, at: CGPoint(x: centre.x + room * 0.17, y: centre.y + room * 0.27))
+        } else {
+            text(joker.glyph, size: room, color: color, at: centre)
+        }
+        if plain {
+            text(Painter.jokerWord(joker), size: r.width * 0.27, color: style.ink.color, at: point(0.5, 0.86, in: r), weight: .black, design: .rounded)
+        }
+    }
+
     // MARK: Easy-read faces
 
-    func simple(_ face: TileFace, in r: CGRect, american: Bool) {
+    func simple(_ face: TileFace, in r: CGRect, american: Bool, frame: Int = 0) {
         let big = min(r.width * 1.05, r.height * 0.62)
         let small = r.width * 0.34
         let top = point(0.5, 0.36, in: r), bottom = point(0.5, 0.83, in: r)
-        if let suit = face.suit, let rank = face.rank {
+        if face.index >= 47 {
+            vietnamese(face, in: r, frame: frame, plain: true)
+        } else if let suit = face.suit, let rank = face.rank {
             let ink = TileArt.suitInk(suit)
             text("\(rank)", size: big, color: ink.color(style), at: top, design: .rounded)
             switch suit {

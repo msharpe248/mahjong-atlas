@@ -303,7 +303,7 @@ struct ReviewView: View {
     }
 
     private func tile(_ t: Tile, width: CGFloat, marked: Bool) -> some View {
-        TileView(face: t.face, width: width, style: app.tileStyle, showIndex: app.settings.showIndices, american: american, red: t.isRed)
+        TileView(face: t.face, width: width, style: app.tileStyle, showIndex: app.settings.showIndices, american: american, red: t.isRed, frame: t.frame)
             .overlay {
                 if marked { RoundedRectangle(cornerRadius: width * 0.16).strokeBorder(Color.orange, lineWidth: 2.5) }
             }

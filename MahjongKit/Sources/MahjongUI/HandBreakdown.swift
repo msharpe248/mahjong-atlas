@@ -367,10 +367,10 @@ struct SheetCard: View {
                 ScoreLines(lines: fu, heading: "Fu", total: ("Fu", "\(fu.reduce(0) { $0 + $1.points })"))
             }
             if !sheet.lines.isEmpty || sheet.value != nil {
-                ScoreLines(lines: sheet.lines, heading: sheet.fu == nil ? nil : "Han", hidesZero: rules == .indian, total: total)
+                ScoreLines(lines: sheet.lines, heading: sheet.fu == nil ? nil : "Han", hidesZero: rules == .indian, total: total, value: rules.lineValue)
             }
             if let held = sheet.held, !held.isEmpty, let value = sheet.heldValue {
-                ScoreLines(lines: held, heading: "Finished parts, not scored", total: ("Partial count", rules.amount(value)))
+                ScoreLines(lines: held, heading: "Finished parts, not scored", total: ("Partial count", rules.amount(value)), value: rules.lineValue)
                     .accessibilityIdentifier("held-\(sheet.seat)")
             }
             if let note = sheet.note, sheet.won {
@@ -444,7 +444,7 @@ private struct SheetTiles: View {
 
     private func tiles(_ tiles: [Tile], _ width: CGFloat) -> some View {
         ForEach(tiles) { tile in
-            TileView(face: tile.face, width: width, style: app.tileStyle, showIndex: app.settings.showIndices, american: american, red: tile.isRed)
+            TileView(face: tile.face, width: width, style: app.tileStyle, showIndex: app.settings.showIndices, american: american, red: tile.isRed, frame: tile.frame)
                 .overlay {
                     if tile.id == sheet.winningTileID {
                         RoundedRectangle(cornerRadius: width * 0.16).strokeBorder(Color.orange, lineWidth: 2.5)
@@ -545,6 +545,8 @@ struct ScoreLines: View {
     /// Puts names to any players a line mentions.
     var naming: (String) -> String = { $0 }
     var total: (String, String)?
+    /// How a line's value is written: a plain number, unless the rules count in two units.
+    var value: (Int) -> String = { "\($0)" }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -558,7 +560,7 @@ struct ScoreLines: View {
                     Text(line.detail).font(.system(size: 13)).foregroundStyle(.secondary)
                     Spacer(minLength: 8)
                     if !(hidesZero && line.points == 0) {
-                        Text(line.doubles.map { "×\(1 << $0)" } ?? "\(line.points)").font(.system(size: 15, weight: .semibold).monospacedDigit())
+                        Text(line.doubles.map { "×\(1 << $0)" } ?? value(line.points)).font(.system(size: 15, weight: .semibold).monospacedDigit())
                     }
                 }
                 .padding(.vertical, 4)
@@ -727,5 +729,14 @@ struct BestHandView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+    }
+}
+
+extension RuleSet {
+    /// How one line of a hand's score is written beside its name. Vietnamese hands count in
+    /// phán and mủn: a whole number of mủn is written as that, and anything else in phán.
+    func lineValue(_ points: Int) -> String {
+        guard self == .vietnamese else { return "\(points)" }
+        return points > 0 && points % VietnameseScorer.phanInMun == 0 ? "\(points / VietnameseScorer.phanInMun) mủn" : "\(points)"
     }
 }

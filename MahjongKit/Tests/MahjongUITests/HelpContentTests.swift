@@ -6,7 +6,7 @@ import Testing
 @Suite struct HelpContentTests {
     /// Rule sets whose rules vary from table to table, or whose written sources leave things
     /// open. Each one's help topic has to end by saying which reading the game uses.
-    private let topics = ["hong-kong", "taiwanese", "riichi", "sichuan", "singaporean", "british", "filipino", "indian", "australian"]
+    private let topics = ["hong-kong", "taiwanese", "riichi", "sichuan", "singaporean", "vietnamese", "british", "filipino", "indian", "australian"]
 
     @Test func everyRuleSetWithOpenQuestionsSaysHowTheGameReadsThem() throws {
         for id in topics {

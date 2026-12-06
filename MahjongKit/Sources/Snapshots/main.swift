@@ -65,6 +65,21 @@ MainActor.assumeIsolated {
         render(VStack(spacing: 8) { row(.ivory); row(.lacquer); row(.simple) }.padding(16).background(TableTheme.jade.feltCenter.color),
                to: out + "/red-fives.png")
     }
+    if which == "vietnamese" {
+        // The Vietnamese tiles in each tile set: kings and queens, then the jokers in each frame.
+        let sheet = { (style: TileStyle, width: CGFloat) in
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 3) { ForEach(47...54, id: \.self) { TileView(face: TileFace(index: $0), width: width, style: style) } }
+                ForEach(0..<4, id: \.self) { frame in
+                    HStack(spacing: 3) { ForEach(55...63, id: \.self) { TileView(face: TileFace(index: $0), width: width, style: style, frame: frame) } }
+                }
+            }
+        }
+        render(VStack(alignment: .leading, spacing: 14) {
+            sheet(.ivory, 64); sheet(.simple, 64)
+            HStack(alignment: .top, spacing: 14) { sheet(.ivory, 26); sheet(.lacquer, 26); sheet(.simple, 26) }
+        }.padding(16).background(TableTheme.jade.feltCenter.color), to: out + "/tiles-vietnamese.png", scale: 1.5)
+    }
     if which == "icons" { Screens.renderIcons(to: out) }
     if which == "play" {
         Screens.playThrough(.chinese, to: out)

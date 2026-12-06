@@ -65,6 +65,16 @@ struct TileGuideEntry: Identifiable, Hashable {
         Group(title: "Joker",
               note: "American sets have eight jokers, which can stand in for any tile in a group of three or more. A British goulash adds four, which can stand for any tile at all. Indian play has no joker tile of its own: the flowers and seasons are its jokers.",
               entries: [TileGuideEntry(face: .joker, english: "Joker", chinese: "百搭", pinyin: "bǎi dā", american: nil)]),
+        Group(title: "Kings and queens",
+              note: "Vietnamese sets only, one of each. They are flowers of two more kinds: a tile scores for the player whose seat has its number, 1 East, 2 South, 3 West, 4 North.",
+              entries: honors(47, [("皇", "huáng", nil), ("皇", "huáng", nil), ("皇", "huáng", nil), ("皇", "huáng", nil),
+                                   ("后", "hòu", nil), ("后", "hòu", nil), ("后", "hòu", nil), ("后", "hòu", nil)])),
+        Group(title: "Vietnamese jokers",
+              note: "Each stands for one kind of tile only: any tile, a dot, a bamboo, a character, a wind, a dragon, or any suit tile. The blue ones are the Anything, Dot, Bamboo and Character Jokers; the rest are red. The Big Flower comes with the red jokers but is a flower worth more than the others, and stands for nothing. The Honor Joker, for any wind or dragon, is played only with more than one set of jokers, where each copy of a joker has a frame of its own shape. The second name is the Vietnamese one.",
+              entries: [("Tổng", 55), ("Thùng", 56), ("Soọc", 57), ("Màn", 58), ("Đại Hoa", 59), ("Hỉ", 60), ("Nguyên", 61), ("Hợp", 62), ("Nhị Khẩu", 63)].map { name, index in
+                  let face = TileFace(index: index)
+                  return TileGuideEntry(face: face, english: face.name(), chinese: face.limitedJoker?.glyph ?? "花", pinyin: name, american: nil)
+              }),
     ]
 }
 
