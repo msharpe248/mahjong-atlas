@@ -46,6 +46,31 @@ public struct HandLayout: Sendable {
         }
         return used
     }
+
+    /// Vietnamese: puts each joker into the first gap for a tile it can stand for, and
+    /// returns the jokers that found no place. The jokers that stand for least go first.
+    mutating func fillLimited(with wilds: [TileFace]) -> [TileFace] {
+        var left: [TileFace] = []
+        for face in wilds.sorted(by: { ($0.limitedJoker?.reach ?? 99) < ($1.limitedJoker?.reach ?? 99) }) {
+            guard let joker = face.limitedJoker else { left.append(face); continue }
+            var placed = false
+            for g in groups.indices where !groups[g].onTable && groups[g].short > 0 && groups[g].either.isEmpty && !placed {
+                let fits = groups[g].slots.firstIndex { slot in
+                    switch slot {
+                    case .missing(let f): joker.stands(for: f.index)
+                    case .blank: true
+                    default: false
+                    }
+                }
+                if let i = fits {
+                    groups[g].slots[i] = .held(face)
+                    placed = true
+                }
+            }
+            if !placed { left.append(face) }
+        }
+        return left
+    }
 }
 
 extension AustralianHand.Exposure {
@@ -81,6 +106,9 @@ extension ChineseBrain {
     func shown(_ goal: ChineseGoal, _ s: State) -> Int? {
         guard let d = distance(goal, s) else { return nil }
         guard game.rules != .indian else { return d }
+        // Vietnamese: a joker counts only where it can stand, so the number is read off the
+        // hand as it is laid out.
+        if game.rules == .vietnamese, !s.wild.isEmpty, s.counts == state.counts, let laid = layout(goal, s) { return laid.away }
         let mask: [Bool]?
         switch goal.kind {
         case .plain: mask = nil
@@ -112,8 +140,13 @@ extension ChineseBrain {
         var c = s.counts
         var wildsUsed = 0
         let need = game.rules.setsInHand - s.melds.count
+        // Vietnamese: the jokers left without a place, once that is known.
+        var jokersLeft: [TileFace]?
 
-        if game.rules == .indian {
+        if game.rules == .vietnamese, case .plain = goal.kind, !wilds.isEmpty, let exact = vietnameseGroups(&c, wilds: wilds, need: need) {
+            groups += exact.groups
+            jokersLeft = exact.left
+        } else if game.rules == .indian {
             let made = indianGroups(&c, need: need, wilds: wilds)
             groups += made.groups
             wildsUsed = made.wildsUsed
@@ -198,14 +231,67 @@ extension ChineseBrain {
 
         var layout = HandLayout(name: goal.name, text: text(goal, s), away: 0, groups: groups, spare: [])
         // A wild tile is one tile fewer to find, whichever it is.
-        if game.rules != .indian { wildsUsed = layout.fill(with: wilds) }
+        var spareWilds: [TileFace]
+        if game.rules == .vietnamese {
+            // Each of these jokers stands for one kind of tile, and fills only a gap for one.
+            spareWilds = jokersLeft ?? layout.fillLimited(with: wilds)
+            wildsUsed = wilds.count - spareWilds.count
+        } else {
+            if game.rules != .indian { wildsUsed = layout.fill(with: wilds) }
+            spareWilds = Array(wilds.dropFirst(wildsUsed))
+        }
         layout.wild = wildsUsed
         layout.away = layout.gaps
-        // Everything in the hand that has not been given a place.
+        // Everything in the hand that has not been given a place, a flower held back included.
         var left = player.hand.filter { !game.isWild($0) }.map(\.face).counts34
         for i in 0..<34 { left[i] -= s.counts[i] - c[i] }
-        layout.spare = (0..<34).flatMap { Array(repeating: TileFace(index: $0), count: max(0, left[$0])) } + wilds.dropFirst(wildsUsed)
+        layout.spare = (0..<34).flatMap { Array(repeating: TileFace(index: $0), count: max(0, left[$0])) } + spareWilds
+            + player.hand.filter { !game.isWild($0) && $0.face.index >= 34 }.map(\.face)
         return layout
+    }
+
+    /// Vietnamese: the plain hand laid out exactly when it is complete or one tile away, with
+    /// every joker in the place of the tile it stands for. Nil when the hand is further off.
+    private func vietnameseGroups(_ c: inout [Int], wilds: [TileFace], need: Int) -> (groups: [HandLayout.Group], left: [TileFace])? {
+        let jokers = wilds.compactMap(\.limitedJoker)
+        let tiles = c.reduce(0, +) + jokers.count
+        var reading: VietnameseScorer.Reading?
+        var awaited: Int?
+        if tiles == need * 3 + 2 {
+            reading = VietnameseScorer.readings(c, wild: jokers, need: need, limit: 1).first
+        } else if tiles == need * 3 + 1 {
+            // Of the tiles that would finish it, the one with most copies still to come.
+            for w in VietnameseScorer.waits(c, melds: 4 - need, wild: jokers).sorted(by: livelier) {
+                var with = c
+                with[w] += 1
+                if let r = VietnameseScorer.readings(with, wild: jokers, need: need, limit: 1).first {
+                    reading = r
+                    awaited = w
+                    break
+                }
+            }
+        }
+        guard let reading else { return nil }
+        var pool = jokers.sorted { $0.reach < $1.reach }
+        var stillAwaited = awaited
+        func slot(_ f: Int) -> HandLayout.Slot {
+            if c[f] > 0 {
+                c[f] -= 1
+                return .held(TileFace(index: f))
+            }
+            if f == stillAwaited {
+                stillAwaited = nil
+                return .missing(TileFace(index: f))
+            }
+            if let i = pool.firstIndex(where: { $0.stands(for: f) }) { return .held(.joker(pool.remove(at: i))) }
+            return .missing(TileFace(index: f))
+        }
+        var groups: [HandLayout.Group] = reading.sets.map { part in
+            let faces = part.run ? [part.face, part.face + 1, part.face + 2] : [part.face, part.face, part.face]
+            return HandLayout.Group(word: part.run ? "chow" : "pung", slots: faces.map(slot))
+        }
+        groups.append(HandLayout.Group(word: "pair", slots: [slot(reading.pair), slot(reading.pair)]))
+        return (groups, pool.map { TileFace.joker($0) })
     }
 
     /// Of two tiles that would serve a hand equally, the one to keep: the one with more copies

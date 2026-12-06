@@ -89,10 +89,15 @@ struct ActionBar: View {
         case .discard:
             if session.inRiichi { return session.turnOptions.canWin ? "\(session.readyTitle): this tile wins" : "\(session.readyTitle): waiting to win" }
             if !session.jokerChoices.isEmpty { return "Take Joker: the tile you give, and the set you put down" }
+            if session.turnOptions.heldFlower != nil { return "A flower: throw it, or set it aside" }
             return game.lastDrawnID == nil ? "Discard a tile" : "Your turn"
+        case .setAside:
+            let flower = game.players[session.seat].hand.contains { game.isBonusTile($0.face) }
+            return flower ? "Before play: set the flower aside, or keep it to throw" : "Before play: raise any jokers to set aside, or keep them"
         case .claim:
             guard let w = game.claimWindow else { return nil }
             let what = w.tile.face.name(american: session.isAmerican)
+            if w.from == session.seat { return "You have thrown enough to win at once, if nobody goes out on it" }
             return game.phase == .robKong ? "\(session.name(w.from)) is adding a \(what)" : "\(session.name(w.from)) discarded the \(what)"
         case .charlestonPass(let count, let blind):
             guard let c = game.charleston else { return nil }
@@ -161,6 +166,13 @@ struct ActionBar: View {
                 session.passCharleston()
             }
             .disabled(!ready)
+        case .setAside:
+            sortButton(withSort)
+            TableButton(compact ? "" : "Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }
+                .accessibilityLabel("Hint")
+            let n = session.selection.count
+            TableButton(n == 0 ? "Keep" : "Set Aside \(n)", prominent: true, key: .return) { session.setAside() }
+                .accessibilityIdentifier("set-aside")
         case .voidSuit:
             sortButton(withSort)
             TableButton(compact ? "" : "Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }
@@ -202,6 +214,7 @@ struct ActionBar: View {
         ForEach(o.addKongs, id: \.self) { face in
             TableButton("Add to Kong \(face.name(american: american))", key: "k") { session.kong(face, concealed: false) }
         }
+        if session.rules == .vietnamese { vietnameseButtons(o) }
         if session.rules == .indian {
             // One button, however many ways there are; the ways are offered once it is pressed.
             if !o.jokerExchanges.isEmpty {
@@ -216,11 +229,30 @@ struct ActionBar: View {
         }
         sortButton(withSort)
         // On a phone, anything else on offer leaves no room for the word.
-        let crowded = compact && (o.canWin || o.canAbort || !o.riichiDiscards.isEmpty || !o.concealedKongs.isEmpty || !o.addKongs.isEmpty || !o.jokerExchanges.isEmpty)
+        let crowded = compact && (o.canWin || o.canAbort || !o.riichiDiscards.isEmpty || !o.concealedKongs.isEmpty || !o.addKongs.isEmpty || !o.jokerExchanges.isEmpty
+                                  || !o.setAside.isEmpty || !o.bounces.isEmpty)
         TableButton(crowded ? "" : "Hint", systemImage: "lightbulb", key: "h") { session.requestHint() }
             .accessibilityLabel("Hint")
         TableButton("Discard", prominent: !o.canWin, key: .return) { session.discardSelected() }
             .disabled(session.selection.count != 1 && o.mustDiscard == nil)
+    }
+
+    /// Vietnamese: setting a joker (or a flower held back) aside, and pushing a joker out of a
+    /// pung on the table with the real tile.
+    @ViewBuilder private func vietnameseButtons(_ o: TurnOptions) -> some View {
+        ForEach(o.bounces, id: \.self) { b in
+            TableButton(compact ? "Push Out" : "Push Out Joker", key: "j") { session.bounce(b) }
+                .accessibilityIdentifier("push-out-joker")
+        }
+        if session.asidePair != nil {
+            TableButton(compact ? "Both Aside" : "Set Both Aside", key: "b") { session.setAsidePair() }
+                .accessibilityIdentifier("set-both-aside")
+        }
+        if !o.setAside.isEmpty {
+            TableButton("Set Aside", key: "a") { session.setAside() }
+                .disabled(!(session.selection.count == 1 && o.setAside.contains(session.selection[0])))
+                .accessibilityIdentifier("set-aside")
+        }
     }
 
     /// Indian: the ways to take a joker back, each shown as the tile given and the set that
@@ -260,6 +292,10 @@ struct ActionBar: View {
         case .chow(let ids):
             let faces = (hand.filter { ids.contains($0.id) }.map(\.face) + [session.game.claimWindow?.tile.face].compactMap { $0 }).sorted()
             ChowButton(faces: faces, showsWord: !compact) { session.claim(option) }
+        case .expose(let ids) where session.rules == .vietnamese:
+            // A pung made with jokers, or on a joker thrown: shown tile by tile.
+            let faces = (hand.filter { ids.contains($0.id) }.map(\.face) + [session.game.claimWindow?.tile.face].compactMap { $0 }).sorted()
+            ChowButton(faces: faces, showsWord: !compact, word: "Pung", key: "p") { session.claim(option) }
         case .expose(let ids):
             let jokers = hand.filter { ids.contains($0.id) && $0.face.isJoker }.count
             let title = Meld.Kind.ofSize(ids.count + 1).title + (jokers > 0 ? " (\(jokers) joker\(jokers == 1 ? "" : "s"))" : "")
@@ -282,6 +318,10 @@ struct ActionBar: View {
             TableButton("Kong", key: "k") { session.call(.kong) }
             // Indian: always offered, like the other calls, where jokers are in play.
             if session.jokersCanBeTaken { TableButton("Joker", key: "j") { session.call(.joker) } }
+            if session.rules == .vietnamese {
+                TableButton(compact ? "Push" : "Push Out", key: "j") { session.call(.joker) }
+                TableButton(compact ? "Aside" : "Set Aside", key: "a") { session.setAside() }
+            }
         }
         if session.turnOptions.canAbort {
             TableButton("Nine Terminals", key: "9") { session.abortHand() }
@@ -418,13 +458,15 @@ private struct ChowButton: View {
     var faces: [TileFace]
     /// Show the word as well as the tiles. Left out on a phone, where the tiles say enough.
     var showsWord = true
+    var word = "Chow"
+    var key: KeyEquivalent = "c"
     var action: () -> Void
 
     var body: some View {
         Button(action: action) {
             HStack(spacing: 4) {
                 if showsWord {
-                    Text("Chow").font(.system(size: 14, weight: .semibold)).foregroundStyle(look.theme.onAccent.color)
+                    Text(word).font(.system(size: 14, weight: .semibold)).foregroundStyle(look.theme.onAccent.color)
                         .lineLimit(1).fixedSize()
                 }
                 HStack(spacing: 1) {
@@ -439,7 +481,7 @@ private struct ChowButton: View {
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
-        .keyboardShortcut("c", modifiers: [])
-        .accessibilityLabel("Chow " + faces.map { $0.name() }.joined(separator: ", "))
+        .keyboardShortcut(key, modifiers: [])
+        .accessibilityLabel(word + " " + faces.map { $0.name() }.joined(separator: ", "))
     }
 }

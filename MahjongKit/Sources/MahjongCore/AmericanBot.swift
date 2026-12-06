@@ -105,7 +105,7 @@ struct AmericanBrain {
         case .charleston: return charleston(&rng)
         case .turn: return turn(&rng)
         case .claims, .robKong: return .claim(claim())
-        case .finished, .voiding: return .claim(.pass)
+        case .finished, .voiding, .opening: return .claim(.pass)
         }
     }
 

@@ -93,10 +93,16 @@ public struct Game: Codable, Sendable {
     /// Whether this tile can stand for another: a joker, or a copy of the tile turned up.
     public func isWild(_ tile: Tile) -> Bool {
         tile.face.isJoker || (wildFace != nil && tile.face == wildFace) || (rules == .indian && tile.face.isFlower)
+            || (rules == .vietnamese && tile.face.isLimitedJoker)
+    }
+    /// A tile as the scorers see it: a wild tile is a joker. The Vietnamese jokers keep their
+    /// own faces, since each stands for something different.
+    func scoringFace(_ tile: Tile) -> TileFace {
+        rules != .vietnamese && isWild(tile) ? .joker : tile.face
     }
     /// A player's tiles as the scorers see them, with wild tiles as jokers.
     func handFaces(_ seat: Seat, without id: Int? = nil) -> [TileFace] {
-        players[seat].hand.filter { $0.id != id }.map { isWild($0) ? .joker : $0.face }
+        players[seat].hand.filter { $0.id != id }.map(scoringFace)
     }
 
     /// The two dice rolled for the hand, where a double doubles every payment in it.
@@ -143,6 +149,39 @@ public struct Game: Codable, Sendable {
     public private(set) var sidePaid: [SidePayment]?
     private var kongDeclared: Bool?
 
+    // Vietnamese. All optional again.
+
+    /// How the match is set up: the sets of jokers in play, and what the extras are worth.
+    public private(set) var vietnamese: VietnameseSetup?
+    /// The jokers each seat has set aside as bonus tiles.
+    public private(set) var asideJokers: [[AsideJoker]]?
+    private var asideBatch: Int?
+    /// The flowers and jokers each seat has thrown without anyone going out on them.
+    public private(set) var thrownSpecial: [[TileFace]]?
+    /// Before play: the seats that have finished setting jokers aside, and the tile the dealer
+    /// drew last, which is their first draw.
+    private var openingDone: [Bool]?
+    private var firstDrawID: Int?
+    /// Tiles each seat let go by that it could have called for a pung, or gone out on. It may
+    /// not call a tile like it for that again until it has drawn and discarded.
+    private var missedPung: [[Int]]?
+    private var missedWin: [[Int]]?
+    /// Hands each seat had won in a row when this one began. Set by the match.
+    public var winStreaks: [Int]?
+    /// The set on the table a joker is being pushed out of, while others may go out on the tile.
+    private var bouncing: Int?
+    /// The player to move began the turn by calling a tile, not by drawing.
+    private var calledThisTurn: Bool?
+    /// A set made by calling a tile that was dangerous to throw: who threw it, and whether
+    /// they had nothing safer.
+    private struct Feed: Codable, Sendable {
+        var to: Seat
+        var meld: Int
+        var from: Seat
+        var forced: Bool
+    }
+    private var feeds: [Feed]?
+
     // The breakdown of the hand. Optional, so that games saved before it was kept still load.
 
     /// Every payment made so far in this hand, one by one, with what it was for.
@@ -184,7 +223,7 @@ public struct Game: Codable, Sendable {
     public static var card: AmericanCard { .standard }
 
     public init(rules: RuleSet, dealer: Seat = 0, prevalentWind: Wind = .east, seed: UInt64, charleston: Bool = true,
-                houseRules: [HouseRule] = [], goulash: Bool = false) {
+                houseRules: [HouseRule] = [], goulash: Bool = false, vietnamese: VietnameseSetup? = nil) {
         self.rules = rules
         self.goulash = goulash && (rules == .british || rules == .australian) ? true : nil
         self.houseRules = houseRules.isEmpty ? nil : houseRules
@@ -193,6 +232,11 @@ public struct Game: Codable, Sendable {
         self.current = dealer
         var rng = SeededRNG(seed: seed)
         var tiles = rules.makeTiles(redFives: rules == .riichi && houseRules.contains(.redFives))
+        if rules == .vietnamese {
+            let setup = vietnamese ?? VietnameseSetup()
+            self.vietnamese = setup
+            tiles += RuleSet.vietnameseJokers(sets: setup.sets, honorFor: setup.honorJoker, firstID: tiles.count)
+        }
         // Indian, without jokers: the flowers and seasons stay in the box.
         if rules == .indian && houseRules.contains(.indianNoJokers) { tiles.removeAll { $0.face.isFlower } }
         if goulash && rules == .british { tiles += (0..<4).map { Tile(id: tiles.count + $0, face: .joker) } }
@@ -212,16 +256,25 @@ public struct Game: Codable, Sendable {
     /// Builds a hand from explicit tiles, for tests and puzzles. `hands` are in seat order and the
     /// dealer's hand should hold 13 tiles (Chinese) or 14 (American).
     public init(rules: RuleSet, hands: [[TileFace]], wall: [TileFace], dealer: Seat = 0,
-                prevalentWind: Wind = .east, charleston: Bool = false, houseRules: [HouseRule] = [], goulash: Bool = false) {
+                prevalentWind: Wind = .east, charleston: Bool = false, houseRules: [HouseRule] = [], goulash: Bool = false,
+                vietnamese: VietnameseSetup? = nil) {
         self.rules = rules
         self.goulash = goulash && (rules == .british || rules == .australian) ? true : nil
         self.houseRules = houseRules.isEmpty ? nil : houseRules
         self.dealer = dealer
         self.prevalentWind = prevalentWind
         self.current = dealer
+        if rules == .vietnamese { self.vietnamese = vietnamese ?? VietnameseSetup() }
         var nextID = 0
+        // Vietnamese: each further copy of a joker has the next frame.
+        var copies: [TileFace: Int] = [:]
         func make(_ faces: [TileFace]) -> [Tile] {
-            faces.map { f in defer { nextID += 1 }; return Tile(id: nextID, face: f) }
+            faces.map { f in
+                defer { nextID += 1 }
+                guard f.index >= 55 else { return Tile(id: nextID, face: f) }
+                defer { copies[f, default: 0] += 1 }
+                return Tile(id: nextID, face: f, frame: copies[f, default: 0])
+            }
         }
         self.players = hands.map { PlayerState(hand: make($0)) }
         self.wall = make(wall)
@@ -232,8 +285,12 @@ public struct Game: Codable, Sendable {
     }
 
     private mutating func start(charleston: Bool, dealerHasExtraTile: Bool = false) {
+        if rules == .vietnamese {
+            startVietnamese()
+            return
+        }
         switch rules {
-        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british, .filipino, .indian, .australian:
+        case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .vietnamese, .british, .filipino, .indian, .australian:
             if rules == .filipino {
                 ledger = [0, 0, 0, 0]
                 sidePaid = []
@@ -339,7 +396,7 @@ public struct Game: Codable, Sendable {
             default: return (0..<4).filter { c.selections[$0] == nil }
             }
         case .voiding: return (0..<4).filter { voided?[$0] == nil }
-        case .turn: return [current]
+        case .turn, .opening: return [current]
         case .claims, .robKong: return claimWindow?.pending ?? []
         case .finished: return []
         }
@@ -403,13 +460,15 @@ public struct Game: Codable, Sendable {
     public func waitingFaces(for seat: Seat) -> [TileFace] {
         let p = players[seat]
         guard p.hand.count % 3 == 1 else { return [] }
+        // Vietnamese: a hand that has thrown its way to a win goes out on any suit tile.
+        if rules == .vietnamese, canWinByDiscarding(seat) { return (0..<27).map(TileFace.init(index:)) }
         return winningFaces(handFaces(seat).counts34, melds: p.melds.count, chows: chows(of: seat), jokers: jokers(of: seat), seat: seat)
             .map(TileFace.init(index:))
     }
 
     /// The wild tiles in `seat`'s hand (a British goulash).
     func jokers(of seat: Seat) -> Int {
-        isGoulash || wildFace != nil || rules == .indian ? players[seat].hand.filter(isWild).count : 0
+        isGoulash || wildFace != nil || rules == .indian || rules == .vietnamese ? players[seat].hand.filter(isWild).count : 0
     }
 
     /// The tiles `seat` could put with a claimed `face`: that tile, then jokers in a goulash.
@@ -481,6 +540,22 @@ public struct Game: Codable, Sendable {
             w.isDoubleRiichi = state.double
             w.isIppatsu = state.ippatsu
         }
+        if rules == .vietnamese {
+            var v = VietnameseHand()
+            v.setup = vietnamese ?? VietnameseSetup()
+            v.options = Set(houseRules ?? [])
+            v.meldJokers = p.melds.map { $0.tiles.filter(isWild).count }
+            v.meldCalled = p.melds.map { $0.from != nil }
+            let own = p.hand.filter { $0.id != without } + p.melds.flatMap(\.tiles) + [claimed].compactMap { $0 }
+            v.held = own.filter(\.face.isLimitedJoker).map { JokerTile($0.face, frame: $0.frame ?? 0) }
+            v.aside = asideJokers?[seat] ?? []
+            v.bigFlowers = p.flowers.filter(\.face.isBigFlower).map { $0.frame ?? 0 }
+            v.thrown = thrownSpecial?[seat] ?? []
+            v.winStreak = winStreaks?[seat] ?? 0
+            v.isManly = selfDrawn && seat != dealer && p.melds.isEmpty && (thrown?[seat].isEmpty ?? true)
+            w.flowerTiles = p.flowers.map(\.face).filter(\.isFlower)
+            w.vietnamese = v
+        }
         return w
     }
 
@@ -493,6 +568,7 @@ public struct Game: Codable, Sendable {
         case .riichi: RiichiScorer.score(win)
         case .sichuan: SichuanScorer.score(win)
         case .singaporean: SingaporeScorer.score(win)
+        case .vietnamese: VietnameseScorer.score(win)
         case .british: BritishScorer.score(win)
         case .filipino: FilipinoScorer.score(win)
         case .indian: IndianScorer.score(win)
@@ -505,8 +581,13 @@ public struct Game: Codable, Sendable {
     /// complete hand in shape, whatever it would score.
     /// `sets` are the sets on the table and `seat` whose hand it is, for the rules where a
     /// complete hand depends on them (Australian).
-    func isCompleteShape(_ counts: [Int], melds: Int, chows: Int = 0, jokers: Int = 0, sets: [ChineseMeld]? = nil, seat: Seat? = nil) -> Bool {
+    /// `wild` are the Vietnamese jokers held: left out, they are taken from `seat`'s hand.
+    func isCompleteShape(_ counts: [Int], melds: Int, chows: Int = 0, jokers: Int = 0, sets: [ChineseMeld]? = nil, seat: Seat? = nil,
+                         wild: [LimitedJoker]? = nil) -> Bool {
         switch rules {
+        case .vietnamese:
+            VietnameseScorer.isWinningShape(counts, melds: melds, wild: wild ?? seat.map(limitedJokers(of:)) ?? [],
+                                            sevenPairs: plays(.vietnameseSevenPairs) && vietnamese?.isModern != true)
         case .british: BritishScorer.isWinningShape(counts, melds: melds, chows: chows, noChows: isGoulash, jokers: jokers)
         case .chinese: ChineseScorer.isWinningShape(counts, melds: melds)
         case .hongKong: HongKongScorer.isWinningShape(counts, melds: melds, sevenPairs: plays(.sevenPairs))
@@ -523,12 +604,13 @@ public struct Game: Codable, Sendable {
     }
 
     /// The face indices that would complete a hand of `3n + 1` concealed tiles.
-    func winningFaces(_ counts: [Int], melds: Int, chows: Int = 0, jokers: Int = 0, sets: [ChineseMeld]? = nil, seat: Seat? = nil) -> [Int] {
+    func winningFaces(_ counts: [Int], melds: Int, chows: Int = 0, jokers: Int = 0, sets: [ChineseMeld]? = nil, seat: Seat? = nil,
+                      wild: [LimitedJoker]? = nil) -> [Int] {
         var c = counts
         var out: [Int] = []
         for t in 0..<TileFace.playableCount where c[t] < 4 {
             c[t] += 1
-            if isCompleteShape(c, melds: melds, chows: chows, jokers: jokers, sets: sets, seat: seat) { out.append(t) }
+            if isCompleteShape(c, melds: melds, chows: chows, jokers: jokers, sets: sets, seat: seat, wild: wild) { out.append(t) }
             c[t] -= 1
         }
         return out
@@ -556,7 +638,8 @@ public struct Game: Codable, Sendable {
         let faces = handFaces(seat, without: id)
         guard faces.count % 3 == 1, !faces.contains(where: isBonusTile) else { return [] }
         let counts = faces.counts34
-        return winningFaces(counts, melds: p.melds.count, chows: chows(of: seat), jokers: faces.filter(\.isJoker).count, seat: seat).compactMap { index in
+        return winningFaces(counts, melds: p.melds.count, chows: chows(of: seat), jokers: faces.filter(\.isJoker).count, seat: seat,
+                            wild: faces.compactMap(\.limitedJoker)).compactMap { index in
             let face = TileFace(index: index)
             let seen = visibleCount(of: face)
             func points(selfDrawn: Bool) -> Int? {
@@ -588,13 +671,15 @@ public struct Game: Codable, Sendable {
         var faces = handFaces(seat)
         let winning: TileFace
         if let t = claimed {
-            faces.append(t.face)
-            winning = t.face
+            // Vietnamese: a flower that is thrown can be gone out on as an Anything Joker.
+            let face = rules == .vietnamese && isBonusTile(t.face) ? TileFace.joker(.anything) : t.face
+            faces.append(face)
+            winning = face
         } else {
             // Indian: after taking a joker back, any tile left will do as the last one.
-            let drawn = p.hand.first { $0.id == lastDrawnID } ?? (jokerTaken == true ? p.hand.last : nil)
+            let drawn = p.hand.first { $0.id == lastDrawnID } ?? (jokerTaken == true || rules == .vietnamese ? p.hand.last : nil)
             guard let t = drawn else { return nil }
-            winning = isWild(t) ? .joker : t.face
+            winning = scoringFace(t)
         }
         let selfDrawn = claimed == nil
         let visible = visibleCount(of: winning)
@@ -628,6 +713,8 @@ public struct Game: Codable, Sendable {
         var o = TurnOptions()
         let hand = players[seat].hand
         switch rules {
+        case .vietnamese:
+            return vietnameseTurnOptions(seat)
         case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british, .filipino, .indian, .australian:
             if hasDeclaredRiichi(seat) {
                 // The hand is locked: win, or throw the tile just drawn.
@@ -727,6 +814,8 @@ public struct Game: Codable, Sendable {
         var out: [Claim] = []
         let hand = players[seat].hand
         switch rules {
+        case .vietnamese:
+            return vietnameseClaims(seat, tile, from: from, rob: rob)
         case .chinese, .hongKong, .taiwanese, .riichi, .sichuan, .singaporean, .british, .filipino, .indian, .australian:
             if hasWon(seat) { return out }
             // A discarded joker is dead: nobody may take it.
@@ -833,6 +922,20 @@ public struct Game: Codable, Sendable {
                 phase = .turn
                 ev.append(.suitsVoided)
             }
+        case .opening:
+            guard seat == current, case .setAside(let ids) = action else { throw illegal("say which jokers to set aside") }
+            let hand = players[seat].hand
+            guard Set(ids).count == ids.count,
+                  ids.allSatisfy({ id in hand.contains { $0.id == id && (isWild($0) || isBonusTile($0.face)) } }) else {
+                throw illegal("only jokers can be set aside")
+            }
+            if ids.isEmpty {
+                openingDone?[seat] = true
+            } else if !layDown(seat, ids, atStart: true, &ev) {
+                drawnHand(&ev)
+                return
+            }
+            advanceOpening(&ev)
         case .turn:
             guard seat == current else { throw illegal("not your turn") }
             try performTurn(action, seat, &ev)
@@ -862,7 +965,17 @@ public struct Game: Codable, Sendable {
             if options?.mustWin == true { throw illegal("with four tiles or fewer left, a hand that can win must") }
             if let must = options?.mustDiscard, must != id { throw illegal("after riichi only the tile just drawn may be discarded") }
             if options?.barredDiscards.contains(players[seat].hand[i].face) == true, players[seat].hand.contains(where: { !(options?.barredDiscards.contains($0.face) ?? false) }) {
+                if rules == .vietnamese {
+                    throw illegal(options?.heldFlower != nil ? "a flower cannot stay in the hand: throw it or set it aside"
+                                  : "a joker cannot be thrown once a flower or joker has been laid down")
+                }
                 throw illegal("that tile would only swap with the one just called")
+            }
+            // Vietnamese: having drawn and now discarding, the player may again call the tiles
+            // they let go by.
+            if rules == .vietnamese, canDeclare {
+                missedPung?[seat] = []
+                missedWin?[seat] = []
             }
             barred = nil
             jokerTaken = nil
@@ -934,6 +1047,28 @@ public struct Game: Codable, Sendable {
             guard turnOptions(for: seat)?.addKongs.contains(face) == true,
                   let tile = players[seat].hand.first(where: { $0.face == face }) else { throw illegal("no such kong") }
             openClaims(tile, from: seat, rob: true, &ev)
+
+        case .setAside(let ids):
+            guard let allowed = turnOptions(for: seat)?.setAside, !ids.isEmpty, Set(ids).count == ids.count,
+                  ids.allSatisfy(allowed.contains) else { throw illegal("those tiles cannot be set aside now") }
+            guard layDown(seat, ids, atStart: false, &ev) else {
+                drawnHand(&ev)
+                return
+            }
+            drewReplacement = true
+            canDeclare = true
+            ev.append(.drew(seat))
+
+        case .bounce(let handTileID, let meldIndex):
+            guard turnOptions(for: seat)?.bounces.contains(.init(handTileID: handTileID, meldIndex: meldIndex)) == true,
+                  let tile = players[seat].hand.first(where: { $0.id == handTileID }) else { throw illegal("no joker to push out") }
+            if plays(.vietnameseRobBounce) {
+                // Where it is played, anyone waiting for the tile may go out on it first.
+                bouncing = meldIndex
+                openClaims(tile, from: seat, rob: true, &ev)
+            } else {
+                completeBounce(seat, tile, meldIndex, &ev)
+            }
 
         case .exchangeJoker(let handTileID, let owner, let meldIndex):
             guard let options = turnOptions(for: seat)?.jokerExchanges,
@@ -1009,11 +1144,15 @@ public struct Game: Codable, Sendable {
 
     private mutating func openClaims(_ tile: Tile, from: Seat, rob: Bool, _ ev: inout [GameEvent]) {
         let asked = alwaysAsked ?? []
-        let pending = (1...3).map { (from + $0) % 4 }.filter {
+        var pending = (1...3).map { (from + $0) % 4 }.filter {
             !hasWon($0) && (asked.contains($0) || !computeClaims($0, tile, from: from, rob: rob).isEmpty)
         }
+        // Vietnamese: a player who has thrown enough flowers or jokers may win on their own
+        // discard, if nobody goes out on it.
+        if rules == .vietnamese, !rob, !computeClaims(from, tile, from: from, rob: false).isEmpty { pending.append(from) }
         if pending.isEmpty {
             noteMissedWins(on: tile, from: from, winner: nil)
+            if !rob { noteSafeThrow(tile, from) }
             if !rob { noteGoneBy(tile) }
             if rob { completeAddKong(from, tile, &ev) } else { draw(next(after: from), replacement: false, &ev) }
             return
@@ -1026,11 +1165,28 @@ public struct Game: Codable, Sendable {
         guard let w = claimWindow else { return }
         let rob = phase == .robKong
         claimWindow = nil
+        noteMissedCalls(w, rob: rob)
         if !rob { noteGoneBy(w.tile) }
         var best: (seat: Seat, claim: Claim)?
         for k in 1...3 {
             let s = (w.from + k) % 4
-            if let c = w.responses[s], c.priority > (best?.claim.priority ?? 0) { best = (s, c) }
+            guard let c = w.responses[s] else { continue }
+            if rules == .vietnamese {
+                // A kong comes before a pung, and of two pungs the one made with fewer jokers,
+                // or with jokers that stand for less.
+                if c != .pass, best.map({ callRank(c, s) > callRank($0.claim, $0.seat) }) ?? true { best = (s, c) }
+            } else if c.priority > (best?.claim.priority ?? 0) {
+                best = (s, c)
+            }
+        }
+        if rules == .vietnamese, !rob, best?.claim != .win {
+            // Nobody went out on it: a flower or joker thrown counts as thrown safely, and the
+            // player who threw it may win at once if that was enough of them.
+            noteSafeThrow(w.tile, w.from)
+            if w.responses[w.from] == .win {
+                finishImmediateWin(w.from, &ev)
+                return
+            }
         }
         // Anyone waiting for the tile who did not claim the win has let it go by.
         if rules == .riichi {
@@ -1074,7 +1230,14 @@ public struct Game: Codable, Sendable {
         let kind: Meld.Kind
         if case .chow = claim { kind = .chow } else { kind = .ofSize(tiles.count) }
         var face = kind == .chow ? tiles[0].face : w.tile.face
-        if kind == .chow, let wild = tiles.first(where: isWild) {
+        if rules == .vietnamese {
+            // The set is named for its real tiles; the jokers take the places left.
+            if kind == .chow {
+                (tiles, face) = Game.vietnameseRun(tiles)
+            } else if let real = tiles.first(where: { !$0.face.isLimitedJoker }) {
+                face = real.face
+            }
+        } else if kind == .chow, let wild = tiles.first(where: isWild) {
             // A chow with a joker in it: put the joker where the missing tile would be.
             (tiles, face) = IndianScorer.arrange(chow: tiles.filter { !isWild($0) }, joker: wild)
         }
@@ -1082,6 +1245,7 @@ public struct Game: Codable, Sendable {
                                         from: w.from, claimedTileID: w.tile.id))
         ev.append(.claimed(seat, kind))
         for b in beaten { ev.append(.outranked(b.seat, b.claim, by: seat, claim)) }
+        if rules == .vietnamese { noteFeed(to: seat, tile: w.tile, from: w.from) }
         steady?[seat] = false
         letGo?[seat] = []
         if kind != .chow { noteFeeder(seat, of: w.tile.face, from: w.from) }
@@ -1113,6 +1277,11 @@ public struct Game: Codable, Sendable {
     }
 
     private mutating func completeAddKong(_ seat: Seat, _ tile: Tile, _ ev: inout [GameEvent]) {
+        if let index = bouncing {
+            bouncing = nil
+            completeBounce(seat, tile, index, &ev)
+            return
+        }
         guard let mi = players[seat].melds.firstIndex(where: { $0.kind == .pung && $0.face == tile.face }) else { return }
         players[seat].hand.removeAll { $0.id == tile.id }
         players[seat].melds[mi].tiles.append(tile)
@@ -1129,6 +1298,7 @@ public struct Game: Codable, Sendable {
     private mutating func draw(_ seat: Seat, replacement: Bool, _ ev: inout [GameEvent]) {
         current = seat
         letGo?[seat] = []
+        calledThisTurn = false
         var fromBack = replacement
         var afterFlower = false
         if !replacement { kongChain = 0 }
@@ -1182,6 +1352,13 @@ public struct Game: Codable, Sendable {
             }
             let t = fromBack ? wall.removeFirst() : wall.removeLast()
             if fromBack { replacementsDrawn = (replacementsDrawn ?? 0) + 1 }
+            if rules == .vietnamese && isBonusTile(t.face) && mayThrowSpecial(seat) {
+                // A player with nothing laid down may throw the flower instead of setting it
+                // aside, so it comes into the hand for them to say which.
+                players[seat].hand.append(t)
+                lastDrawnID = t.id
+                break
+            }
             if rules.isClassic && isBonusTile(t.face) {
                 players[seat].flowers.append(t)
                 ev.append(.flower(seat))
@@ -1430,6 +1607,62 @@ public struct Game: Codable, Sendable {
             riichiOutcome = (seat == dealer || others2.contains(dealer), 0)
         case .sichuan:
             break   // settled in sichuanWin
+        case .vietnamese:
+            let score = handScore(for: seat, claimed: claimed, robbing: rob)!
+            read = score
+            points = score.points
+            lines = score.lines
+            let setup = vietnamese ?? VietnameseSetup()
+            let quads = players[seat].melds.filter { $0.kind == .kong }.count
+            // Whoever throws the winning tile pays double; if it was drawn, everyone does.
+            var owed = VietnameseScorer.payment(points, quads: quads, setup: setup)
+            var pay = [0, 0, 0, 0]
+            var why = ["", "", "", ""]
+            func settle() {
+                for o in others {
+                    let doubled = loser == nil || loser == o
+                    pay[o] = doubled ? owed.double : owed.single
+                    why[o] = "\(VietnameseScorer.amount(points)) is \(doubled ? owed.double : owed.single)"
+                        + (points == 0 || !doubled ? "" : loser == nil ? ", doubled for a tile drawn from the wall" : ", doubled for throwing the winning tile")
+                }
+            }
+            settle()
+            let liable = vietnameseLiable(seat, claimed: claimed, loser: loser, rob: rob, score)
+            if rob, let loser, points > 0 {
+                // The hand is paid as on a discard, but the player whose kong was robbed
+                // covers what the extra phán for robbing it adds for everyone.
+                let less = VietnameseScorer.payment(points - 1, quads: quads, setup: setup)
+                let whole = pay.reduce(0, +)
+                for o in others where o != loser {
+                    pay[o] = less.single
+                    why[o] = "\(VietnameseScorer.amount(points - 1)), the hand without the phán for robbing the kong, is \(less.single)"
+                }
+                pay[loser] = whole - others.filter { $0 != loser }.reduce(0) { $0 + pay[$1] }
+                why[loser] = "The rest of the hand's \(whole): the kong was theirs"
+            } else if let liable {
+                // One player answers for the whole hand, and for a mủn more if they threw a
+                // flower or joker that was gone out on.
+                if liable.extra > 0 {
+                    owed = VietnameseScorer.payment(points + liable.extra, quads: quads, setup: setup)
+                    settle()
+                }
+                let whole = pay.reduce(0, +)
+                for o in others {
+                    if o != liable.seat { notePayment(from: liable.seat, to: seat, pay[o], why[o] + ", which @\(o) would have paid") }
+                }
+                notePayment(from: liable.seat, to: seat, pay[liable.seat], why[liable.seat])
+                payments[liable.seat] = -whole
+                payments[seat] = whole
+                lines.append(ScoreLine(name: "Paid for by @\(liable.seat)", detail: liable.why, points: liable.extra))
+                pay = [0, 0, 0, 0]
+            }
+            for o in others where pay[o] > 0 {
+                payments[o] -= pay[o]
+                payments[seat] += pay[o]
+                notePayment(from: o, to: seat, pay[o], why[o])
+            }
+            points += liable?.extra ?? 0
+            headline = VietnameseScorer.amount(points)
         case .taiwanese:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
             read = score
@@ -1663,8 +1896,14 @@ public struct Game: Codable, Sendable {
             for g in reading {
                 var tiles: [Tile] = []
                 for f in g.faces {
-                    // The tile itself, or a wild tile standing for it.
-                    guard let i = rest.firstIndex(where: { !isWild($0) && $0.face.index == f }) ?? rest.firstIndex(where: isWild) else {
+                    // The tile itself, or a wild tile standing for it. Vietnamese: the joker
+                    // that can stand for it and for least else, or a flower that was gone out on.
+                    let stand = rules == .vietnamese
+                        ? rest.indices.filter { rest[$0].face.limitedJoker?.stands(for: f) == true }
+                            .min { (rest[$0].face.limitedJoker?.reach ?? 0) < (rest[$1].face.limitedJoker?.reach ?? 0) }
+                            ?? rest.firstIndex { isBonusTile($0.face) }
+                        : rest.firstIndex(where: isWild)
+                    guard let i = rest.firstIndex(where: { !isWild($0) && $0.face.index == f }) ?? stand else {
                         fits = false
                         break
                     }
@@ -2244,6 +2483,491 @@ public struct Game: Codable, Sendable {
             return last.from
         }
         return feeder(of: 31...33, name: .daisangen) ?? feeder(of: 27...30, name: .daisuushii)
+    }
+
+    // MARK: Vietnamese
+
+    /// The Vietnamese jokers in `seat`'s hand.
+    func limitedJokers(of seat: Seat) -> [LimitedJoker] {
+        players[seat].hand.compactMap(\.face.limitedJoker)
+    }
+
+    /// No flower or joker of this seat's has been laid down, as a bonus tile or in a set on
+    /// the table. Only then may it throw one.
+    public func mayThrowSpecial(_ seat: Seat) -> Bool {
+        players[seat].flowers.isEmpty && !players[seat].melds.contains { $0.tiles.contains(where: isWild) }
+    }
+
+    /// The player has thrown three flowers or jokers safely, has laid none down, and holds
+    /// nothing but suit tiles: any suit tile now wins, whatever the hand.
+    public func canWinByDiscarding(_ seat: Seat) -> Bool {
+        let p = players[seat]
+        return (thrownSpecial?[seat].count ?? 0) >= 3 && mayThrowSpecial(seat)
+            && p.hand.allSatisfy { $0.face.isSuited } && p.melds.allSatisfy { $0.face.isSuited }
+    }
+
+    /// This seat let a tile like this go by that it could have called for a pung, and may not
+    /// call one for that until it has drawn and discarded again.
+    public func missedPung(_ face: TileFace, for seat: Seat) -> Bool { missedPung?[seat].contains(face.index) == true }
+    /// The same for a tile it could have gone out on. It may still draw one.
+    public func missedWin(_ face: TileFace, for seat: Seat) -> Bool { missedWin?[seat].contains(face.index) == true }
+
+    private mutating func startVietnamese() {
+        asideJokers = [[], [], [], []]
+        asideBatch = 0
+        thrownSpecial = [[], [], [], []]
+        openingDone = [false, false, false, false]
+        missedPung = [[], [], [], []]
+        missedWin = [[], [], [], []]
+        thrown = [[], [], [], []]
+        feeds = []
+        // The dealer's fourteenth tile is their first draw.
+        if let t = wall.popLast() {
+            players[dealer].hand.append(t)
+            firstDrawID = t.id
+        }
+        phase = .opening
+        current = dealer
+        var events: [GameEvent] = []
+        advanceOpening(&events)
+    }
+
+    /// Before play: each player in turn, the dealer first, has their flowers set aside and
+    /// replaced, and then says which jokers they set aside too. Stops at a player who has
+    /// that to decide; begins play once all four have.
+    private mutating func advanceOpening(_ ev: inout [GameEvent]) {
+        while phase == .opening {
+            let seat = current
+            if openingDone?[seat] != true {
+                guard revealFlowers(seat, opening: true, &ev) else {
+                    drawnHand(&ev)
+                    return
+                }
+                if players[seat].hand.contains(where: { isWild($0) || isBonusTile($0.face) }) { return }
+                openingDone?[seat] = true
+            }
+            let next = (seat + 1) % 4
+            if next == dealer {
+                current = dealer
+                phase = .turn
+                canDeclare = true
+                drewReplacement = false
+                let hand = players[dealer].hand
+                lastDrawnID = hand.contains { $0.id == firstDrawID } ? firstDrawID : hand.last?.id
+                ev.append(.drew(dealer))
+                return
+            }
+            current = next
+        }
+    }
+
+    /// Sets aside the flowers in `seat`'s hand and replaces them from the back of the wall,
+    /// until none is left. Before play, a dealer dealt a single flower and with nothing laid
+    /// down keeps it for now: they may throw it instead. False if the wall gave out.
+    private mutating func revealFlowers(_ seat: Seat, opening: Bool, _ ev: inout [GameEvent]) -> Bool {
+        while let i = players[seat].hand.firstIndex(where: { isBonusTile($0.face) }) {
+            if opening, seat == dealer, mayThrowSpecial(seat),
+               players[seat].hand.filter({ isBonusTile($0.face) }).count == 1 { return true }
+            players[seat].flowers.append(players[seat].hand.remove(at: i))
+            ev.append(.flower(seat))
+            guard replace(seat) else { return false }
+        }
+        return true
+    }
+
+    /// Draws one tile from the back of the wall for `seat`. False if none may be drawn.
+    private mutating func replace(_ seat: Seat) -> Bool {
+        guard !wallIsSpent else { return false }
+        let t = wall.removeFirst()
+        replacementsDrawn = (replacementsDrawn ?? 0) + 1
+        players[seat].hand.append(t)
+        if phase == .opening {
+            if seat == dealer { firstDrawID = t.id }
+        } else {
+            lastDrawnID = t.id
+        }
+        return true
+    }
+
+    /// Lays tiles from the hand down as bonus tiles and replaces each. False if the wall gave out.
+    private mutating func layDown(_ seat: Seat, _ ids: [Int], atStart: Bool, _ ev: inout [GameEvent]) -> Bool {
+        let batch = (asideBatch ?? 0) + 1
+        asideBatch = batch
+        var faces: [TileFace] = []
+        for id in ids {
+            guard let i = players[seat].hand.firstIndex(where: { $0.id == id }) else { continue }
+            let t = players[seat].hand.remove(at: i)
+            players[seat].flowers.append(t)
+            faces.append(t.face)
+            if t.face.isLimitedJoker {
+                asideJokers?[seat].append(AsideJoker(JokerTile(t.face, frame: t.frame ?? 0), atStart: atStart, batch: batch))
+            }
+        }
+        ev.append(.setAside(seat, faces))
+        for _ in faces { guard replace(seat) else { return false } }
+        return revealFlowers(seat, opening: atStart, &ev)
+    }
+
+    /// Ends the hand as a draw: nothing is paid.
+    private mutating func drawnHand(_ ev: inout [GameEvent]) {
+        phase = .finished
+        claimWindow = nil
+        result = HandResult(winner: nil, loser: nil, selfDrawn: false, winningTile: nil,
+                            headline: "The wall ran out — no winner", lines: [], points: 0,
+                            payments: [0, 0, 0, 0], cardHandID: nil)
+        ev.append(.wallExhausted)
+    }
+
+    private func vietnameseTurnOptions(_ seat: Seat) -> TurnOptions {
+        var o = TurnOptions()
+        let p = players[seat]
+        let hand = p.hand
+        let free = mayThrowSpecial(seat)
+        let flower = hand.first { isBonusTile($0.face) }
+        o.heldFlower = flower?.id
+        if let flower {
+            // A flower cannot stay in the hand: it is thrown or set aside.
+            o.barredDiscards = Array(Set(hand.map(\.face).filter { $0 != flower.face }))
+            if !wallIsSpent { o.setAside = [flower.id] }
+        } else if !free {
+            // With a flower or joker laid down, jokers can no longer be thrown.
+            o.barredDiscards = Array(Set(hand.map(\.face).filter(\.isLimitedJoker)))
+        }
+        guard canDeclare else { return o }
+        // After a draw, any joker held may be set aside for a replacement.
+        if !wallIsSpent { o.setAside += hand.filter(isWild).map(\.id) }
+        o.canWin = flower == nil && handScore(for: seat) != nil
+        if !wallIsSpent {
+            let counts = hand.map(\.face).counts34
+            o.concealedKongs = (0..<34).filter { counts[$0] == 4 }.map(TileFace.init(index:))
+            // A kong is four real tiles: a pung with a joker in it cannot grow, but the joker
+            // can be pushed out of it with the real tile.
+            for (i, m) in p.melds.enumerated() where m.kind == .pung && counts[m.face.index] > 0 {
+                if m.tiles.contains(where: isWild) {
+                    if let t = hand.first(where: { $0.face == m.face }) { o.bounces.append(.init(handTileID: t.id, meldIndex: i)) }
+                } else {
+                    o.addKongs.append(m.face)
+                }
+            }
+        }
+        return o
+    }
+
+    private func vietnameseClaims(_ seat: Seat, _ tile: Tile, from: Seat, rob: Bool) -> [Claim] {
+        let special = isBonusTile(tile.face) || tile.face.isLimitedJoker
+        if seat == from {
+            // The player's own discard: enough flowers or jokers thrown to win at once.
+            guard !rob, special, mayThrowSpecial(seat),
+                  VietnameseScorer.immediateWin(thrown: (thrownSpecial?[seat] ?? []) + [tile.face],
+                                                options: Set(houseRules ?? [])) != nil else { return [] }
+            return [.win]
+        }
+        var out: [Claim] = []
+        let hand = players[seat].hand
+        let index = tile.face.index
+        if missedWin?[seat].contains(index) != true, handScore(for: seat, claimed: tile, robbing: rob) != nil { out.append(.win) }
+        // A flower can only be gone out on, and nothing is called once the wall is spent.
+        if rob || wallIsSpent || isBonusTile(tile.face) { return out }
+        let jokers = hand.filter(isWild).sorted { ($0.face.limitedJoker?.reach ?? 0, $0.id) < ($1.face.limitedJoker?.reach ?? 0, $1.id) }
+        func stands(_ t: Tile, _ f: Int) -> Bool { t.face.limitedJoker?.stands(for: f) == true }
+        let mayPung = missedPung?[seat].contains(index) != true
+        let onLeft = seat == (from + 1) % 4
+        var seen = Set<[Int]>()
+        func offer(_ claim: Claim, _ ids: [Int]) {
+            if seen.insert(ids.sorted()).inserted { out.append(claim) }
+        }
+        if index < 34 {
+            let same = hand.filter { $0.face == tile.face }
+            if same.count >= 3 { out.append(.kong) }
+            if mayPung {
+                if same.count >= 2 {
+                    out.append(.pung)
+                } else {
+                    // Real tiles first, then the jokers that can stand for least.
+                    let able = jokers.filter { stands($0, index) }
+                    let ids = (same + able.prefix(2 - same.count)).map(\.id)
+                    if ids.count == 2 { out.append(.expose(ids)) }
+                }
+            }
+            if onLeft, let rank = tile.face.rank, let suit = tile.face.suit {
+                for (a, b) in [(rank - 2, rank - 1), (rank - 1, rank + 1), (rank + 1, rank + 2)] where a >= 1 && b <= 9 {
+                    var used: [Tile] = []
+                    for r in [a, b] {
+                        let f = TileFace.suited(suit, r)
+                        if let t = hand.first(where: { $0.face == f }) {
+                            used.append(t)
+                        } else if let j = jokers.first(where: { j in stands(j, f.index) && !used.contains { $0.id == j.id } }) {
+                            used.append(j)
+                        }
+                    }
+                    if used.count == 2 { offer(.chow(used.map(\.id)), used.map(\.id)) }
+                }
+            }
+        } else if let joker = tile.face.limitedJoker {
+            // A joker thrown is taken as the joker it is, beside tiles it can stand with. One
+            // of them has to be real, so that the set can be seen for what it is.
+            let reals = hand.filter { $0.face.index < 34 && joker.stands(for: $0.face.index) }
+            if mayPung {
+                for t in reals {
+                    let same = reals.filter { $0.face == t.face }
+                    if same.count >= 2 {
+                        offer(.expose(same.prefix(2).map(\.id)), same.prefix(2).map(\.id))
+                    } else if let j = jokers.first(where: { stands($0, t.face.index) }) {
+                        offer(.expose([t.id, j.id]), [t.id, j.id])
+                    }
+                }
+            }
+            if onLeft {
+                for t in reals where t.face.isSuited {
+                    let base = t.face.index / 9 * 9
+                    for start in max(base, t.face.index - 2)...min(t.face.index, base + 6) {
+                        let others = [start, start + 1, start + 2].filter { $0 != t.face.index }
+                        // The thrown joker takes one of the two other places; a real tile, or
+                        // failing that a joker held, takes the last.
+                        for place in others where joker.stands(for: place) {
+                            let third = others.first { $0 != place }!
+                            if let r = hand.first(where: { $0.face.index == third }) {
+                                offer(.chow([t.id, r.id]), [t.id, r.id])
+                            } else if let j = jokers.first(where: { stands($0, third) }) {
+                                offer(.chow([t.id, j.id]), [t.id, j.id])
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    /// How one call for a tile ranks against another: going out, then a kong, then a pung,
+    /// then a chow; and of two pungs, the one made with fewer jokers, or with jokers that
+    /// stand for less. Between equals the nearer in turn has it.
+    private func callRank(_ claim: Claim, _ seat: Seat) -> (Int, Int, Int) {
+        switch claim {
+        case .pass: return (0, 0, 0)
+        case .chow: return (1, 0, 0)
+        case .pung: return (2, 0, 0)
+        case .expose(let ids):
+            let jokers = players[seat].hand.filter { ids.contains($0.id) }.compactMap(\.face.limitedJoker)
+            return (2, -jokers.count, -jokers.reduce(0) { $0 + $1.reach })
+        case .kong: return (3, 0, 0)
+        case .win: return (4, 0, 0)
+        }
+    }
+
+    /// A player who could have called the tile for a pung, or gone out on it, and did not,
+    /// may not call one like it for that until they have drawn and discarded again.
+    private mutating func noteMissedCalls(_ w: ClaimWindow, rob: Bool) {
+        guard rules == .vietnamese else { return }
+        func isPung(_ c: Claim) -> Bool {
+            switch c {
+            case .pung, .expose: true
+            default: false
+            }
+        }
+        for s in 0..<4 where s != w.from {
+            let offered = computeClaims(s, w.tile, from: w.from, rob: rob)
+            let answer = w.responses[s] ?? .pass
+            if offered.contains(.win), answer != .win { missedWin?[s].append(w.tile.face.index) }
+            if offered.contains(where: isPung), !isPung(answer), answer != .kong, answer != .win { missedPung?[s].append(w.tile.face.index) }
+        }
+    }
+
+    /// A flower or joker that was thrown and not gone out on counts toward the hands won by
+    /// throwing them.
+    private mutating func noteSafeThrow(_ tile: Tile, _ from: Seat) {
+        guard rules == .vietnamese, isBonusTile(tile.face) || tile.face.isLimitedJoker else { return }
+        thrownSpecial?[from].append(tile.face)
+    }
+
+    /// A player who has thrown enough flowers or jokers wins at once, paid as for a tile drawn.
+    private mutating func finishImmediateWin(_ seat: Seat, _ ev: inout [GameEvent]) {
+        let lines = VietnameseScorer.immediateWin(thrown: thrownSpecial?[seat] ?? [], options: Set(houseRules ?? [])) ?? []
+        let points = lines.reduce(0) { $0 + $1.points }
+        let owed = VietnameseScorer.payment(points, setup: vietnamese ?? VietnameseSetup())
+        var payments = [0, 0, 0, 0]
+        for o in 0..<4 where o != seat {
+            payments[o] -= owed.double
+            payments[seat] += owed.double
+            notePayment(from: o, to: seat, owed.double, "\(VietnameseScorer.amount(points)) is \(owed.double), doubled as for a tile drawn from the wall")
+        }
+        let headline = VietnameseScorer.amount(points)
+        noteSheet(seat, won: true, lines: lines, value: points, headline: headline)
+        result = HandResult(winner: seat, loser: nil, selfDrawn: true, winningTile: nil, headline: headline,
+                            lines: lines, points: points, payments: payments, cardHandID: nil)
+        claimWindow = nil
+        current = seat
+        phase = .finished
+        ev.append(.won(seat))
+    }
+
+    /// Puts the real tile into a pung that has a joker in it. The joker comes out as a bonus
+    /// tile, and a replacement is drawn.
+    private mutating func completeBounce(_ seat: Seat, _ tile: Tile, _ index: Int, _ ev: inout [GameEvent]) {
+        guard players[seat].melds.indices.contains(index),
+              let ji = players[seat].melds[index].tiles.firstIndex(where: isWild) else { return }
+        players[seat].hand.removeAll { $0.id == tile.id }
+        let joker = players[seat].melds[index].tiles[ji]
+        players[seat].melds[index].tiles[ji] = tile
+        players[seat].flowers.append(joker)
+        let batch = (asideBatch ?? 0) + 1
+        asideBatch = batch
+        asideJokers?[seat].append(AsideJoker(JokerTile(joker.face, frame: joker.frame ?? 0), atStart: false, batch: batch))
+        ev.append(.bounced(seat, joker.face))
+        current = seat
+        phase = .turn
+        guard replace(seat), revealFlowers(seat, opening: false, &ev) else {
+            drawnHand(&ev)
+            return
+        }
+        drewReplacement = true
+        canDeclare = true
+        ev.append(.drew(seat))
+    }
+
+    /// A run called with jokers in it, in order, with each joker where the missing tile
+    /// would be, and the run's lowest tile.
+    static func vietnameseRun(_ tiles: [Tile]) -> ([Tile], TileFace) {
+        let reals = tiles.filter { $0.face.index < 34 }.sorted { $0.face < $1.face }
+        let jokers = tiles.filter { $0.face.isLimitedJoker }
+        guard let low = reals.first?.face.index, let high = reals.last?.face.index, low < 27 else {
+            return (tiles, tiles[0].face)
+        }
+        let base = low / 9 * 9
+        guard high - 2 <= low, max(base, high - 2) <= min(low, base + 6) else { return (tiles, reals[0].face) }
+        for start in max(base, high - 2)...min(low, base + 6) {
+            var left = jokers
+            var placed: [Tile] = []
+            var pool = reals
+            for f in start...start + 2 {
+                if let i = pool.firstIndex(where: { $0.face.index == f }) {
+                    placed.append(pool.remove(at: i))
+                } else if let i = left.firstIndex(where: { $0.face.limitedJoker?.stands(for: f) == true }) {
+                    placed.append(left.remove(at: i))
+                }
+            }
+            if placed.count == 3 { return (placed, TileFace(index: start)) }
+        }
+        return (tiles, reals[0].face)
+    }
+
+    /// What makes a tile dangerous to throw: one player's sets on the table show a big hand
+    /// coming, or the tile is one that should not be thrown at all.
+    private enum Danger: Equatable {
+        case suit(Int), terminals, honors, face(Int), special, unseen
+    }
+
+    private func isDangerous(_ face: TileFace, _ danger: Danger) -> Bool {
+        switch danger {
+        case .suit(let s): face.suit?.rawValue == s
+        case .terminals: face.isTerminal
+        case .honors: face.isHonor
+        case .face(let f): face.index == f
+        case .special: face.isBonus || face.isLimitedJoker
+        case .unseen: !pile.contains { $0.face == face }
+        }
+    }
+
+    /// Whether `seat` holds a tile it may throw that is not dangerous in this way.
+    private func hasSafeTile(_ seat: Seat, against danger: Danger) -> Bool {
+        let free = mayThrowSpecial(seat)
+        return players[seat].hand.contains { t in
+            if isWild(t) || isBonusTile(t.face) { return free && danger != .special }
+            return !isDangerous(t.face, danger)
+        }
+    }
+
+    private func shownSets(of seat: Seat) -> [(index: Int, meld: Meld)] {
+        players[seat].melds.enumerated().filter { !($0.element.kind == .kong && $0.element.concealed) }.map { ($0.offset, $0.element) }
+    }
+
+    /// The dangers a player's sets on the table show, to someone about to throw a tile.
+    private func dangers(shown groups: [Meld]) -> [Danger] {
+        var out: [Danger] = []
+        if groups.count >= 3 {
+            if let s = groups[0].face.suit, groups.allSatisfy({ $0.face.suit == s }) { out.append(.suit(s.rawValue)) }
+            if groups.allSatisfy({ $0.kind != .chow && $0.face.isTerminal }) { out.append(.terminals) }
+            if groups.allSatisfy({ $0.face.isHonor }) { out.append(.honors) }
+        }
+        let dragons = groups.filter { $0.face.isDragon }.map(\.face.index)
+        if dragons.count == 2, let third = (31...33).first(where: { !dragons.contains($0) }) { out.append(.face(third)) }
+        let winds = groups.filter { $0.face.isWind }.map(\.face.index)
+        if winds.count == 3, let fourth = (27...30).first(where: { !winds.contains($0) }) { out.append(.face(fourth)) }
+        return out
+    }
+
+    /// Records a set made with a discard that was dangerous to throw, in case the hand it
+    /// feeds is then drawn out: the player who threw it may have to pay for everyone.
+    private mutating func noteFeed(to seat: Seat, tile: Tile, from: Seat) {
+        defer { calledThisTurn = true }
+        let shown = shownSets(of: seat)
+        guard let last = shown.last else { return }
+        let before = shown.dropLast().map(\.meld)
+        guard dangers(shown: before).contains(where: { isDangerous(tile.face, $0) }) else { return }
+        // Having nothing safer to throw excuses it, unless the thrower got there by calling.
+        let forced = calledThisTurn != true && !dangers(shown: before).filter { isDangerous(tile.face, $0) }.contains { hasSafeTile(from, against: $0) }
+        feeds = (feeds ?? []) + [Feed(to: seat, meld: last.index, from: from, forced: forced)]
+    }
+
+    /// The player who has to pay the whole of `seat`'s winning hand, if anyone, and why.
+    /// `extra` is what they pay on top of the hand, in phán.
+    private func vietnameseLiable(_ seat: Seat, claimed: Tile?, loser: Seat?, rob: Bool, _ score: HandScore) -> (seat: Seat, why: String, extra: Int)? {
+        guard !rob else { return nil }
+        func scored(_ p: VietnamesePattern) -> Bool { score.lines.contains { $0.name == p.name } }
+        // Having nothing safer to throw excuses it, unless the thrower got there by calling.
+        func excused(_ who: Seat, _ danger: Danger) -> Bool { calledThisTurn != true && !hasSafeTile(who, against: danger) }
+        func fed(_ index: Int) -> Seat? {
+            guard let feed = feeds?.first(where: { $0.to == seat && $0.meld == index }), !feed.forced else { return nil }
+            return feed.from
+        }
+        if let loser, let claimed, isBonusTile(claimed.face) || claimed.face.isLimitedJoker, !excused(loser, .special) {
+            let what = isBonusTile(claimed.face) ? "flower" : "joker"
+            return (loser, "Threw a \(what) that was gone out on: the whole hand and a mủn more", VietnameseScorer.phanInMun)
+        }
+        let shown = shownSets(of: seat)
+        let groups = shown.map(\.meld)
+        var showing: [(danger: Danger, what: String)] = []
+        if groups.count >= 3 {
+            if let s = groups[0].face.suit, groups.allSatisfy({ $0.face.suit == s }), scored(.fullFlush) { showing.append((.suit(s.rawValue), "sets of one suit")) }
+            if groups.allSatisfy({ $0.kind != .chow && $0.face.isTerminal }), scored(.allTerminals) { showing.append((.terminals, "sets of ones and nines")) }
+            if groups.allSatisfy({ $0.face.isHonor }), scored(.allHonors) { showing.append((.honors, "sets of winds and dragons")) }
+        }
+        for (danger, what) in showing {
+            if let loser, let claimed {
+                if isDangerous(claimed.face, danger), !excused(loser, danger) {
+                    return (loser, "Threw the winning tile with \(groups.count == 3 ? "three" : "four") \(what) showing: the whole hand", 0)
+                }
+            } else if groups.count == 4, let feeder = fed(shown[3].index) {
+                return (feeder, "Fed the fourth of four \(what): the whole hand", 0)
+            }
+        }
+        let dragons = shown.filter { $0.meld.face.isDragon }
+        if scored(.bigThreeDragons) {
+            if let loser, let claimed {
+                if dragons.count == 2, claimed.face.isDragon, !dragons.contains(where: { $0.meld.face == claimed.face }),
+                   !excused(loser, .face(claimed.face.index)) {
+                    return (loser, "Threw the third dragon with two dragon sets showing: the whole hand", 0)
+                }
+            } else if dragons.count == 3, let feeder = fed(dragons[2].index) {
+                return (feeder, "Fed the third dragon set: the whole hand", 0)
+            }
+        }
+        let winds = shown.filter { $0.meld.face.isWind }
+        if scored(.littleFourWinds) || scored(.bigFourWinds) {
+            if let loser, let claimed {
+                if winds.count == 3, claimed.face.isWind, !winds.contains(where: { $0.meld.face == claimed.face }),
+                   !excused(loser, .face(claimed.face.index)) {
+                    return (loser, "Threw the fourth wind with three wind sets showing: the whole hand", 0)
+                }
+            } else if winds.count == 4, let feeder = fed(winds[3].index) {
+                return (feeder, "Fed the fourth wind set: the whole hand", 0)
+            }
+        }
+        if let loser, let claimed, tilesToDraw < 4, !pile.contains(where: { $0.id != claimed.id && $0.face == claimed.face }),
+           players[loser].hand.contains(where: { t in pile.contains { $0.id != claimed.id && $0.face == t.face } }) || calledThisTurn == true {
+            return (loser, "Threw a tile nobody had thrown, with fewer than four left to draw: the whole hand", 0)
+        }
+        return nil
     }
 
     // MARK: Charleston

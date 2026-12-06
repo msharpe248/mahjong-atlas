@@ -75,6 +75,12 @@ public enum Action: Codable, Sendable, Hashable {
     case charlestonPass([Int])
     case charlestonVote(Bool)
     case courtesyOffer(Int)
+    /// Vietnamese: lay these jokers (or a flower held back) down as bonus tiles and draw a
+    /// replacement for each. Before play begins, an empty list means "none, carry on".
+    case setAside([Int])
+    /// Vietnamese: put the real tile into a pung on the table that has a joker in it. The joker
+    /// comes out as a bonus tile, and a replacement is drawn.
+    case bounce(handTileID: Int, meldIndex: Int)
 }
 
 /// One action of a hand, as it was taken.
@@ -87,6 +93,8 @@ public struct Move: Codable, Sendable, Hashable {
 
 public enum Phase: String, Codable, Sendable {
     case charleston
+    /// Vietnamese: before play, each player in turn says which jokers they set aside.
+    case opening
     /// Sichuan: each player is choosing the suit they will give up.
     case voiding
     /// The current player holds an extra tile and must discard (or win, kong, swap a joker).
@@ -266,6 +274,10 @@ public enum GameEvent: Sendable, Equatable {
     /// A player's call for the discard lost to another's: who called and what for, then who
     /// took the tile and with what. It follows the event for the call that won.
     case outranked(Seat, Claim, by: Seat, Claim)
+    /// Vietnamese: a player set these jokers or flowers aside by choice.
+    case setAside(Seat, [TileFace])
+    /// Vietnamese: a player pushed a joker out of a pung on the table with the real tile.
+    case bounced(Seat, TileFace)
 }
 
 public enum GameError: Error, Equatable {
@@ -297,6 +309,17 @@ public struct TurnOptions: Sendable {
     /// Riichi: tiles that may not be discarded this turn, because they would only swap with
     /// the tile just called.
     public var barredDiscards: [TileFace] = []
+    /// Vietnamese: the tiles that may be set aside as bonus tiles now (jokers after a draw, or
+    /// a flower held back), and the jokers that can be pushed out of a pung on the table.
+    public var setAside: [Int] = []
+    public var bounces: [Bounce] = []
+    /// Vietnamese: a flower in the hand, which has to be thrown or set aside this turn.
+    public var heldFlower: Int?
+
+    public struct Bounce: Sendable, Hashable {
+        public var handTileID: Int
+        public var meldIndex: Int
+    }
 
     public init() {}
 }

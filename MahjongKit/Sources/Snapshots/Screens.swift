@@ -495,6 +495,9 @@ extension Screens {
             case .charlestonPass: session.passCharleston()
             case .charlestonVote(let yes): session.vote(yes)
             case .courtesyOffer(let n): session.offerCourtesy(n)
+            case .setAside(let ids): session.setAside(ids: ids)
+            case .bounce(let id, let index):
+                if let b = session.turnOptions.bounces.first(where: { $0.handTileID == id && $0.meldIndex == index }) { session.bounce(b) }
             }
         }
         print("played \(hands) hand(s) of \(rules); match over: \(session.match.isOver)")

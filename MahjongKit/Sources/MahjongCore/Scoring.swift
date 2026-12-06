@@ -64,6 +64,20 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
     case australianGoulash
     /// Australian: a hand on the sheet may be won with more than once in a match.
     case australianRepeats
+    /// Vietnamese, Classic game: seven pairs are a complete hand when self-drawn.
+    case vietnameseSevenPairs
+    /// Vietnamese: three flowers thrown safely, and no joker, win at once.
+    case vietnameseDiscardingFlowers
+    /// Vietnamese: a player's sixth win in a row, and each one after, scores a mủn more.
+    case vietnameseSixWins
+    /// Vietnamese: a player other than the dealer going out on their first draw scores 2 mủn.
+    case vietnameseBlessingOfMan
+    /// Vietnamese: eight flowers or more score a mủn, ten or more two.
+    case vietnameseEightFlowers
+    /// Vietnamese: all four flowers with the same number are a bouquet too.
+    case vietnameseNumberBouquet
+    /// Vietnamese: the tile used to push a joker out of a pung can be gone out on.
+    case vietnameseRobBounce
 
     public var id: String { rawValue }
 
@@ -76,6 +90,8 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .jaiAlai, .doubleDice, .filipinoJoker: .filipino
         case .indianNoJokers: .indian
         case .australianGoulash, .australianRepeats: .australian
+        case .vietnameseSevenPairs, .vietnameseDiscardingFlowers, .vietnameseSixWins, .vietnameseBlessingOfMan,
+             .vietnameseEightFlowers, .vietnameseNumberBouquet, .vietnameseRobBounce: .vietnamese
         }
     }
 
@@ -93,6 +109,13 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .indianNoJokers: "Play without jokers"
         case .australianGoulash: "Goulash after a drawn hand"
         case .australianRepeats: "Hands can be won again"
+        case .vietnameseSevenPairs: "Seven pairs win"
+        case .vietnameseDiscardingFlowers: "Discarding Flowers"
+        case .vietnameseSixWins: "Six wins in a row"
+        case .vietnameseBlessingOfMan: "Blessing of Man"
+        case .vietnameseEightFlowers: "Eight Flowers"
+        case .vietnameseNumberBouquet: "Bouquets by number"
+        case .vietnameseRobBounce: "Robbing a bounce"
         }
     }
 
@@ -109,6 +132,13 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .australianRepeats: "Normally each hand on the sheet is crossed off once you have gone out with it, and you need a different one next time. With this on, nothing is crossed off."
         case .doubleDice: "Two dice are rolled for each hand. If they show the same number, every payment in that hand is doubled."
         case .goulash: "When nobody goes out, the next hand is a goulash: four jokers that stand for any tile join the set, everyone exchanges three tiles across, right and left before play, and no chows are allowed."
+        case .vietnameseSevenPairs: "Classic game only: seven pairs count as a complete hand worth 1 mủn, when the last tile is drawn from the wall. It has no effect with more than one set of jokers."
+        case .vietnameseDiscardingFlowers: "After throwing three flowers safely, and no joker, you may win at once for 1 mủn. Each flower thrown after the third adds a mủn."
+        case .vietnameseSixWins: "A player's sixth win in a row, and every win after it while the run lasts, scores 1 mủn more."
+        case .vietnameseBlessingOfMan: "A player other than the dealer who goes out on their own first draw scores 2 mủn."
+        case .vietnameseEightFlowers: "Eight or more flowers set aside score 1 mủn, and ten or more 2 mủn, on top of what the flowers score themselves."
+        case .vietnameseNumberBouquet: "All four flowers with the same number count as a bouquet, worth 1 mủn, as the four of one kind do."
+        case .vietnameseRobBounce: "When a player uses a tile to push a joker out of a pung, anyone waiting for that tile may go out on it, as with a tile added to a pung to make a kong."
         case .abortiveDraws: "A hand is called off, with no payment, on four identical first wind discards, four riichi, or four kongs between players; and a player dealt nine different terminals and honors may call it off."
         }
     }
@@ -138,7 +168,7 @@ extension RuleSet {
         case .hongKong: HongKongScorer.minimumFaan
         case .riichi: 1
         case .singaporean: SingaporeScorer.minimumTai
-        case .taiwanese, .sichuan, .british, .filipino, .indian, .australian, .american: 0
+        case .taiwanese, .sichuan, .vietnamese, .british, .filipino, .indian, .australian, .american: 0
         }
     }
 
@@ -149,6 +179,7 @@ extension RuleSet {
         case .taiwanese, .singaporean: "\(n) tai"
         case .riichi: "\(n) han"
         case .sichuan: "\(n) fan"
+        case .vietnamese: VietnameseScorer.amount(n)
         default: "\(n) point\(n == 1 ? "" : "s")"
         }
     }
@@ -160,6 +191,7 @@ extension RuleSet {
         case .taiwanese, .singaporean: "tai"
         case .riichi: "han"
         case .sichuan: "fan"
+        case .vietnamese: "phán"
         default: "points"
         }
     }
@@ -189,11 +221,14 @@ extension RuleSet {
         // The four replacement tiles for kongs. The ten indicator tiles of the dead wall are
         // set aside at the deal and are not in the wall at all.
         case .riichi: 4
+        case .vietnamese: VietnameseScorer.deadWall
         default: 0
         }
     }
     /// The dealer can keep the deal: after winning, and after a drawn hand (in riichi, only
     /// a drawn hand the dealer was ready in).
     /// Singaporean: the hand itself says whether the deal moves (see `HandResult.dealerKeeps`).
-    public var dealerRepeats: Bool { self == .taiwanese || self == .riichi || self == .singaporean || self == .british || self == .filipino }
+    public var dealerRepeats: Bool {
+        self == .taiwanese || self == .riichi || self == .singaporean || self == .british || self == .filipino || self == .vietnamese
+    }
 }

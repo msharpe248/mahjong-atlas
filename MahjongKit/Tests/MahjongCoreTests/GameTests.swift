@@ -11,7 +11,8 @@ private func totalTiles(_ g: Game) -> Int {
 /// Plays random legal moves until the hand ends, checking invariants after every action.
 private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 1) throws {
     var rng = SeededRNG(seed: seed)
-    let expected = game.rules == .american ? 152 : game.rules == .riichi ? 136 : game.rules == .sichuan ? 108 : 144
+    let expected = game.rules == .american ? 152 : game.rules == .riichi ? 136 : game.rules == .sichuan ? 108
+        : game.rules == .vietnamese ? (game.vietnamese?.tileCount ?? 160) : 144
     var steps = 0
     while game.phase != .finished {
         steps += 1
@@ -22,6 +23,10 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
         switch game.phase {
         case .voiding:
             action = .voidSuit(Suit.allCases.randomElement(using: &rng)!)
+        case .opening:
+            // Vietnamese: some of the jokers held, or none.
+            let able = hand.filter { game.isWild($0) || game.isBonusTile($0.face) }
+            action = .setAside(able.filter { _ in Bool.random(using: &rng) }.map(\.id))
         case .charleston:
             let c = game.charleston!
             switch c.step {
@@ -47,6 +52,10 @@ private func playRandomly(_ game: inout Game, seed: UInt64, winChance: Double = 
                 action = .addKong(k)
             } else if let x = o.jokerExchanges.first, Bool.random(using: &rng) {
                 action = .exchangeJoker(handTileID: x.handTileID, owner: x.owner, meldIndex: x.meldIndex)
+            } else if let b = o.bounces.first, Bool.random(using: &rng) {
+                action = .bounce(handTileID: b.handTileID, meldIndex: b.meldIndex)
+            } else if let id = o.setAside.randomElement(using: &rng), Bool.random(using: &rng) {
+                action = .setAside([id])
             } else {
                 // Riichi bars throwing back a tile that swaps with the one just called.
                 let free = hand.filter { !o.barredDiscards.contains($0.face) }

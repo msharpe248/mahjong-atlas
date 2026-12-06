@@ -159,6 +159,16 @@ extension HandReplay {
                     sentences.append("@\(s) collected \(amount) for the kong.")
                 case .bonusPaid(let s, let amount, let reason):
                     sentences.append("@\(s) collected \(amount): \(reason).")
+                case .setAside(let s, let faces):
+                    guard !faces.isEmpty else { break }
+                    let names = faces.map { "the \(name($0))" }
+                    let list = names.count > 1 ? names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1] : names[0]
+                    sentences.append("@\(s) set \(list) aside\(before.phase == .opening ? " before play began" : "").")
+                case .bounced(let s, let face):
+                    sentences.append("@\(s) put the real tile into a pung, and the \(name(face)) came out of it to be set aside.")
+                case .won(let s) where rules == .vietnamese && game.result?.winningTile == nil:
+                    let thrown = game.thrownSpecial?[s].count ?? 0
+                    sentences.append("Nobody went out on it, and @\(s) won at once: \(thrown) flowers and jokers thrown safely.")
                 case .won(let s):
                     if let w = window, before.phase == .robKong {
                         sentences.append("@\(s) went out by robbing the kong, on \(name(w.tile.face)).")

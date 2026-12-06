@@ -20,6 +20,8 @@ public final class GameSession {
         case courtesyOffer
         /// Sichuan: choosing the suit to give up.
         case voidSuit
+        /// Vietnamese, before play: choosing which jokers to set aside.
+        case setAside
         case finished
     }
 
@@ -179,6 +181,7 @@ public final class GameSession {
         guard game.seatsToAct.contains(seat) else { return .waiting }
         switch game.phase {
         case .voiding: return .voidSuit
+        case .opening: return .setAside
         case .turn: return .discard
         case .claims, .robKong: return .claim
         case .charleston:
@@ -216,6 +219,8 @@ public final class GameSession {
         case .exchangeJoker(let id, _, _): [id]
         case .recoverJoker(let id, _, _, let with): [id] + with
         case .claim(.chow(let ids)), .claim(.expose(let ids)): ids
+        case .setAside(let ids): ids
+        case .bounce(let id, _): [id]
         default: []
         }
     }
@@ -243,6 +248,11 @@ public final class GameSession {
         case .charlestonPass(let ids): return ids.isEmpty ? "Pass nothing" : "Pass the marked tiles"
         case .charlestonVote(let yes): return yes ? "Keep going: your hand still needs work" : "Stop here: your hand is taking shape"
         case .courtesyOffer(let n): return n == 0 ? "Offer no tiles" : "Offer \(n)"
+        case .setAside(let ids):
+            if ids.isEmpty { return "Keep your jokers to play with" }
+            let names = ids.map(tileName)
+            return "Set aside the \(names.joined(separator: " and the ")) for \(ids.count == 1 ? "a replacement tile" : "replacement tiles")"
+        case .bounce(let id, _): return "Put your \(tileName(id)) into the pung: the joker comes out as a bonus tile"
         }
     }
 
@@ -301,6 +311,13 @@ public final class GameSession {
             if let i = selection.firstIndex(of: id) {
                 selection.remove(at: i)
             } else if selection.count < count, let t = game.players[seat].hand.first(where: { $0.id == id }), !t.face.isJoker {
+                selection.append(id)
+            }
+        case .setAside:
+            // Any number of the jokers may be raised to set aside together.
+            if let i = selection.firstIndex(of: id) {
+                selection.remove(at: i)
+            } else if asideTiles.contains(id) {
                 selection.append(id)
             }
         default:
@@ -367,7 +384,12 @@ public final class GameSession {
             let gone = game.hasGoneBy(w.tile.face, for: seat) && handTiles.filter { $0.face == w.tile.face }.count >= 2
             let noHand = rules == .australian && handTiles.filter { $0.face == w.tile.face }.count >= 2
                 && !game.australianLeavesAHand(.pung, w.tile.face, for: seat)
-            choose(options.filter { $0 == .pung }, otherwise: noHand
+            let withJokers = rules == .vietnamese ? options.filter { if case .expose = $0 { true } else { false } } : []
+            choose(options.filter { $0 == .pung } + withJokers, otherwise: rules == .vietnamese
+                   ? (game.missedPung(w.tile.face, for: seat)
+                      ? "You let a \(tile) go by that you could have punged, so you cannot pung one until you have drawn and discarded again."
+                      : "To pung the \(tile) you need two tiles to go with it: tiles like it, or jokers that can stand for it.")
+                   : noHand
                    ? "A pung of the \(tile) on the table fits none of the hands still open to you."
                    : gone
                    ? "A \(tile) has already gone by since your last turn, so you cannot pung one until you have drawn."
@@ -418,6 +440,12 @@ public final class GameSession {
             } else {
                 refuse("Raise one of the tiles you want to kong, then press Kong.")
             }
+        case .joker where rules == .vietnamese:
+            if let bounce = o.bounces.first(where: { b in raised == nil || b.handTileID == raised?.id }) ?? o.bounces.first {
+                self.bounce(bounce)
+            } else {
+                refuse("There is no joker to push out. You need a pung on the table with a joker in it, and the real tile in your hand.", falseCall: call)
+            }
         case .joker where rules == .indian:
             let swaps = o.jokerExchanges
             if swaps.isEmpty {
@@ -451,6 +479,9 @@ public final class GameSession {
         if isAmerican {
             return claimed == nil ? "Your tiles do not match a hand on the card." : "\(with) a hand on the card."
         }
+        if rules == .vietnamese, let claimed, game.missedWin(claimed.face, for: seat) {
+            return "You let a \(claimed.face.name()) go by that you could have gone out on, so you cannot go out on one until you have drawn and discarded again. You may still draw one yourself."
+        }
         if let claimed, game.phase != .robKong, game.hasGoneBy(claimed.face, for: seat),
            let score = game.handScore(for: seat, claimed: claimed), game.canGoOut(score) {
             return "A \(claimed.face.name()) has already gone by since your last turn, so you cannot win on one until you have drawn."
@@ -475,8 +506,10 @@ public final class GameSession {
         if let falseCall, settings.falseCallPenalty {
             // Indian: a hand won counts one, so a wrong Mahjong costs one and nothing else is charged.
             // Australian: points only ever go on a player's own score, so nothing is charged.
+            // Vietnamese: a wrong Mahjong costs a mủn to each player.
             let each = rules == .australian ? 0 : rules == .indian ? (falseCall == .mahjong ? 1 : 0)
-                : falseCall == .mahjong ? Self.falseMahjongPenalty : Self.falseCallPenalty
+                : falseCall == .mahjong ? (rules == .vietnamese ? VietnameseScorer.payment(VietnameseScorer.phanInMun).single : Self.falseMahjongPenalty)
+                : Self.falseCallPenalty
             // One penalty for each tile or turn the call was wrongly made on.
             let key = "\(match.handNumber)-\(game.claimWindow?.tile.id ?? -1)-\(game.lastDrawnID ?? -1)-\(falseCall)"
             if each == 0 {
@@ -553,6 +586,9 @@ public final class GameSession {
             // Sichuan: the suit given up goes first. Riichi: no swapping with the tile just called.
             if let gone = voidedSuit(seat) {
                 refuse("You gave up \(Self.suitName(gone)), so those tiles have to go first.")
+            } else if rules == .vietnamese {
+                refuse(turnOptions.heldFlower != nil ? "A flower cannot stay in your hand: throw it, or set it aside."
+                       : "With a flower or joker laid down, you can no longer throw a joker. Set it aside, or keep it to play with.")
             } else {
                 refuse("Having just called a tile, you cannot discard the \(face.name()) this turn.")
             }
@@ -638,6 +674,57 @@ public final class GameSession {
     }
 
     public func cancelJokerChoice() { jokerChoices = [] }
+
+    // MARK: Vietnamese
+
+    /// The tiles in the hand that may be set aside as bonus tiles right now: before play, the
+    /// jokers (and a flower the dealer was dealt alone); on a turn, what the rules allow then.
+    public var asideTiles: [Int] {
+        switch mode {
+        case .setAside: game.players[seat].hand.filter { game.isWild($0) || game.isBonusTile($0.face) }.map(\.id)
+        case .discard: turnOptions.setAside
+        default: []
+        }
+    }
+
+    /// Sets the raised tiles aside for replacements. Before play, with none raised, the
+    /// jokers are all kept.
+    public func setAside() {
+        let allowed = asideTiles
+        let chosen = selection.filter(allowed.contains)
+        if mode == .setAside {
+            perform(.setAside(chosen))
+        } else if !chosen.isEmpty {
+            perform(.setAside(chosen))
+        } else {
+            refuse("Raise the joker to set aside first.")
+        }
+    }
+
+    /// Sets these tiles aside, whichever are raised.
+    public func setAside(ids: [Int]) {
+        let allowed = asideTiles
+        if mode == .setAside || !ids.isEmpty, ids.allSatisfy(allowed.contains) { perform(.setAside(ids)) }
+    }
+
+    /// Two jokers that are worth more set aside in one move than apart: an Anything Joker and
+    /// a Number Joker, with the same frame for choice, or two of either.
+    public var asidePair: [Int]? {
+        let allowed = asideTiles
+        let big = game.players[seat].hand.filter { allowed.contains($0.id) && ($0.face == .joker(.anything) || $0.face == .joker(.number)) }
+        guard big.count >= 2 else { return nil }
+        for a in big {
+            if let b = big.first(where: { $0.face != a.face && $0.frame == a.frame }) { return [a.id, b.id] }
+        }
+        return [big[0].id, big[1].id]
+    }
+
+    public func setAsidePair() {
+        if let pair = asidePair { perform(.setAside(pair)) }
+    }
+
+    /// Puts the real tile into a pung with a joker in it, pushing the joker out.
+    public func bounce(_ b: TurnOptions.Bounce) { perform(.bounce(handTileID: b.handTileID, meldIndex: b.meldIndex)) }
     public func claim(_ c: Claim) {
         if c != .win, rules == .sichuan, game.wall.count <= 4, claimOptions.contains(.win) {
             refuse("With four tiles or fewer left in the wall, a hand that can win has to.")
@@ -652,6 +739,7 @@ public final class GameSession {
     public func requestHint() {
         hint = Coach.suggestion(game, seat: seat, aim: aim)
         if case .charlestonPass(let ids) = hint { selection = ids }
+        if case .setAside(let ids) = hint, mode == .setAside || ids.count == 1 { selection = ids }
         if case .discard(let id) = hint { selection = [id] }
         if case .riichi(let id) = hint { selection = [id] }
     }
@@ -986,6 +1074,13 @@ public final class GameSession {
         case .bonusPaid(let s, let amount, let reason):
             effect = nil
             say("\(collects(s)) \(amount): \(reason.prefix(1).lowercased() + reason.dropFirst())")
+        case .setAside(let s, let faces):
+            effect = .flower
+            let what = faces.count == 1 ? "the \(faces[0].name())" : "\(faces.count) tiles"
+            say(s == seat ? "You set \(what) aside" : "\(name(s)) set \(what) aside")
+        case .bounced(let s, let face):
+            effect = .jokerSwap
+            say(s == seat ? "The \(face.name()) comes out of your pung" : "\(name(s)) pushed a joker out of a pung")
         case .dealt: effect = nil
         }
         if let effect { play(effect) }

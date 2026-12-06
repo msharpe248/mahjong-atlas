@@ -68,6 +68,8 @@ public struct ChineseWin: Sendable {
     /// Riichi: how many dora, and ura dora, the hand holds.
     public var dora = 0
     public var uraDora = 0
+    /// Vietnamese: the jokers and bonus tiles, and the options being played.
+    public var vietnamese: VietnameseHand?
 
     public init(concealed: [TileFace], melds: [ChineseMeld] = [], winningTile: TileFace, selfDrawn: Bool,
                 seatWind: Wind = .east, prevalentWind: Wind = .east, flowers: Int = 0,

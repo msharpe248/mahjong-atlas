@@ -16,12 +16,16 @@ public struct MatchConfig: Codable, Sendable, Equatable {
     /// Optional rules switched on for the match. Only those belonging to `rules` have any
     /// effect. Optional so that saved matches and settings from before this still load.
     public var houseRules: [HouseRule]?
+    /// Vietnamese: the sets of jokers in play and what the extras are worth. Nil is the
+    /// Classic game with the usual values.
+    public var vietnamese: VietnameseSetup?
 
     public init(rules: RuleSet, hands: Int = 4,
                 botLevels: [BotLevel] = [.intermediate, .intermediate, .intermediate],
                 names: [String] = ["You", "Mei", "Arthur", "Sofia"], charleston: Bool = true,
-                minimumPoints: Int? = nil, houseRules: [HouseRule]? = nil) {
+                minimumPoints: Int? = nil, houseRules: [HouseRule]? = nil, vietnamese: VietnameseSetup? = nil) {
         self.houseRules = houseRules
+        self.vietnamese = vietnamese
         self.rules = rules
         self.hands = hands
         self.botLevels = botLevels
@@ -89,6 +93,8 @@ public struct Match: Codable, Sendable {
     public private(set) var markers: [Int]?
     /// Australian: the hands on the sheet each seat has gone out with, which are crossed off.
     public private(set) var crossedOff: [[Int]]?
+    /// Vietnamese: hands each seat has won in a row.
+    public private(set) var winStreaks: [Int]?
     public private(set) var pots: [Pot]?
     /// A jai alai pot: `seat` reached five markers in hand `hand` and collected `each` from everyone.
     public struct Pot: Codable, Sendable, Equatable {
@@ -123,7 +129,7 @@ public struct Match: Codable, Sendable {
         var rng = SeededRNG(seed: seed)
         self.firstDealer = Int.random(in: 0..<4, using: &rng)
         self.game = Game(rules: config.rules, dealer: firstDealer, prevalentWind: .east, seed: seed &+ 1,
-                         charleston: config.charleston, houseRules: config.activeHouseRules)
+                         charleston: config.charleston, houseRules: config.activeHouseRules, vietnamese: config.vietnamese)
         self.game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         self.scores = [Int](repeating: config.rules.startingScore, count: 4)
         self.game.bank = scores
@@ -156,6 +162,12 @@ public struct Match: Codable, Sendable {
             var sheet = crossedOff ?? [[], [], [], []]
             sheet[winner].append(hand)
             crossedOff = sheet
+        }
+        if config.rules == .vietnamese, let winner = result.winner {
+            // A run of wins grows with each hand the same player wins and ends when another
+            // does. A drawn hand leaves it as it was.
+            let before = winStreaks ?? [0, 0, 0, 0]
+            winStreaks = (0..<4).map { $0 == winner ? before[$0] + 1 : 0 }
         }
         var replay: HandReplay?
         if let opening, let moves = game.moves { replay = HandReplay(opening: opening, moves: moves) }
@@ -198,7 +210,8 @@ public struct Match: Codable, Sendable {
                 || (config.rules == .australian && config.activeHouseRules.contains(.australianGoulash)))
         game = Game(rules: config.rules, dealer: dealer, prevalentWind: Wind(rawValue: (passes / 4) % 4)!,
                     seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston, houseRules: config.activeHouseRules,
-                    goulash: goulash)
+                    goulash: goulash, vietnamese: config.vietnamese)
+        game.winStreaks = winStreaks
         game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         game.dealerStreak = dealerStreak
         game.crossedOff = crossedOff

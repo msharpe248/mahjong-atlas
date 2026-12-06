@@ -201,6 +201,28 @@ extension ChineseGoal {
 }
 
 extension ChineseGoal {
+    /// What a Vietnamese hand can aim for. Any complete hand goes out, and the flowers and
+    /// jokers set aside often score more than the hand does, so the plain hand is the usual
+    /// target; the one-suit hands and the hands of sets are worth turning toward.
+    static let vietnamese: [ChineseGoal] = {
+        var g: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 3, kind: .plain, basic: true)]
+        func mask(_ allowed: (Int) -> Bool) -> [Bool] { (0..<34).map(allowed) }
+        func pung(_ f: Int) -> RequiredSet { RequiredSet(chow: false, face: f, tiles: [f, f, f]) }
+        g.append(ChineseGoal(name: "All Sets", value: 8, kind: .filter(mask: mask { _ in true }, pungsOnly: true), basic: true))
+        for s in 0..<3 {
+            g.append(ChineseGoal(name: "Half Flush", value: 8, kind: .filter(mask: mask { $0 / 9 == s || $0 >= 27 }, pungsOnly: false), basic: true))
+            g.append(ChineseGoal(name: "Full Flush", value: 32, kind: .filter(mask: mask { $0 / 9 == s }, pungsOnly: false), basic: true))
+        }
+        g.append(ChineseGoal(name: "All Terminals and Honors", value: 32,
+                             kind: .filter(mask: mask { $0 >= 27 || $0 % 9 == 0 || $0 % 9 == 8 }, pungsOnly: true)))
+        g.append(ChineseGoal(name: "All Honors", value: 128, kind: .filter(mask: mask { $0 >= 27 }, pungsOnly: true)))
+        g.append(ChineseGoal(name: "Big Three Dragons", value: 48, kind: .template([pung(31), pung(32), pung(33)], free: 1)))
+        g.append(ChineseGoal(name: "Thirteen Orphans", value: 64, kind: .thirteenOrphans))
+        return g
+    }()
+}
+
+extension ChineseGoal {
     /// What an Indian hand can aim for: there is no scoring, so only finishing first matters.
     static let indian: [ChineseGoal] = [ChineseGoal(name: "Any complete hand", value: 4, kind: .plain, basic: true)]
 }
@@ -237,6 +259,8 @@ struct ChineseBrain {
         var melds: [ChineseMeld]
         /// Wild tiles held (a British goulash). Each one stands for a tile still needed.
         var jokers = 0
+        /// Vietnamese: the jokers held, each of which stands for one kind of tile only.
+        var wild: [LimitedJoker] = []
     }
 
     let level: BotLevel
@@ -276,6 +300,11 @@ struct ChineseBrain {
         case .british: all = ChineseGoal.british
         case .filipino: all = ChineseGoal.filipino
         case .indian: all = ChineseGoal.indian
+        case .vietnamese:
+            all = ChineseGoal.vietnamese
+            if game.plays(.vietnameseSevenPairs), game.vietnamese?.isModern != true {
+                all.append(ChineseGoal(name: "Seven Pairs", value: 32, kind: .sevenPairs))
+            }
         case .australian:
             // Every hand on the sheet this player has not crossed off. They are all worth the
             // same, so the nearest is the one to play for.
@@ -297,7 +326,7 @@ struct ChineseBrain {
         let gone = game.voided?[seat] ?? nil
         return State(counts: game.handFaces(seat).filter { gone == nil || $0.suit != gone }.counts34, melds: p.melds.map {
             ChineseMeld($0.kind == .chow ? .chow : $0.kind == .pung ? .pung : .kong, $0.face, concealed: $0.concealed)
-        }, jokers: game.jokers(of: seat))
+        }, jokers: game.jokers(of: seat), wild: game.rules == .vietnamese ? game.limitedJokers(of: seat) : [])
     }
 
     // MARK: Evaluation
@@ -316,6 +345,20 @@ struct ChineseBrain {
             let d = AustralianScorer.distance(AustralianScorer.hands[id], counts: s.counts, melds: s.melds)
             memo.distances[key] = d
             return d
+        }
+        if game.rules == .vietnamese, !s.wild.isEmpty {
+            // Each joker stands for one kind of tile, so only those that fit the hand aimed
+            // for bring it nearer. The plain hand is counted exactly when it is close.
+            let least = (s.counts.reduce(0, +) + s.wild.count) % 3 == 2 ? 0 : 1
+            switch goal.kind {
+            case .plain:
+                return VietnameseScorer.distance(s.counts, need: game.rules.setsInHand - s.melds.count, wild: s.wild)
+            case .filter(let mask, _):
+                let usable = s.wild.filter { j in (0..<34).contains { mask[$0] && j.stands(for: $0) } }.count
+                return naturalDistance(goal, s).map { max(least, $0 - usable) }
+            default:
+                return naturalDistance(goal, s).map { max(least, $0 - s.wild.count) }
+            }
         }
         guard s.jokers > 0 else { return naturalDistance(goal, s) }
         // Thirteen different tiles leave no room for a wild one to be a second copy, but the
@@ -400,7 +443,8 @@ struct ChineseBrain {
     /// Tiles that would complete the hand for at least 8 points, weighted by how many are left.
     func validOuts(_ s: State) -> Int {
         var outs = 0
-        for w in game.winningFaces(s.counts, melds: s.melds.count, chows: s.melds.filter { $0.kind == .chow }.count, jokers: s.jokers, sets: s.melds, seat: seat) where unseen[w] > 0 {
+        for w in game.winningFaces(s.counts, melds: s.melds.count, chows: s.melds.filter { $0.kind == .chow }.count, jokers: s.jokers, sets: s.melds, seat: seat,
+                                   wild: game.rules == .vietnamese ? s.wild : nil) where unseen[w] > 0 {
             // Where there is no minimum a complete shape is enough (and scoring one with wild
             // tiles in it is slow).
             if game.pointsToGoOut <= 0 {
@@ -498,6 +542,7 @@ struct ChineseBrain {
         switch game.phase {
         case .turn: return turn(&rng)
         case .claims, .robKong: return .claim(claim(&rng))
+        case .opening: return .setAside(asideChoice(atStart: true))
         case .voiding:
             // Give up the suit there is least of, breaking ties towards the scrappier one.
             let hand = game.players[seat].hand.map(\.face)
@@ -529,6 +574,7 @@ struct ChineseBrain {
     func turn(_ rng: inout SeededRNG) -> Action {
         let options = game.turnOptions(for: seat) ?? TurnOptions()
         if options.canWin { return .declareWin }
+        if game.rules == .vietnamese, let action = vietnameseTurn(options) { return action }
         // Nine scattered terminals and honors: call the hand off, unless there are so many
         // that thirteen orphans is in reach.
         if options.canAbort, ChineseScorer.orphans.filter({ state.counts[$0] > 0 }).count < 11 { return .abortHand }
@@ -574,7 +620,9 @@ struct ChineseBrain {
             }
         }
         let hand = game.players[seat].hand
-        let face = ranked.first.map { TileFace(index: $0.face) } ?? hand[hand.count - 1].face
+        // With nothing but jokers left to choose from, any tile that may be thrown will do.
+        let spare = hand.last { !options.barredDiscards.contains($0.face) } ?? hand[hand.count - 1]
+        let face = ranked.first.map { TileFace(index: $0.face) } ?? spare.face
         let tile = hand.last { $0.face == face }!
         // Riichi whenever the chosen discard leaves a ready concealed hand. A beginner
         // sometimes forgets.
@@ -589,6 +637,8 @@ struct ChineseBrain {
         let options = game.claimOptions(for: seat)
         if options.contains(.win) { return .win }
         guard let tile = game.claimWindow?.tile, game.phase == .claims else { return .pass }
+        // Playing to win by throwing flowers and jokers: a set with a joker in it would end that.
+        if throwing { return .pass }
         let s = state
         let candidates = shortlist(s, limit: 12)
         let now = value(s, goals: candidates)
@@ -617,6 +667,41 @@ struct ChineseBrain {
     func after(_ option: Claim, of tile: Tile, _ s: State) -> State? {
         var next = s
         let f = tile.face.index
+        if game.rules == .vietnamese {
+            // The tiles from the hand: real ones come out of the count, jokers out of those held.
+            func take(_ ids: [Int]) -> [TileFace] {
+                var reals: [TileFace] = []
+                for t in game.players[seat].hand where ids.contains(t.id) {
+                    if let j = t.face.limitedJoker {
+                        if let i = next.wild.firstIndex(of: j) { next.wild.remove(at: i) }
+                        next.jokers -= 1
+                    } else if t.face.index < 34 {
+                        next.counts[t.face.index] -= 1
+                        reals.append(t.face)
+                    }
+                }
+                return reals
+            }
+            let called: [TileFace] = f < 34 ? [tile.face] : []
+            switch option {
+            case .pung, .kong:
+                guard f < 34 else { return nil }
+                next.counts[f] -= option == .pung ? 2 : 3
+                next.melds.append(ChineseMeld(option == .pung ? .pung : .kong, tile.face))
+            case .expose(let ids):
+                guard let face = (called + take(ids)).first else { return nil }
+                next.melds.append(ChineseMeld(.pung, face))
+            case .chow(let ids):
+                let faces = called + take(ids)
+                guard let low = faces.min(), let high = faces.max() else { return nil }
+                // With a joker in it the run starts wherever leaves room for its real tiles.
+                let base = low.index / 9 * 9
+                next.melds.append(ChineseMeld(.chow, TileFace(index: min(low.index, max(base, min(high.index - 2, base + 6))))))
+            default:
+                return nil
+            }
+            return next
+        }
         switch option {
         case .pung, .kong:
             // The player's own tiles first, then jokers for any that are missing.
@@ -636,6 +721,69 @@ struct ChineseBrain {
             return nil
         }
         return next
+    }
+
+    // MARK: Vietnamese
+
+    /// Playing for a hand won by throwing flowers and jokers, or for True No Flowers, No
+    /// Leaves: nothing has been laid down, and enough flowers and jokers have come already
+    /// to make three of them likely. A beginner does not try it.
+    var throwing: Bool {
+        guard game.rules == .vietnamese, level != .beginner, game.mayThrowSpecial(seat) else { return false }
+        let thrown = game.thrownSpecial?[seat].count ?? 0
+        if thrown >= 3 { return true }
+        let held = game.players[seat].hand.filter { game.isWild($0) || game.isBonusTile($0.face) }.count
+        let have = thrown + held
+        // A flower thrown can be gone out on by anyone who is waiting, and whoever threw it
+        // pays for everybody. So the first ones go early, while few hands can be ready, and
+        // the play is given up if it has not got far by the middle of the hand.
+        let left = game.tilesToDraw
+        if thrown == 2 { return left >= 40 }
+        return have >= 2 ? left >= 58 : have == 1 && level == .expert && left >= 70
+    }
+
+    /// The jokers to set aside as bonus tiles now, and a flower held back if there is one.
+    func asideChoice(atStart: Bool) -> [Int] {
+        let hand = game.players[seat].hand
+        if throwing { return [] }
+        var ids = hand.filter { game.isBonusTile($0.face) }.map(\.id)
+        // A beginner keeps every joker to play with.
+        guard level != .beginner else { return ids }
+        let s = state
+        let away = distance(goals[0], s) ?? 9
+        for t in hand {
+            guard let joker = t.face.limitedJoker else { continue }
+            switch joker {
+            case .anything, .number:
+                // Worth three phán set aside before play: more than it is likely to add to a
+                // hand that is still far off.
+                if atStart && away >= 3 { ids.append(t.id) }
+            case .wind, .dragon, .honor:
+                // No use without two winds or dragons alike for it to join.
+                if !(27...33).contains(where: { joker.stands(for: $0) && s.counts[$0] >= 2 }) { ids.append(t.id) }
+            default:
+                break
+            }
+        }
+        return ids
+    }
+
+    /// What the turn calls for before a discard is chosen, if anything: a flower or joker to
+    /// set aside or throw, or a joker to push out of a pung.
+    func vietnameseTurn(_ options: TurnOptions) -> Action? {
+        let hand = game.players[seat].hand
+        if throwing {
+            // Flowers and jokers go first, one a turn, then the winds and dragons: the hand
+            // may hold none of them when it goes out.
+            if let t = hand.first(where: { game.isBonusTile($0.face) }) ?? hand.first(where: game.isWild) { return .discard(t.id) }
+            if let t = hand.last(where: { $0.face.isHonor }) { return .discard(t.id) }
+            return nil
+        }
+        let aside = asideChoice(atStart: false).filter(options.setAside.contains)
+        if !aside.isEmpty { return .setAside(aside) }
+        if let flower = options.heldFlower { return .discard(flower) }
+        if let bounce = options.bounces.first { return .bounce(handTileID: bounce.handTileID, meldIndex: bounce.meldIndex) }
+        return nil
     }
 
     /// The patterns this hand is closest to, for the helper panel.

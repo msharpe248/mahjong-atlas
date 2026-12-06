@@ -189,6 +189,26 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
+            case .vietnamese: ScoringTable(rows: VietnamesePattern.allCases.map(ScoringRow.init), search: search, intro: "A hand is four sets and a pair. Add up the phán for everything that applies: the hand, how it was won, and the flowers and jokers set aside. Six phán make a mủn. There is no minimum to go out and no limit. Only the winner is paid.") {
+                Section("What a hand pays") {
+                    ForEach(0...5, id: \.self) { phan in
+                        let pay = VietnameseScorer.payment(phan)
+                        LabeledContent("\(phan) phán", value: pay.single == pay.double ? "\(pay.single)" : "\(pay.single), or \(pay.double) doubled")
+                    }
+                    ForEach(1...4, id: \.self) { mun in
+                        let pay = VietnameseScorer.payment(mun * 6)
+                        LabeledContent("\(mun) mủn", value: "\(pay.single), or \(pay.double) doubled")
+                    }
+                    Text("The player who threw the winning tile pays the doubled amount and the other two the single one. Drawn yourself, all three pay double. Each phán left over above a mủn adds 6 to every payment, unless the match was set up with a different figure.")
+                        .font(.footnote)
+                        .foregroundStyle(.secondary)
+                }
+                Section("Progressive Counting") {
+                    Text("Beside a pattern worth a mủn or more, each three-phán pattern (All Called, Half Flush, All Sets) counts as a mủn. Single Wait, All Runs and Fully Closed together count as one such pattern.")
+                    Text("Without one, two three-phán patterns make a mủn between them and each further one is a mủn. Little Three Dragons does not raise the others. Big Three Dragons raises them from the second.")
+                }
+                .font(.subheadline)
+            }
             case .american: CardList(search: search)
             }
         }
@@ -267,6 +287,10 @@ struct ScoringRow: Identifiable {
         rows += BritishHand.allCases.map { ScoringRow($0.name, $0.worthText, group: special, $0.summary) }
         return rows
     }()
+
+    init(_ p: VietnamesePattern) {
+        (id, name, localName, value, group, summary, valueText) = (p.rawValue, p.name, p.nativeName, p.phan, p.group.rawValue, p.summary, VietnameseScorer.amount(p.phan))
+    }
 
     init(_ g: IndianGroup) {
         (id, name, localName, value, group, summary, valueText) = (g.rawValue, g.name, "", 0, g.section.rawValue, g.summary, g.size)
