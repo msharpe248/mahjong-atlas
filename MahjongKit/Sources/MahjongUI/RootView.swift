@@ -326,12 +326,14 @@ struct NewGameView: View {
                 if config.rules == .american {
                     Toggle("Play the Charleston", isOn: $config.charleston)
                 }
+                if config.rules == .vietnamese { vietnameseSetup }
                 // Rules that some tables play and others do not.
                 ForEach(HouseRule.allCases.filter { $0.rules == config.rules }) { rule in
                     Toggle(rule.title, isOn: $config[rule])
+                        // Seven pairs are a hand of the Classic game only.
+                        .disabled(rule == .vietnameseSevenPairs && config.vietnamese?.isModern == true)
                     Text(rule.summary).font(.footnote).foregroundStyle(.secondary)
                 }
-                if config.rules == .vietnamese { vietnameseSetup }
                 if config.rules.allowsRelaxed {
                     Toggle("Relaxed scoring", isOn: $config.relaxedScoring)
                     Text(config.relaxedScoring
@@ -397,6 +399,15 @@ struct NewGameView: View {
         .onAppear {
             if !loaded {
                 config = app.settings.config
+                // A launch option can open the screen on a given rule set, without saving it.
+                if let rules = app.demoNewGameRules {
+                    config.rules = rules
+                    if rules == .vietnamese, let sets = app.demoJokerSets {
+                        var setup = VietnameseSetup()
+                        setup.jokerSets = sets
+                        config.vietnamese = setup
+                    }
+                }
                 loaded = true
             }
         }

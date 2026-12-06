@@ -269,6 +269,88 @@ final class MahjongUITests: XCTestCase {
         attach(app, "hong-kong-breakdown")
     }
 
+    // MARK: - Vietnamese
+
+    @MainActor
+    func testVietnameseJokersAreSetAsideBeforePlayAndOnATurn() {
+        // This deal gives the player, as dealer, three jokers.
+        let app = launch("--demo", "vietnamese", "--seed", "14")
+        let tiles = handTiles(app)
+        waitForCount(tiles, 14)
+        let prompt = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Before play'")).firstMatch
+        XCTAssertTrue(prompt.waitForExistence(timeout: 5), "Before play the player is asked about the jokers dealt")
+        let aside = app.buttons["set-aside"]
+        XCTAssertEqual(aside.label, "Keep")
+        let jokers = tiles.matching(NSPredicate(format: "label CONTAINS 'Joker'"))
+        XCTAssertEqual(jokers.count, 3)
+        attach(app, "vietnamese-before-play")
+        // Only a joker can be raised here.
+        let plain = tiles.matching(NSPredicate(format: "NOT (label CONTAINS 'Joker')")).firstMatch
+        plain.tap()
+        XCTAssertFalse(plain.isSelected, "An ordinary tile is not something to set aside")
+        jokers.element(boundBy: 0).tap()
+        jokers.element(boundBy: 1).tap()
+        XCTAssertEqual(aside.label, "Set Aside 2")
+        attach(app, "vietnamese-before-play-raised")
+        aside.tap()
+        // Two replacements came, and the player is asked again about the joker still held.
+        waitForCount(tiles, 14)
+        XCTAssertTrue(app.buttons["Keep"].waitForExistence(timeout: 5))
+        XCTAssertLessThanOrEqual(jokers.count, 2)
+        attach(app, "vietnamese-two-aside")
+        app.buttons["Keep"].tap()
+        // Play begins with the dealer. A joker still held can be set aside now too.
+        XCTAssertTrue(app.buttons["Discard"].waitForExistence(timeout: 5))
+        XCTAssertEqual(aside.label, "Set Aside")
+        XCTAssertFalse(aside.isEnabled, "Set Aside waits for a joker to be raised")
+        let before = jokers.count
+        XCTAssertGreaterThanOrEqual(before, 1)
+        jokers.element(boundBy: 0).tap()
+        XCTAssertTrue(aside.isEnabled)
+        attach(app, "vietnamese-turn-raised")
+        aside.tap()
+        waitForCount(tiles, 14)
+        attach(app, "vietnamese-turn-aside")
+        XCTAssertTrue(app.buttons["Discard"].exists)
+    }
+
+    @MainActor
+    func testNewGameOffersTheVietnameseChoices() {
+        let app = launch("--sheet", "newGame", "--rules", "vietnamese", "--jokers", "3")
+        XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 5))
+        attach(app, "vietnamese-new-game")
+        // The sets of jokers, and with more than one the Honor Joker; then what the extras pay.
+        for label in ["Jokers", "Honor Joker", "Each phán above a mủn", "Bonus for each mủn", "Bonus for each kong"] {
+            let row = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH %@", label)).firstMatch
+            for _ in 0..<6 where !row.exists { app.swipeUp() }
+            XCTAssertTrue(row.exists, "New Game should offer \(label)")
+        }
+        attach(app, "vietnamese-new-game-2")
+        for _ in 0..<4 where !app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Robbing a bounce'")).firstMatch.exists { app.swipeUp() }
+        attach(app, "vietnamese-new-game-3")
+        XCTAssertTrue(app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Robbing a bounce'")).firstMatch.exists, "and the rules played by agreement")
+    }
+
+    @MainActor
+    func testAVietnameseHandPlaysThroughToAResultInPhanAndMun() {
+        let app = launch("--demo", "vietnamese", "--seed", "14", "--autoplay", "--fast")
+        let next = app.buttons["Next Hand"]
+        XCTAssertTrue(next.waitForExistence(timeout: 120), "The hand should finish and show its result")
+        let wall = app.staticTexts["Wall game"].exists
+        let value = app.staticTexts.matching(NSPredicate(format: "label CONTAINS 'mủn' OR label CONTAINS 'phán'")).firstMatch.exists
+        XCTAssertTrue(wall || value, "A won hand is described in phán and mủn")
+        attach(app, "vietnamese-result")
+        app.buttons["Breakdown"].tap()
+        XCTAssertTrue(app.navigationBars["Hand 1"].waitForExistence(timeout: 5), "Breakdown should open the hand just finished")
+        attach(app, "vietnamese-breakdown")
+        let paid = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'How it was paid'")).firstMatch
+        for i in 0..<12 where !paid.exists {
+            app.swipeUp()
+            attach(app, "vietnamese-breakdown-\(i + 2)")
+        }
+        XCTAssertTrue(paid.exists, "The breakdown should end with how the hand was paid")
+    }
+
     @MainActor
     func testTheBreakdownShowsEveryPlayersHandAndEveryPayment() {
         let app = launch("--demo", "british", "--seed", "4", "--autoplay", "--fast")

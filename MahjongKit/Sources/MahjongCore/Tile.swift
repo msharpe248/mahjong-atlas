@@ -297,7 +297,7 @@ public enum RuleSet: String, Codable, CaseIterable, Sendable, Identifiable {
         case .riichi: "136 tiles · riichi, dora and furiten · a hand needs a yaku"
         case .sichuan: "108 tiles · give up a suit · no chows · play on until three have won"
         case .singaporean: "148 tiles · four animal tiles · payments on the spot for kongs and bonus pairs"
-        case .vietnamese: "160 tiles · eight jokers, each standing for one kind of tile · scored in phán and mủn"
+        case .vietnamese: "Sixteen flowers · jokers that each stand for one kind of tile · scored in phán and mủn"
         case .british: "Points and doubles · one chow a hand · special hands · everyone settles with everyone"
         case .filipino: "Sixteen tiles · winds and dragons are flowers · extras add to the payment"
         case .indian: "Mixed chows and crochets across the suits · flowers are jokers · the first Mahjong wins the hand"

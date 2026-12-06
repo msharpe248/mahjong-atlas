@@ -1320,6 +1320,10 @@ public final class AppModel {
     /// For a demo: the breakdown opens straight into going back over the play, at this step
     /// (`--review <step>`, with `--sheet breakdown`; a step past the end is the last).
     public private(set) var demoReviewStep: Int?
+    /// From the launch options: the rule set New Game opens on, and for Vietnamese the sets
+    /// of jokers. Neither is saved.
+    public private(set) var demoNewGameRules: RuleSet?
+    public private(set) var demoJokerSets: Int?
     /// On the Mac a sheet is given a size and keeps it. A page that would rather not scroll,
     /// as going back over a hand would not, says here how wide it is and how tall the sheet
     /// would have to be to show all of it, and the sheet takes what the window allows. Nil
@@ -1380,6 +1384,9 @@ public final class AppModel {
             session = demo
         }
         demoReviewStep = value("--review").flatMap(Int.init)
+        // `--rules <name>` opens New Game on that rule set (with `--sheet newGame`).
+        demoNewGameRules = value("--rules").flatMap(RuleSet.init(rawValue:))
+        demoJokerSets = value("--jokers").flatMap(Int.init)
         if let name = value("--sheet"), Sheet(rawValue: name) == .breakdown, session != nil {
             // There is nothing to break down until a hand is over: open it once the first one
             // is, after the result card has come up.
