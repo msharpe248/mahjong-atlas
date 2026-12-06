@@ -70,11 +70,11 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 ## What's New in This Version
 
 Each update needs this text (the limit is 4,000 characters). The description above gained one
-line in 1.1, under LEARN AS YOU PLAY, and gains the Vietnamese line with the version that adds
-those rules. The subtitle, the promotional text and the description say "twelve" from that
-version on: until it is released, the product page should go on saying eleven.
+line in 1.1, under LEARN AS YOU PLAY, and gains the Vietnamese line in 1.2. The subtitle, the
+promotional text and the description say "twelve" from 1.2 on: until 1.2 is released, the product
+page should go on saying eleven.
 
-**The version that adds Vietnamese (not yet numbered or built)**
+**1.2** (on the `vietnamese` branch; not yet merged or built)
 
 > VIETNAMESE RULES
 > A twelfth way to play. Vietnamese mahjong has sixteen flowers and eight jokers, each of which stands for one kind of tile only. Set a joker aside to score for it, keep it to finish your hand, or throw your flowers and jokers to win a hand made of nothing else. Scored in phán and mủn, with the Classic set of 160 tiles or the Modern game with more jokers.
