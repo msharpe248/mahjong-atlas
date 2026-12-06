@@ -621,7 +621,8 @@ public struct Game: Codable, Sendable {
     func score(completing counts: [Int], melds: [ChineseMeld], with face: TileFace, for seat: Seat) -> HandScore? {
         var faces: [TileFace] = []
         for i in 0..<TileFace.playableCount { faces += Array(repeating: TileFace(index: i), count: counts[i]) }
-        faces += [TileFace](repeating: .joker, count: jokers(of: seat))
+        // The Vietnamese jokers go in as themselves: each stands for something different.
+        faces += rules == .vietnamese ? limitedJokers(of: seat).map(TileFace.joker) : [TileFace](repeating: .joker, count: jokers(of: seat))
         var w = win(for: seat, concealed: faces + [face], winning: face, selfDrawn: false)
         w.melds = melds
         // A concealed ready hand can always declare riichi, which is a yaku in itself.
@@ -2674,8 +2675,8 @@ public struct Game: Codable, Sendable {
         let hand = players[seat].hand
         let index = tile.face.index
         if missedWin?[seat].contains(index) != true, handScore(for: seat, claimed: tile, robbing: rob) != nil { out.append(.win) }
-        // A flower can only be gone out on, and nothing is called once the wall is spent.
-        if rob || wallIsSpent || isBonusTile(tile.face) { return out }
+        // A flower can only be gone out on.
+        if rob || isBonusTile(tile.face) { return out }
         let jokers = hand.filter(isWild).sorted { ($0.face.limitedJoker?.reach ?? 0, $0.id) < ($1.face.limitedJoker?.reach ?? 0, $1.id) }
         func stands(_ t: Tile, _ f: Int) -> Bool { t.face.limitedJoker?.stands(for: f) == true }
         let mayPung = missedPung?[seat].contains(index) != true
@@ -2686,7 +2687,8 @@ public struct Game: Codable, Sendable {
         }
         if index < 34 {
             let same = hand.filter { $0.face == tile.face }
-            if same.count >= 3 { out.append(.kong) }
+            // A kong needs a replacement tile, and there is none once the wall is spent.
+            if same.count >= 3 && !wallIsSpent { out.append(.kong) }
             if mayPung {
                 if same.count >= 2 {
                     out.append(.pung)
@@ -2792,7 +2794,8 @@ public struct Game: Codable, Sendable {
     private mutating func finishImmediateWin(_ seat: Seat, _ ev: inout [GameEvent]) {
         let lines = VietnameseScorer.immediateWin(thrown: thrownSpecial?[seat] ?? [], options: Set(houseRules ?? [])) ?? []
         let points = lines.reduce(0) { $0 + $1.points }
-        let owed = VietnameseScorer.payment(points, setup: vietnamese ?? VietnameseSetup())
+        let owed = VietnameseScorer.payment(points, quads: players[seat].melds.filter { $0.kind == .kong }.count,
+                                            setup: vietnamese ?? VietnameseSetup())
         var payments = [0, 0, 0, 0]
         for o in 0..<4 where o != seat {
             payments[o] -= owed.double

@@ -590,6 +590,22 @@ import Testing
         #expect(g.phase == .finished && r.winner == nil && r.payments == [0, 0, 0, 0])
     }
 
+    @Test func aDiscardCanStillBePungedOnceTheWallIsSpentButNotKonged() throws {
+        var hands = junk
+        hands[1] = "147m 258s 369s ESW 5p"
+        hands[3] = "147m 258s 36s ES 5p 5p 5p"
+        var g = game(hands, draws: "9s 8s", spare: 26)
+        try throwDrawn(&g)
+        try g.apply(.discard(id(g, 1, "5p")), by: 1)
+        // A kong would need a replacement tile, and there is none.
+        #expect(g.claimOptions(for: 3) == [.pung])
+        try g.apply(.claim(.pung), by: 3)
+        // North throws, and with nothing for the next player to draw the hand is a draw.
+        try g.apply(.discard(id(g, 3, "E")), by: 3)
+        try passAll(&g)
+        #expect(g.phase == .finished && g.result?.winner == nil)
+    }
+
     @Test func theDealerStaysAfterWinningOrADrawAndARunOfWinsIsCounted() throws {
         var match = Match(config: MatchConfig(rules: .vietnamese, hands: 12), seed: 5)
         var rng = SeededRNG(seed: 5)

@@ -476,7 +476,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "A joker that is thrown can be called as the joker it is: a Dot Joker with two dots that it makes a run or a pung with.",
                 "A flower that is thrown can only be gone out on. It then counts as an Anything Joker.",
                 "If you let a tile go by that you could have called for a pung, you may not pung one like it until you have drawn and discarded again. The same goes for a tile you could have gone out on, though you may still draw it yourself.",
-                "After the last tile of the wall has been drawn, nothing more is set aside, pushed out or made into a kong, and a discard can only be gone out on.",
+                "After the last tile of the wall has been drawn, nothing more is set aside, pushed out or made into a kong. A discard can still be called; the hand is a draw when the next player has nothing to draw.",
             ]),
             Section(heading: "Throwing flowers and jokers", body: [
                 "A player who has laid down no flower and no joker, as a bonus tile or in a set on the table, may throw them instead. This is how the hands called No Flowers, No Leaves are made. Once you have laid one down you can throw neither for the rest of the hand.",

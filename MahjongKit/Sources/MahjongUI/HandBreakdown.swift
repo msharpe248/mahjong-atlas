@@ -223,8 +223,8 @@ struct BreakdownView: View {
     /// aside where they count for something at the end of a hand.
     static func finishedParts(_ rules: RuleSet) -> String {
         switch rules {
-        case .singaporean: "finished sets or bonus tiles"
-        case .vietnamese: "finished sets, flowers or jokers set aside"
+        // Vietnamese: the jokers set aside are bonus tiles too.
+        case .singaporean, .vietnamese: "finished sets or bonus tiles"
         case .riichi, .sichuan, .filipino: "finished sets"
         default: "finished sets or flowers"
         }
