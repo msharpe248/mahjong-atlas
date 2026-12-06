@@ -5,6 +5,9 @@ import MahjongCore
 public struct RootView: View {
     @Environment(AppModel.self) private var app
 
+    /// How much room the window has, which on the Mac decides how large a sheet may grow.
+    @State private var room = CGSize.zero
+
     public init() {}
 
     public var body: some View {
@@ -20,8 +23,11 @@ public struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: app.session == nil)
+        #if os(macOS)
+        .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
+        #endif
         .sheet(item: $app.sheet) { sheet in
-            SheetContainer(cancels: sheet == .newGame) {
+            SheetContainer(cancels: sheet == .newGame, room: room) {
                 switch sheet {
                 case .newGame: NewGameView()
                 case .help: HelpView()
@@ -41,7 +47,9 @@ public struct RootView: View {
 /// Wraps sheet content in a navigation stack with a Done button, sized sensibly on the Mac.
 private struct SheetContainer<Content: View>: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(AppModel.self) private var app
     var cancels = false
+    var room = CGSize.zero
     @ViewBuilder var content: Content
 
     var body: some View {
@@ -54,8 +62,46 @@ private struct SheetContainer<Content: View>: View {
                 }
         }
         #if os(macOS)
-        .frame(minWidth: 560, idealWidth: 640, minHeight: 520, idealHeight: 640)
+        .coordinateSpace(.named(SheetWish.space))
+        .frame(minWidth: roomy?.width ?? 560, idealWidth: roomy?.width ?? 640, maxWidth: roomy?.width,
+               minHeight: roomy?.height ?? 520, idealHeight: roomy?.height ?? 640, maxHeight: roomy?.height)
         #endif
+    }
+
+    /// The size for a page that has asked for room, or nil for the usual size.
+    private var roomy: CGSize? {
+        guard let wish = app.sheetWish, let most = SheetRoom.most(in: room) else { return nil }
+        return SheetRoom.size(for: wish, most: most)
+    }
+}
+
+/// How large a sheet on the Mac may grow for a page that asks for room.
+enum SheetRoom {
+    /// Two players of a hand being gone over fit side by side from this width, which the
+    /// smallest window the app allows just gives.
+    static let sideBySide: CGFloat = 860
+    /// All four fit one above the other in about this height.
+    static let stacked: CGFloat = 860
+
+    /// The largest sheet that stays inside the window. Nil until the window has been measured.
+    static func most(in room: CGSize) -> CGSize? {
+        guard room.width > 100, room.height > 100 else { return nil }
+        return CGSize(width: max(room.width - 40, 560), height: max(room.height - 40, 520))
+    }
+
+    /// One column of players if the window is tall enough to show all four, else two columns
+    /// if it is wide enough, else the usual width, scrolling.
+    static func width(most: CGSize) -> CGFloat {
+        if most.height >= stacked || most.width < sideBySide { return 560 }
+        return min(most.width, 1080)
+    }
+
+    /// The sheet goes to its new width first, at the usual height. What the page then says
+    /// it needs at that width is what it gets, as far as the window allows.
+    static func size(for wish: SheetWish, most: CGSize) -> CGSize {
+        let width = width(most: most)
+        let height = abs(wish.width - width) < 1 ? wish.height : 640
+        return CGSize(width: width, height: min(max(height, 520), most.height))
     }
 }
 

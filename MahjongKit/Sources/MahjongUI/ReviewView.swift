@@ -16,6 +16,49 @@ struct ReviewView: View {
     @State private var loaded = false
     @State private var index = 0
     @State private var memo = Memo()
+    /// The room the page has and the room its contents take, measured as they are laid out.
+    @State private var room = Room()
+    @State private var fit = Fit()
+
+    /// The part of the page the contents scroll in, and the height of the sheet it is in
+    /// (nothing where the page is not in a sheet that can be resized). Taken in one
+    /// measurement, so that the difference between the two heights, which is the bars above
+    /// and below, is right even while the sheet is changing size.
+    struct Room: Equatable {
+        var width: CGFloat = 0
+        var height: CGFloat = 0
+        var sheet: CGFloat = 0
+
+        init() {}
+
+        init(_ proxy: GeometryProxy) {
+            width = proxy.size.width
+            height = proxy.size.height
+            sheet = proxy.bounds(of: .named(SheetWish.space))?.height ?? 0
+        }
+    }
+
+    /// The tallest the contents have been as they are now laid out: at this width, in this
+    /// many columns. Kept at the tallest so that the sheet on the Mac grows to hold a fuller
+    /// step and then stays put, instead of changing size with every step.
+    struct Fit: Equatable {
+        var width: CGFloat = 0
+        var columns = 0
+        var tallest: CGFloat = 0
+
+        mutating func take(_ size: CGSize, columns: Int) {
+            if abs(size.width - width) >= 1 || columns != self.columns {
+                width = size.width
+                self.columns = columns
+                tallest = size.height
+            } else {
+                tallest = max(tallest, size.height)
+            }
+        }
+    }
+
+    /// Wide enough for two players side by side.
+    static func sideBySide(_ width: CGFloat) -> Bool { width >= 860 }
 
     /// How near each hand is at each step, worked out once and kept: going back and forth
     /// asks for the same steps again and again.
@@ -40,6 +83,11 @@ struct ReviewView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        #if os(macOS)
+        .onChange(of: room) { ask() }
+        .onChange(of: fit) { ask() }
+        .onDisappear { app.sheetWish = nil }
+        #endif
         .task {
             guard !loaded else { return }
             steps = record.review()
@@ -50,18 +98,39 @@ struct ReviewView: View {
 
     private func page(_ steps: [ReviewStep]) -> some View {
         let step = steps[min(max(index, 0), steps.count - 1)]
+        // In turn from the player.
+        let order = (0..<4).map { (seats.seat + $0) % 4 }
+        let wide = Self.sideBySide(room.width)
         return ScrollView {
             VStack(alignment: .leading, spacing: 10) {
                 caption(step, of: steps.count)
-                ForEach(0..<4, id: \.self) { k in
-                    let s = (seats.seat + k) % 4
-                    panel(step, s)
-                    if k < 3 { Divider() }
+                if wide {
+                    ForEach([0, 2], id: \.self) { k in
+                        HStack(alignment: .top, spacing: 28) {
+                            panel(step, order[k]).frame(maxWidth: .infinity, alignment: .topLeading)
+                            panel(step, order[k + 1]).frame(maxWidth: .infinity, alignment: .topLeading)
+                        }
+                        if k == 0 { Divider() }
+                    }
+                } else {
+                    ForEach(0..<4, id: \.self) { k in
+                        panel(step, order[k])
+                        if k < 3 { Divider() }
+                    }
                 }
             }
             .padding()
+            .onGeometryChange(for: CGSize.self) { $0.size } action: { fit.take($0, columns: wide ? 2 : 1) }
         }
+        .onGeometryChange(for: Room.self) { Room($0) } action: { room = $0 }
         .safeAreaInset(edge: .bottom, spacing: 0) { controls(steps.count) }
+    }
+
+    /// On the Mac, asks the sheet for the height that shows everything without scrolling:
+    /// the tallest the contents have been, and the bars above and below them.
+    private func ask() {
+        guard room.sheet > 0, fit.tallest > 0 else { return }
+        app.sheetWish = SheetWish(width: room.width, height: (fit.tallest + room.sheet - room.height).rounded(.up))
     }
 
     // MARK: What happened
@@ -106,6 +175,16 @@ struct ReviewView: View {
 
     private var large: CGFloat { sizeClass == .compact ? 21 : 26 }
     private var small: CGFloat { sizeClass == .compact ? 15 : 18 }
+    /// On the Mac, where the sheet can be made to fit, each part of a player's panel keeps its
+    /// height from step to step, so the players below do not move up and down as sets are
+    /// called and hands come ready. Elsewhere the room is too short to spend on that.
+    private var steady: Bool {
+        #if os(macOS)
+        true
+        #else
+        false
+        #endif
+    }
     private var american: Bool { rules == .american }
 
     private func panel(_ step: ReviewStep, _ s: Seat) -> some View {
@@ -153,9 +232,12 @@ struct ReviewView: View {
                         .accessibilityLabel("Set aside: " + p.flowers.map { $0.face.name(american: american) }.joined(separator: ", "))
                 }
             }
-            if !out {
-                heading(step, s, near)
+            // Room for the name under a called set, whether or not one has been called yet.
+            .frame(minHeight: steady ? TileView.height(for: large) + 13 : nil, alignment: .topLeading)
+            ZStack(alignment: .topLeading) {
+                if !out { heading(step, s, near) }
             }
+            .frame(minHeight: steady ? TileView.height(for: small) : nil, alignment: .topLeading)
             HStack(alignment: .top, spacing: 6) {
                 Text("Discards").font(.footnote).foregroundStyle(.secondary)
                 if p.discards.isEmpty {
@@ -166,6 +248,8 @@ struct ReviewView: View {
                     }
                 }
             }
+            // As tall with nothing thrown yet as with a row of discards.
+            .frame(minHeight: TileView.height(for: small), alignment: .topLeading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Discards: " + (p.discards.isEmpty ? "none on the table" : p.discards.map { $0.face.name(american: american) }.joined(separator: ", ")))
         }

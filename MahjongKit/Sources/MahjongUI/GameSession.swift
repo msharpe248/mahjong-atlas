@@ -1200,6 +1200,15 @@ public enum DemoScenes {
     }
 }
 
+/// What a page asks of the sheet it is shown in (see `AppModel.sheetWish`).
+struct SheetWish: Equatable {
+    /// The name of the sheet's own coordinate space, by which a page can measure the sheet.
+    static let space = "sheet"
+    /// How wide the page is now, and how tall the sheet would have to be at that width.
+    var width: CGFloat
+    var height: CGFloat
+}
+
 /// App-wide state shared by every screen.
 @MainActor @Observable
 public final class AppModel {
@@ -1216,6 +1225,11 @@ public final class AppModel {
     /// For a demo: the breakdown opens straight into going back over the play, at this step
     /// (`--review <step>`, with `--sheet breakdown`; a step past the end is the last).
     public private(set) var demoReviewStep: Int?
+    /// On the Mac a sheet is given a size and keeps it. A page that would rather not scroll,
+    /// as going back over a hand would not, says here how wide it is and how tall the sheet
+    /// would have to be to show all of it, and the sheet takes what the window allows. Nil
+    /// when the page showing wants nothing more than the usual size.
+    var sheetWish: SheetWish?
     public private(set) var hasSavedMatch: Bool
 
     public init() {
