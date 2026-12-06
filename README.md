@@ -1,6 +1,6 @@
 # Mahjong Atlas
 
-The four-player game of mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan, Singaporean, British, Filipino, Indian, Australian and American rules, scoring,
+The four-player game of mahjong for iPhone, iPad and Mac, with Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan, Singaporean, Vietnamese, British, Filipino, Indian, Australian and American rules, scoring,
 and one human against three computer players. Swift and SwiftUI only; no third-party code.
 
 ## Layout
@@ -39,11 +39,12 @@ Both app targets use the bundle identifier `com.irendi.mahjong-atlas`, so the Ap
 as one purchase. Set your development team on both targets before archiving; the steps are in
 `docs/app-store-release.md`.
 
-Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|british|filipino|indian|australian|american` deals immediately,
+Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|vietnamese|british|filipino|indian|australian|american` deals immediately,
 `--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,
 `--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
 `--sheet newGame|help|reference|tiles|hands|breakdown|statistics|settings` opens a screen (`breakdown`, with a demo, once its first hand is over), `--rule <option>` switches on
 one of the rule set's options for the demo (for example `--rule filipinoJoker`; it can be repeated),
+`--jokers <n>` plays a Vietnamese demo with that many sets of jokers, `--rules <name>` opens New Game on a rule set,
 `--goulash` deals a British or Australian goulash, `--joker-on-table` opens an Indian hand at a turn where a joker
 can be taken back from the table (`DemoScenes`), `--pause-at <n>` stops `--autoplay` at your turn once
 that many tiles have been discarded, `--hand <name>|nearest` opens a hand in the
@@ -110,6 +111,15 @@ ways up.
   kongs and bonus-tile pairs as they happen (`Game.ledger`, `Game.sidePaid`), keeps the last 15
   tiles of the wall, and makes a player who feeds certain big hands pay for everyone
   (`Game.payAll`).
+- `VietnameseScorer` scores in phán, six to a mủn, with Progressive Counting. Vietnamese adds
+  kings and queens (more flowers), the Big Flower, and eight jokers that each stand for one kind
+  of tile (`LimitedJoker`; a hand is read with every joker as the tile it stands for). Before
+  play each player says which jokers to set aside (`Phase.opening`, `Action.setAside`); in play
+  a joker can be set aside after a draw, pushed out of a pung (`Action.bounce`) or thrown, and
+  flowers and jokers thrown safely (`Game.thrownSpecial`) make the No Flowers, No Leaves hands.
+  `VietnameseSetup` holds the sets of jokers and what the extras pay. The rules follow Bridget
+  Young's "How to Play Vietnamese Mahjong" (Revised and Expanded Edition, 2026), which the
+  in-app help credits.
 - `BritishScorer` scores points and doubles to a limit of 1,000, with nineteen special hands,
   and scores the losers' hands as well: every player settles with every other, East double.
   The kong box (`Game.reserve`) shrinks as it is used, a hand may hold one chow, and a ready

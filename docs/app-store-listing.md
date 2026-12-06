@@ -15,13 +15,13 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 
 ## Subtitle (30 characters)
 
-- `Eleven rule sets. Pay once.` (27)
+- `Twelve rule sets. Pay once.` (27)
 - `The real four-player game` (25)
-- `Four players, 11 rule sets` (26)
+- `Four players, 12 rule sets` (26)
 
 ## Promotional text (170 characters; can be changed without a new version)
 
-> Four-player mahjong in eleven regional variants. Play against three computer players, from beginner to expert. Pay once for iPhone, iPad and Mac. No adverts, no account.
+> Four-player mahjong in twelve regional variants. Play against three computer players, from beginner to expert. Pay once for iPhone, iPad and Mac. No adverts, no account.
 
 ## Description
 
@@ -29,13 +29,14 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 >
 > You pay once. There is no subscription, no adverts, nothing more to buy, and no account to create. The app does not connect to the internet and collects nothing about you. One purchase covers iPhone, iPad and Mac.
 >
-> ELEVEN RULE SETS
+> TWELVE RULE SETS
 > • Chinese Official: the international competition rules, with all 81 scoring patterns
 > • Hong Kong: simple faan scoring
 > • Taiwanese: sixteen tiles, and a dealer who keeps the deal by winning
 > • Japanese Riichi: yaku, riichi, dora and furiten
 > • Sichuan Bloody Battle: give up a suit and play on until three have won
 > • Singaporean: animal tiles and payments on the spot
+> • Vietnamese: sixteen flowers, and eight jokers that each stand for one kind of tile
 > • British: points and doubles, special hands and the goulash
 > • Filipino: winds and dragons are flowers, with an optional joker
 > • Indian: mixed chows, crochets and knit pairs across the suits, with the flowers as jokers
@@ -69,7 +70,16 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 ## What's New in This Version
 
 Each update needs this text (the limit is 4,000 characters). The description above gained one
-line in 1.1, under LEARN AS YOU PLAY.
+line in 1.1, under LEARN AS YOU PLAY, and gains the Vietnamese line with the version that adds
+those rules. The subtitle, the promotional text and the description say "twelve" from that
+version on: until it is released, the product page should go on saying eleven.
+
+**The version that adds Vietnamese (not yet numbered or built)**
+
+> VIETNAMESE RULES
+> A twelfth way to play. Vietnamese mahjong has sixteen flowers and eight jokers, each of which stands for one kind of tile only. Set a joker aside to score for it, keep it to finish your hand, or throw your flowers and jokers to win a hand made of nothing else. Scored in phán and mủn, with the Classic set of 160 tiles or the Modern game with more jokers.
+>
+> The rules follow Bridget Young's "How to Play Vietnamese Mahjong", and the help says which reading the game makes wherever they leave a choice.
 
 **1.1**
 
@@ -87,6 +97,13 @@ line in 1.1, under LEARN AS YOU PLAY.
 
 ```
 riichi,hong kong,taiwanese,sichuan,american,british,filipino,indian,australian,offline,mah jongg
+```
+
+With Vietnamese there is no room for every rule set and "offline" as well (the line above is 96
+characters). One that fits, dropping "offline", at 99:
+
+```
+riichi,hong kong,taiwanese,sichuan,vietnamese,american,british,filipino,indian,australian,mah jongg
 ```
 
 Do not repeat words that are already in the name or subtitle; Apple indexes those anyway.
@@ -107,7 +124,7 @@ not in the repository.
 > The app has no account registration or login, no user-generated content, and no paid content or features inside the app, so there are none of those flows to show. The app is paid for once on the App Store; everything is available from first launch.
 >
 > 2. PURPOSE AND AUDIENCE
-> Mahjong Atlas is a single-player board game: traditional four-player mahjong (the tile game played around a table, not the tile-matching puzzle) against three computer opponents. It offers eleven regional rule sets: Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan Bloody Battle, Singaporean, British, Filipino, Indian, Australian and American.
+> Mahjong Atlas is a single-player board game: traditional four-player mahjong (the tile game played around a table, not the tile-matching puzzle) against three computer opponents. It offers twelve regional rule sets: Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan Bloody Battle, Singaporean, Vietnamese, British, Filipino, Indian, Australian and American.
 > It is for people who play mahjong and want to practise or play alone, and for people learning the game or a regional style new to them. The problem it solves: mahjong needs four players and its rules and scoring differ by region. The app supplies the other three players at three levels of skill, applies each rule set's rules and scoring, lists every point when a hand is won, and has built-in help, a tile guide, hints and a display of the hands the player is closest to.
 >
 > 3. SETUP AND MAIN FEATURES
