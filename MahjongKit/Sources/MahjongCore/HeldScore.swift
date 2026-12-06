@@ -13,6 +13,14 @@ public struct HeldHand: Sendable {
     public var flowerTiles: [TileFace]
     /// Sets in a complete hand, beside the pair.
     public var setsInHand: Int
+    /// Riichi: the tiles the dora indicators point to, one for each indicator showing.
+    public var dora: [TileFace] = []
+    /// Riichi: the red fives among the tiles still in the hand, and how many lie in the sets
+    /// on the table.
+    public var redInHand: [TileFace] = []
+    public var redMelded = 0
+    /// Riichi: 1 if the player had declared riichi, 2 if on the very first turn.
+    public var riichi = 0
 
     public init(concealed: [TileFace], melds: [ChineseMeld] = [], seatWind: Wind = .east, prevalentWind: Wind = .east,
                 flowerTiles: [TileFace] = [], setsInHand: Int = 4) {
@@ -217,6 +225,125 @@ public enum HeldScorer {
         let order = SingaporeTai.allCases
         var score = lines(bag.map { (order.firstIndex(of: $0.key)!, $0.key.name, $0.key.chineseName, $0.key.tai, $0.value) },
                           limit: SingaporeScorer.limit, unit: "tai")
+        score.reading = reading(hand, sets)
+        return score
+    }
+
+    // MARK: Riichi
+
+    /// Riichi: the yaku that finished sets make by themselves, a riichi already declared, and
+    /// the dora that lie in the finished sets. Counted in han; no fu are worked out.
+    public static func riichi(_ hand: HeldHand) -> HandScore {
+        struct Count {
+            var yaku: [RiichiYaku: Int] = [:]
+            var dora = 0
+            var yakuman: Int { yaku.keys.filter(\.isYakuman).count }
+            var total: Int { yakuman > 0 ? 13 * yakuman : yaku.values.reduce(0, +) + dora }
+        }
+        let closed = hand.melds.allSatisfy(\.concealed)
+        let (count, sets) = best(hand, { sets -> Count in
+            var c = Count()
+            let chows = (hand.melds.filter { $0.kind == .chow }.map(\.face.index) + sets.filter(\.chow).map(\.face)).sorted()
+            let pungs = hand.melds.filter { $0.kind != .chow }.map { (face: $0.face.index, kong: $0.kind == .kong, concealed: $0.concealed) }
+                + sets.filter { !$0.chow }.map { (face: $0.face, kong: false, concealed: true) }
+            let hidden = pungs.filter(\.concealed).count
+            let kongs = pungs.filter(\.kong).count
+            // A yakuman stands alone: nothing else is counted with it.
+            if hidden == 4 { c.yaku[.suuankou] = 13 }
+            if pungs.filter({ $0.face >= 31 }).count == 3 { c.yaku[.daisangen] = 13 }
+            if pungs.filter({ (27...30).contains($0.face) }).count == 4 { c.yaku[.daisuushii] = 13 }
+            if kongs == 4 { c.yaku[.suukantsu] = 13 }
+            if c.yakuman > 0 { return c }
+
+            if hand.riichi == 2 { c.yaku[.doubleRiichi] = 2 } else if hand.riichi == 1 { c.yaku[.riichi] = 1 }
+            for p in pungs {
+                switch p.face {
+                case 33: c.yaku[.whiteDragon] = 1
+                case 32: c.yaku[.greenDragon] = 1
+                case 31: c.yaku[.redDragon] = 1
+                default: break
+                }
+                if p.face == 27 + hand.seatWind.rawValue { c.yaku[.seatWind] = 1 }
+                if p.face == 27 + hand.prevalentWind.rawValue { c.yaku[.roundWind] = 1 }
+            }
+            if hidden == 3 { c.yaku[.sanankou] = 2 }
+            if kongs == 3 { c.yaku[.sankantsu] = 2 }
+            for rank in 0..<9 {
+                if (0..<3).allSatisfy({ chows.contains($0 * 9 + rank) }) { c.yaku[.sanshokuDoujun] = closed ? 2 : 1 }
+                if (0..<3).allSatisfy({ s in pungs.contains { $0.face == s * 9 + rank } }) { c.yaku[.sanshokuDoukou] = 2 }
+            }
+            for suit in 0..<3 where [0, 3, 6].allSatisfy({ chows.contains(suit * 9 + $0) }) {
+                c.yaku[.ittsu] = closed ? 2 : 1
+            }
+            if closed {
+                var twins = 0
+                var i = 0
+                while i < chows.count - 1 {
+                    if chows[i] == chows[i + 1] { twins += 1; i += 2 } else { i += 1 }
+                }
+                if twins == 2 { c.yaku[.ryanpeikou] = 3 } else if twins == 1 { c.yaku[.iipeikou] = 1 }
+            }
+            // Dora: the tiles of the finished sets that an indicator points to, and the red
+            // fives among them. A red five in the hand is taken to be in a set if a five is.
+            var used = [Int](repeating: 0, count: 34)
+            var own = [Int](repeating: 0, count: 34)
+            for m in hand.melds {
+                let f = m.face.index
+                if m.kind == .chow { for t in f...f + 2 { used[t] += 1 } } else { used[f] += m.kind == .kong ? 4 : 3 }
+            }
+            for s in sets {
+                if s.chow { for t in s.face...s.face + 2 { used[t] += 1; own[t] += 1 } } else { used[s.face] += 3; own[s.face] += 3 }
+            }
+            c.dora = hand.dora.reduce(0) { $0 + ($1.index < 34 ? used[$1.index] : 0) } + hand.redMelded
+            for f in Set(hand.redInHand.map(\.index)) where f < 34 {
+                c.dora += min(own[f], hand.redInHand.filter { $0.index == f }.count)
+            }
+            return c
+        }, total: { $0.yakuman > 0 ? 1000 * $0.yakuman : $0.total })
+        let order = RiichiYaku.allCases
+        var lines = count.yaku.sorted { order.firstIndex(of: $0.key)! < order.firstIndex(of: $1.key)! }
+            .map { ScoreLine(name: $0.key.name, detail: $0.key.japaneseName, points: $0.value) }
+        let dora = count.yakuman > 0 ? 0 : count.dora
+        if dora > 0 { lines.append(ScoreLine(name: "Dora", detail: "ドラ", points: dora)) }
+        var score = HandScore(lines: lines, points: count.total - dora, extra: dora)
+        score.yakuman = count.yakuman
+        score.reading = reading(hand, sets)
+        return score
+    }
+
+    // MARK: Sichuan
+
+    /// Sichuan: a root for every four of a kind that lies in finished sets: a kong, or a pung
+    /// and a chow that between them hold all four.
+    public static func sichuan(_ hand: HeldHand) -> HandScore {
+        let (roots, sets) = best(hand, { sets -> Int in
+            var used = [Int](repeating: 0, count: 34)
+            for m in hand.melds {
+                let f = m.face.index
+                if m.kind == .chow { for t in f...f + 2 { used[t] += 1 } } else { used[f] += m.kind == .kong ? 4 : 3 }
+            }
+            for s in sets {
+                if s.chow { for t in s.face...s.face + 2 { used[t] += 1 } } else { used[s.face] += 3 }
+            }
+            return used.filter { $0 == 4 }.count
+        }, total: { $0 })
+        let root = SichuanFan.root
+        var score = lines(roots > 0 ? [(0, root.name, root.chineseName, root.fan, roots)] : [], limit: SichuanScorer.cap, unit: "fan")
+        score.reading = reading(hand, sets)
+        return score
+    }
+
+    // MARK: Filipino
+
+    /// Filipino: a pure straight, the one extra that finished sets make by themselves. Kangs
+    /// and flowers are paid for at once during the hand, so they are not counted again.
+    public static func filipino(_ hand: HeldHand) -> HandScore {
+        let (straight, sets) = best(hand, { sets -> Bool in
+            let chows = hand.melds.filter { $0.kind == .chow }.map(\.face.index) + sets.filter(\.chow).map(\.face)
+            return (0..<3).contains { s in [0, 3, 6].allSatisfy { chows.contains(s * 9 + $0) } }
+        }, total: { $0 ? FilipinoBonus.pureStraight.value : 0 })
+        let bonus = FilipinoBonus.pureStraight
+        var score = lines(straight ? [(0, bonus.name, bonus.localName, bonus.value, 1)] : [], limit: nil, unit: "points")
         score.reading = reading(hand, sets)
         return score
     }

@@ -176,6 +176,9 @@ public struct Game: Codable, Sendable {
     public private(set) var charleston: Charleston?
     public private(set) var claimWindow: ClaimWindow?
     public private(set) var result: HandResult?
+    /// Every action taken so far, in order: with the game as it was dealt, enough to play the
+    /// hand over again. Nil for a game saved before this was kept.
+    public private(set) var moves: [Move]?
     var rng: SeededRNG
 
     public static var card: AmericanCard { .standard }
@@ -201,6 +204,7 @@ public struct Game: Codable, Sendable {
         self.players = players
         self.wall = tiles
         self.rng = rng
+        self.moves = []
         start(charleston: charleston)
         closeHand()
     }
@@ -222,6 +226,7 @@ public struct Game: Codable, Sendable {
         self.players = hands.map { PlayerState(hand: make($0)) }
         self.wall = make(wall)
         self.rng = SeededRNG(seed: 1)
+        self.moves = []
         start(charleston: charleston, dealerHasExtraTile: true)
         closeHand()
     }
@@ -806,6 +811,7 @@ public struct Game: Codable, Sendable {
         var copy = self
         var events: [GameEvent] = []
         try copy.perform(action, seat, &events)
+        copy.moves?.append(Move(seat: seat, action: action, asked: alwaysAsked))
         copy.closeHand()
         self = copy
         return events
@@ -1680,6 +1686,10 @@ public struct Game: Codable, Sendable {
                               lines: held == nil ? lines ?? score?.lines ?? [] : [], fu: score?.fuLines, value: value, headline: headline, note: note)
         sheet.held = held?.lines
         sheet.heldValue = held?.total
+        if !won, let near = Coach.closest(self, seat: seat) {
+            sheet.away = near.away
+            sheet.nearest = near.nearest
+        }
         sheetsSoFar = (sheetsSoFar ?? []).filter { $0.seat != seat } + [sheet]
     }
 
@@ -1687,13 +1697,21 @@ public struct Game: Codable, Sendable {
     /// the bonus tiles set aside. Nil under rules that have no such count (see `HeldScorer`).
     public func heldScore(for seat: Seat) -> HandScore? {
         guard RuleSet.countsHeld.contains(rules) else { return nil }
-        let hand = HeldHand(concealed: handFaces(seat), melds: sets(of: seat), seatWind: seatWind(seat), prevalentWind: prevalentWind,
+        var hand = HeldHand(concealed: handFaces(seat), melds: sets(of: seat), seatWind: seatWind(seat), prevalentWind: prevalentWind,
                             flowerTiles: players[seat].flowers.map(\.face), setsInHand: rules.setsInHand)
         switch rules {
         case .chinese: return HeldScorer.chinese(hand)
         case .hongKong: return HeldScorer.hongKong(hand)
         case .taiwanese: return HeldScorer.taiwanese(hand)
         case .singaporean: return HeldScorer.singaporean(hand)
+        case .riichi:
+            hand.dora = doraIndicators.map(RiichiScorer.dora(for:))
+            hand.redInHand = players[seat].hand.filter(\.isRed).map(\.face)
+            hand.redMelded = players[seat].melds.flatMap(\.tiles).filter(\.isRed).count
+            if let state = riichi?[seat], state.declared { hand.riichi = state.double ? 2 : 1 }
+            return HeldScorer.riichi(hand)
+        case .sichuan: return HeldScorer.sichuan(hand)
+        case .filipino: return HeldScorer.filipino(hand)
         default: return nil
         }
     }

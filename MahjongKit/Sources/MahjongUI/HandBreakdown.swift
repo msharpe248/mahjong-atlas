@@ -109,6 +109,8 @@ struct BreakdownView: View {
     var record: HandRecord
     var rules: RuleSet
     var seats: Seats
+    /// A demo opens the play straight away (see `AppModel.demoReviewStep`).
+    @State private var demoReview = false
 
     private var result: HandResult { record.result }
 
@@ -116,6 +118,19 @@ struct BreakdownView: View {
         List {
             Section {
                 summary
+                if record.replay != nil {
+                    NavigationLink {
+                        ReviewView(record: record, rules: rules, seats: seats)
+                    } label: {
+                        HStack {
+                            Label("Review the play", systemImage: "backward.frame")
+                            Spacer()
+                            MacChevron()
+                        }
+                    }
+                    .accessibilityIdentifier("review-play")
+                    .accessibilityHint("Steps through the hand with every player's tiles face up")
+                }
             } footer: {
                 // British: a drawn hand is not scored at all.
                 Text(rules == .british && result.winner == nil ? "Nobody went out, so nothing is scored and East deals again." : Self.method(rules)).wrapped()
@@ -143,6 +158,12 @@ struct BreakdownView: View {
         #if os(iOS)
         .navigationBarTitleDisplayMode(.inline)
         #endif
+        .navigationDestination(isPresented: $demoReview) {
+            ReviewView(record: record, rules: rules, seats: seats, start: app.demoReviewStep ?? 0)
+        }
+        .onAppear {
+            if app.demoReviewStep != nil && record.replay != nil { demoReview = true }
+        }
     }
 
     /// The winners first, then everyone else in turn from the player.
@@ -189,7 +210,7 @@ struct BreakdownView: View {
         let note = sheet.note.map { seats.naming($0) + "." } ?? "Did not go out."
         if let held = sheet.held {
             // Counted as it stood: the lines under the tiles say the rest.
-            return held.isEmpty ? note + " None of its finished sets or \(Self.bonusWord(rules)) counts for anything by itself." : note
+            return held.isEmpty ? note + " None of its \(Self.finishedParts(rules)) counts for anything by itself." : note
         }
         return sheet.value == nil && Self.scoresOnlyTheWinner(rules) ? note + " Only a hand that goes out is counted." : note
     }
@@ -198,18 +219,23 @@ struct BreakdownView: View {
         rules != .british && rules != .australian
     }
 
-    /// What the tiles set aside are called under these rules.
-    static func bonusWord(_ rules: RuleSet) -> String {
-        rules == .singaporean ? "bonus tiles" : "flowers"
+    /// What a partial count takes in under these rules: the finished sets, and the tiles set
+    /// aside where they count for something at the end of a hand.
+    static func finishedParts(_ rules: RuleSet) -> String {
+        switch rules {
+        case .singaporean: "finished sets or bonus tiles"
+        case .riichi, .sichuan, .filipino: "finished sets"
+        default: "finished sets or flowers"
+        }
     }
 
     /// How hands are counted under these rules, in a sentence or two.
     static func method(_ rules: RuleSet) -> String {
         switch rules {
         case .british:
-            "Every hand is scored, not only the winner's. The points for each pung, kong and scoring pair are under it, and a chow scores nothing. The points are added up, then doubled once for each double."
+            "Every hand is scored, not only the winner's. The points for each pung, kong and scoring pair are under it. They are added up, then doubled once for each double."
         case .riichi:
-            "The fu for each pung, kong and scoring pair are under it. The basic points are the fu doubled twice and then once more for each han, up to the limit hands."
+            "The fu for each pung, kong and scoring pair are under it. Basic points are the fu doubled twice, then once more for each han. The other hands show the han of their finished sets."
         case .indian:
             "Nothing is added up in Indian mahjong. The first complete hand wins, and counts one toward the match."
         case .australian:
@@ -217,7 +243,7 @@ struct BreakdownView: View {
         case .american:
             "The hand is worth what the card gives for it. Nothing else in the tiles scores."
         case _ where RuleSet.countsHeld.contains(rules):
-            "Only the hand that goes out is scored and paid, for the patterns listed under its tiles. The other hands show what their finished sets and \(bonusWord(rules)) would have counted for."
+            "Only the hand that goes out is scored and paid, for the patterns listed under its tiles. The other hands show what their \(finishedParts(rules).replacingOccurrences(of: " or ", with: " and ")) would have counted for."
         default:
             "Under these rules a set scores nothing by itself. The hand that goes out is counted in \(rules.unit) for the patterns it holds, which are listed under its tiles."
         }
@@ -327,6 +353,16 @@ struct SheetCard: View {
             if !sheet.waiting.isEmpty {
                 WaitingRow(faces: sheet.waiting, american: rules == .american)
             }
+            if !sheet.won, let away = sheet.away {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(Self.distance(away, rules: rules)).font(.system(size: 13, weight: .semibold))
+                    if let line = NearLine(sheet.nearest ?? [], rules: rules) {
+                        line.font(.system(size: 13)).foregroundStyle(.secondary)
+                    }
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("near-\(sheet.seat)")
+            }
             if let fu = sheet.fu {
                 ScoreLines(lines: fu, heading: "Fu", total: ("Fu", "\(fu.reduce(0) { $0 + $1.points })"))
             }
@@ -342,6 +378,16 @@ struct SheetCard: View {
             }
         }
         .padding(.vertical, 4)
+    }
+
+    /// How far a hand that did not go out was from one that could: "3 tiles from a complete hand."
+    static func distance(_ away: Int, rules: RuleSet) -> String {
+        let hand = rules == .american ? "a hand on the card" : rules == .australian ? "a hand on the sheet" : "a complete hand"
+        switch away {
+        case 0: return rules.isClassic && rules != .australian ? "A complete hand in shape." : "Complete."
+        case 1: return "One tile from \(hand)."
+        default: return "\(away) tiles from \(hand)."
+        }
     }
 
     /// The hand's value, in the words the rules use for it.

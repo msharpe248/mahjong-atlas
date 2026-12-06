@@ -319,6 +319,62 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testAFinishedHandCanBeReviewedStepByStep() {
+        let app = launch("--demo", "chinese", "--seed", "3", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")
+        app.buttons["Breakdown"].tap()
+        XCTAssertTrue(app.navigationBars["Hand 1"].waitForExistence(timeout: 5), "Breakdown should open the hand just finished")
+        let review = app.buttons["review-play"]
+        XCTAssertTrue(review.waitForExistence(timeout: 5), "A hand played in this version can be reviewed")
+        review.tap()
+        XCTAssertTrue(app.navigationBars["Hand 1: the play"].waitForExistence(timeout: 5), "Review the play should open")
+
+        // It opens on the deal, with all four players and what each is closest to.
+        let step = app.staticTexts["review-step"]
+        let text = app.staticTexts["review-text"]
+        XCTAssertTrue(step.waitForExistence(timeout: 5))
+        XCTAssertEqual(step.label, "The deal")
+        XCTAssertFalse(app.buttons["review-back"].isEnabled, "There is nothing before the deal")
+        attach(app, "review-1-deal")
+
+        // One step on is the first discard.
+        app.buttons["review-forward"].tap()
+        XCTAssertTrue(step.label.hasPrefix("Step 1 of "), "Forward should move one step, not \(step.label)")
+        XCTAssertTrue(text.label.contains("discarded"), "The first step is a discard: \(text.label)")
+        attach(app, "review-2-first-step")
+
+        // The last step is the end of the hand, and says who went out.
+        app.buttons["review-last"].tap()
+        XCTAssertTrue(text.label.contains("went out"), "The last step should say how the hand ended: \(text.label)")
+        XCTAssertFalse(app.buttons["review-forward"].isEnabled, "There is nothing after the end")
+        attach(app, "review-3-end")
+        app.swipeUp()
+        attach(app, "review-4-end-lower")
+        for s in 0..<4 {
+            XCTAssertTrue(app.descendants(matching: .any)["review-player-\(s)"].exists, "Player \(s) should be on the page")
+        }
+
+        // Back one, and back to the start.
+        app.buttons["review-back"].tap()
+        XCTAssertFalse(text.label.contains("went out"))
+        app.buttons["review-first"].tap()
+        XCTAssertEqual(step.label, "The deal")
+
+        // The breakdown is still there behind it, and says how near the other hands were.
+        app.navigationBars["Hand 1: the play"].buttons.firstMatch.tap()
+        XCTAssertTrue(app.navigationBars["Hand 1"].waitForExistence(timeout: 5))
+        let near = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'from a complete hand'")).firstMatch
+        let paid = app.staticTexts.matching(NSPredicate(format: "label ==[c] 'How it was paid'")).firstMatch
+        var found = near.exists
+        for _ in 0..<12 where !paid.exists && !found {
+            app.swipeUp()
+            found = near.exists
+        }
+        XCTAssertTrue(found, "A hand that did not go out should say how far it was from complete")
+        attach(app, "review-5-near")
+    }
+
+    @MainActor
     func testARiichiBreakdownCountsTheFu() {
         let app = launch("--demo", "riichi", "--seed", "3", "--autoplay", "--fast")
         XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 150), "The hand should play to a result")

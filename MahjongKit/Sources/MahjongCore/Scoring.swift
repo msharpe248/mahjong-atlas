@@ -166,9 +166,10 @@ extension RuleSet {
 
     /// The rules under which a hand that did not go out is still counted for the breakdown:
     /// what its finished sets and bonus tiles would have brought to it. These are the rules
-    /// that score only the hand that goes out, and that give a set or a bonus tile a value
-    /// of its own.
-    public static let countsHeld: Set<RuleSet> = [.chinese, .hongKong, .taiwanese, .singaporean]
+    /// that score only the hand that goes out, and under which finished sets can be worth
+    /// something by themselves. British and Australian play score every hand as it is; the
+    /// Indian game adds nothing up, and the American card pays only for a whole hand.
+    public static let countsHeld: Set<RuleSet> = [.chinese, .hongKong, .taiwanese, .singaporean, .riichi, .sichuan, .filipino]
 
     /// Whether a match may drop the minimum (relaxed scoring). Riichi cannot: its minimum is
     /// having a yaku at all, and its points are worked out from the yaku.

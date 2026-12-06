@@ -90,6 +90,21 @@ public struct SheetGroup: Codable, Sendable, Hashable, Identifiable {
     }
 }
 
+/// A hand or scoring pattern a player's tiles were close to when play stopped.
+public struct NearHand: Codable, Sendable, Hashable {
+    public var name: String
+    /// Tiles still needed to finish it.
+    public var away: Int
+    /// American: the line of the card, by its number.
+    public var card: Int?
+
+    public init(name: String, away: Int, card: Int? = nil) {
+        self.name = name
+        self.away = away
+        self.card = card
+    }
+}
+
 /// One player's tiles when a hand ended, and what they scored: a row of the breakdown.
 public struct HandSheet: Codable, Sendable, Hashable, Identifiable {
     public var seat: Seat
@@ -118,6 +133,12 @@ public struct HandSheet: Codable, Sendable, Hashable, Identifiable {
     public var held: [ScoreLine]?
     /// What `held` comes to, in the rules' own unit.
     public var heldValue: Int?
+    /// A hand that did not go out: how many tiles it still needed to be a complete hand of
+    /// any kind. Nil for a hand that went out, and for one played before this was kept.
+    public var away: Int?
+    /// The hands or scoring patterns it was closest to, as the strip above a player's own
+    /// tiles lists them during play.
+    public var nearest: [NearHand]?
 
     public var id: Int { seat }
 

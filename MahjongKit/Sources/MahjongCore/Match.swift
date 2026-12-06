@@ -56,6 +56,9 @@ public struct HandRecord: Codable, Sendable, Identifiable {
     public var prevalentWind: Wind
     public var result: HandResult
     public var scoresAfter: [Int]
+    /// The play of the hand, for going back over it. Nil for a hand finished before the app
+    /// kept one.
+    public var replay: HandReplay?
     public var id: Int { number }
 }
 
@@ -102,7 +105,15 @@ public struct Match: Codable, Sendable {
     /// The hand the player has chosen to play for in the hand in progress, if any. Optional so
     /// that matches saved before this could be chosen still load.
     public var aim: Aim?
-    public var game: Game
+    public var game: Game {
+        didSet {
+            // A hand put in place of the one dealt (a demo's set scene) is the one to go back over.
+            if game.moves?.isEmpty == true, game.phase != .finished { opening = game }
+        }
+    }
+    /// The hand in progress as it was dealt, kept until the hand is recorded so that the play
+    /// can be gone back over. Nil for a match saved before this was kept.
+    private var opening: Game?
     let seed: UInt64
     let firstDealer: Seat
 
@@ -116,6 +127,7 @@ public struct Match: Codable, Sendable {
         self.game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         self.scores = [Int](repeating: config.rules.startingScore, count: 4)
         self.game.bank = scores
+        self.opening = game
     }
 
     public var currentHandRecorded: Bool { history.last?.number == handNumber }
@@ -145,8 +157,15 @@ public struct Match: Codable, Sendable {
             sheet[winner].append(hand)
             crossedOff = sheet
         }
-        history.append(HandRecord(number: handNumber, dealer: game.dealer, prevalentWind: game.prevalentWind,
-                                  result: result, scoresAfter: scores))
+        var replay: HandReplay?
+        if let opening, let moves = game.moves { replay = HandReplay(opening: opening, moves: moves) }
+        var record = HandRecord(number: handNumber, dealer: game.dealer, prevalentWind: game.prevalentWind,
+                                result: result, scoresAfter: scores, replay: replay)
+        // Kept only if it plays over to this result: a hand that was not played from the
+        // deal it was recorded with (a scene set up part-way) has nothing to go back over.
+        if replay != nil, record.review() == nil { record.replay = nil }
+        history.append(record)
+        opening = nil
     }
 
     /// Deals the next hand. The deal passes to the next seat every hand; the round wind changes
@@ -193,6 +212,7 @@ public struct Match: Codable, Sendable {
             game.sticks = sticks
             game.bank = scores
         }
+        opening = game
     }
 
     /// Makes `seat` pay each of the other players `perOpponent` points at once, outside the

@@ -168,6 +168,126 @@ import Testing
         #expect(ways.contains { $0.count == 3 && $0.filter(\.chow).count == 2 } == false)
     }
 
+    // MARK: Riichi
+
+    @Test func riichiCountsValuePungsADeclaredRiichiAndDoraInFinishedSets() {
+        // A pung of red dragons on the table, 4-5-6 dots in the hand with the 5 a dora, and
+        // a 9 of characters that is a dora too but belongs to no set.
+        var h = hand("456p 9m 2s 4s 7s E S W", melds: [pung("C")], seat: .south)
+        h.dora = TileFace.parse("5p 9m")
+        var score = HeldScorer.riichi(h)
+        #expect(named(score) == ["Red Dragon": 1, "Dora": 1])
+        #expect(score.points == 1 && score.total == 2)
+        // The hand is open, so no riichi; a concealed one that declared it counts the riichi.
+        h = hand("111m 456p 2s 4s 7s 9s E S W", seat: .south)
+        h.riichi = 1
+        score = HeldScorer.riichi(h)
+        #expect(named(score) == ["Riichi": 1])
+        h.riichi = 2
+        #expect(named(HeldScorer.riichi(h)) == ["Double Riichi": 2])
+    }
+
+    @Test func riichiCountsTheSeatAndRoundWindSeparately() {
+        let score = HeldScorer.riichi(hand("EEE 2m 5m 8m 2p 5p 8p 2s 5s 8s N", seat: .east, round: .east))
+        #expect(named(score) == ["Seat Wind": 1, "Round Wind": 1])
+    }
+
+    @Test func riichiPatternsOfSeveralSetsCountMoreInAConcealedHand() {
+        // 1-2-3, 4-5-6 and 7-8-9 of characters: a straight, two han concealed and one open.
+        #expect(named(HeldScorer.riichi(hand("123456789m 2p 5p 8p N"))) == ["Straight": 2])
+        #expect(named(HeldScorer.riichi(hand("456789m 2p 5p 8p N", melds: [chow("1m")]))) == ["Straight": 1])
+        // Twin chows need a concealed hand.
+        #expect(named(HeldScorer.riichi(hand("223344m 2p 5p 8p 2s 5s 8s N"))) == ["Twin Chows": 1])
+        #expect(named(HeldScorer.riichi(hand("223344m 2p 5p 8p", melds: [pung("9s")]))).isEmpty)
+        // Three concealed pungs.
+        #expect(named(HeldScorer.riichi(hand("111m 444p 777s 2m 5m 8m N"))) == ["Three Concealed Pungs": 2])
+    }
+
+    @Test func aRiichiYakumanMadeOfSetsStandsAlone() {
+        var h = hand("PPP 2m 5m 8m N", melds: [pung("C"), pung("F")])
+        h.dora = TileFace.parse("C")
+        let score = HeldScorer.riichi(h)
+        #expect(named(score) == ["Big Three Dragons": 13])
+        #expect(score.total == 13 && score.yakuman == 1)
+    }
+
+    @Test func aRedFiveCountsOnlyInAFinishedSet() {
+        var h = hand("456p 5m 2s 4s 7s 9s E S W N C")
+        h.redInHand = TileFace.parse("5p 5m")
+        #expect(named(HeldScorer.riichi(h)) == ["Dora": 1])
+        h = hand("5m 2s 4s 7s 9s E S W N C", melds: [chow("4p")])
+        h.redMelded = 1
+        #expect(named(HeldScorer.riichi(h)) == ["Dora": 1])
+    }
+
+    // MARK: Sichuan and Filipino
+
+    @Test func sichuanCountsARootForFourOfATileInFinishedSets() {
+        #expect(named(HeldScorer.sichuan(hand("2m 5m 8m 2p 5p 8p 9p 9s 4s 7s", melds: [pung("1m", kong: true)]))) == ["Root": 1])
+        // A pung and the fourth tile in a finished chow.
+        #expect(named(HeldScorer.sichuan(hand("333m 345m 8m 2p 5p 8p 9p 9s 4s"))) == ["Root": 1])
+        // Four of a tile with the fourth loose is not in finished sets.
+        let none = HeldScorer.sichuan(hand("3333m 7m 8m 2p 5p 8p 9p 9s 4s 1s"))
+        #expect(none.lines.isEmpty && none.total == 0)
+    }
+
+    @Test func filipinoCountsAPureStraight() {
+        let score = HeldScorer.filipino(hand("456789m 2p 5p 8p 2s 5s 8s 9s", melds: [chow("1m")], sets: 5))
+        #expect(named(score) == ["Pure Straight": 2])
+        #expect(score.total == 2)
+        let none = HeldScorer.filipino(hand("123m 456p 789s 2p 5p 8p 2s 5s 8s 9s", melds: [pung("9m")], sets: 5))
+        #expect(none.lines.isEmpty)
+    }
+
+    // MARK: How near a hand was
+
+    @Test(arguments: RuleSet.allCases)
+    func everyHandThatDidNotGoOutSaysHowNearItWas(_ rules: RuleSet) throws {
+        var seen = 0
+        try play(rules, seeds: 1...2, hands: 6) { game, result in
+            for sheet in try #require(result.sheets) {
+                guard !sheet.won else {
+                    #expect(sheet.away == nil && sheet.nearest == nil)
+                    continue
+                }
+                let near = Coach.closest(game, seat: sheet.seat)
+                #expect(sheet.away == near?.away, "\(rules) seat \(sheet.seat)")
+                #expect(sheet.nearest == near?.nearest)
+                guard let away = sheet.away, let nearest = sheet.nearest else { continue }
+                seen += 1
+                #expect(away >= 0)
+                #expect(!nearest.isEmpty && nearest.count <= 3)
+                // Nothing named is nearer than the nearest hand of any kind.
+                #expect(nearest.allSatisfy { $0.away >= away })
+                #expect(Set(nearest.map(\.name)).count == nearest.count || rules == .american)
+                // A hand shown as waiting is one tile away, and the other way about.
+                if rules.isClassic && rules != .australian && !sheet.waiting.isEmpty { #expect(away <= 1) }
+                if rules == .american { #expect(nearest.allSatisfy { $0.card != nil }) }
+            }
+        }
+        #expect(seen > 0)
+    }
+
+    @Test func aWaitingHandIsOneTileAway() throws {
+        let filler = TileFace.parse("147m 258p 369p ESWN")
+        // Seat 1 waits on the 5 of bamboo; seat 0 goes out on its own first tile... no: seat 3
+        // throws a tile that completes seat 0's hand, and seat 1 is left one tile short.
+        let g0 = Game(rules: .chinese, hands: [TileFace.parse("123m 456m 789m 111p C"), TileFace.parse("123m 456m 789m 222p 5s"), filler,
+                                             TileFace.parse("C 147m 258p 369p ESW")],
+                      wall: TileFace.parse("9s 9s 9s 9s 8s 8s 8s 8s"), dealer: 3)
+        var g = g0
+        g.minimumPoints = 0
+        let red = try #require(g.players[3].hand.first { $0.face == TileFace.parse("C")[0] })
+        try g.apply(.discard(red.id), by: 3)
+        try g.apply(.claim(.win), by: 0)
+        let sheets = try #require(g.result?.sheets)
+        #expect(sheets[0].won && sheets[0].away == nil)
+        #expect(sheets[1].away == 1)
+        #expect(sheets[1].waiting == TileFace.parse("5s"))
+        #expect(sheets[1].nearest?.first?.away == 1)
+        #expect((sheets[2].away ?? 0) > 1)
+    }
+
     // MARK: In a game
 
     /// Plays whole matches with the computer players and hands each finished hand to `look`.
@@ -217,7 +337,10 @@ import Testing
         }
         if RuleSet.countsHeld.contains(rules) {
             #expect(counted > 0)
-            #expect(scoring > 0, "\(rules): some unfinished hand in three matches should hold something that counts")
+            // Sichuan counts only a root and Filipino only a pure straight, which are rare.
+            if rules != .sichuan && rules != .filipino {
+                #expect(scoring > 0, "\(rules): some unfinished hand in three matches should hold something that counts")
+            }
         } else {
             #expect(counted == 0)
         }

@@ -1213,6 +1213,9 @@ public final class AppModel {
     public let themes: ThemeStore
     public private(set) var session: GameSession?
     public var sheet: Sheet?
+    /// For a demo: the breakdown opens straight into going back over the play, at this step
+    /// (`--review <step>`, with `--sheet breakdown`; a step past the end is the last).
+    public private(set) var demoReviewStep: Int?
     public private(set) var hasSavedMatch: Bool
 
     public init() {
@@ -1226,6 +1229,7 @@ public final class AppModel {
     /// `--demo chinese|american` deals a match straight away, `--autoplay` lets the coach play
     /// your seat, `--fast` speeds the computer players up, `--advanced` turns on advanced calling
     /// for the demo, `--mute` silences the sound effects, `--sheet <name>` opens a screen,
+    /// `--review <step>` opens the breakdown at that step of the play,
     /// `--hand <name>|nearest` opens a hand in the strip laid out with the player's tiles,
     /// `--aim <name>|nearest` aims for one once `--pause-at` has stopped the coach.
     private func applyLaunchOptions(_ args: [String]) {
@@ -1259,6 +1263,7 @@ public final class AppModel {
             demo.freshDeal = true
             session = demo
         }
+        demoReviewStep = value("--review").flatMap(Int.init)
         if let name = value("--sheet"), Sheet(rawValue: name) == .breakdown, session != nil {
             // There is nothing to break down until a hand is over: open it once the first one
             // is, after the result card has come up.

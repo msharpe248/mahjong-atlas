@@ -52,4 +52,21 @@ public enum Coach {
         let t = AmericanCard.tally(game.players[seat].hand.map(\.face))
         return Game.card.closest(counts: t.counts, jokers: t.jokers, exposures: game.exposures(of: seat), limit: limit)
     }
+
+    /// How many tiles `seat` still needs for a complete hand of any kind, and the hands or
+    /// scoring patterns the tiles are closest to, in the order the closest-hands strip lists
+    /// them. Nil if no hand is within reach at all.
+    public static func closest(_ game: Game, seat: Seat, limit: Int = 3) -> (away: Int, nearest: [NearHand])? {
+        if game.rules == .american {
+            let progress = cardProgress(game, seat: seat, limit: limit)
+            guard let away = progress.map(\.distance).min() else { return nil }
+            return (away, progress.map { NearHand(name: $0.hand.category, away: $0.distance, card: $0.hand.id) })
+        }
+        let brain = ChineseBrain(level: .expert, game: game, seat: seat)
+        let ranked = brain.ranked(brain.state)
+        guard let away = ranked.map(\.away).min() else { return nil }
+        var seen = Set<String>()
+        let nearest = ranked.filter { seen.insert($0.goal.name).inserted }.prefix(limit).map { NearHand(name: $0.goal.name, away: $0.away) }
+        return (away, Array(nearest))
+    }
 }

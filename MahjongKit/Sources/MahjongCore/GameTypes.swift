@@ -77,6 +77,14 @@ public enum Action: Codable, Sendable, Hashable {
     case courtesyOffer(Int)
 }
 
+/// One action of a hand, as it was taken.
+public struct Move: Codable, Sendable, Hashable {
+    public var seat: Seat
+    public var action: Action
+    /// The seats that were being asked about every discard at the time (see `Game.alwaysAsked`).
+    public var asked: [Seat]?
+}
+
 public enum Phase: String, Codable, Sendable {
     case charleston
     /// Sichuan: each player is choosing the suit they will give up.
