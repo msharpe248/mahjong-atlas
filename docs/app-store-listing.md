@@ -74,7 +74,7 @@ line in 1.1, under LEARN AS YOU PLAY, and gains the Vietnamese line in 1.2. The 
 promotional text and the description say "twelve" from 1.2 on: until 1.2 is released, the product
 page should go on saying eleven.
 
-**1.2** (on the `vietnamese` branch; not yet merged or built)
+**1.2**
 
 > VIETNAMESE RULES
 > A twelfth way to play. Vietnamese mahjong has sixteen flowers and eight jokers, each of which stands for one kind of tile only. Set a joker aside to score for it, keep it to finish your hand, or throw your flowers and jokers to win a hand made of nothing else. Scored in phán and mủn, with the Classic set of 160 tiles or the Modern game with more jokers.
