@@ -319,6 +319,11 @@ struct ChineseBrain {
         default: all = ChineseGoal.all
         }
         if game.plays(.sevenPairs) || game.plays(.singaporeSevenPairs) { all.append(ChineseGoal(name: "Seven Pairs", value: 8, kind: .sevenPairs)) }
+        // Hands added to the game, each a goal of its own. A joker cannot stand in one, so a
+        // player holding jokers leaves them alone.
+        if game.rules != .australian, game.handChoice != nil, game.jokers(of: seat) == 0 {
+            all += game.addedHands.map { ChineseGoal(name: $0.name, value: 12, kind: .sheet($0.id)) }
+        }
         let known = level == .beginner ? all.filter(\.basic) : all
         let chosen = only.map { name in known.filter { $0.name == name } } ?? []
         self.goals = chosen.isEmpty ? known : chosen
@@ -337,11 +342,6 @@ struct ChineseBrain {
 
     /// Tiles still needed to finish `goal`, or nil if it is out of reach.
     func distance(_ goal: ChineseGoal, _ s: State) -> Int? {
-        // Indian: sets run across the suits and a joker fits only some of them, so the count
-        // is made with the jokers in it.
-        if game.rules == .indian {
-            return IndianScorer.distance(s.counts, need: game.rules.setsInHand - s.melds.count, jokers: s.jokers)
-        }
         if case .sheet(let id) = goal.kind {
             // The same hands are weighed against the same tiles several times in one decision.
             let key = [id, s.melds.count] + s.counts
@@ -349,6 +349,11 @@ struct ChineseBrain {
             let d = game.sheetHand(id).flatMap { AustralianScorer.distance($0, counts: s.counts, melds: s.melds, seat: game.seatWind(seat)) }
             memo.distances[key] = d
             return d
+        }
+        // Indian: sets run across the suits and a joker fits only some of them, so the count
+        // is made with the jokers in it.
+        if game.rules == .indian {
+            return IndianScorer.distance(s.counts, need: game.rules.setsInHand - s.melds.count, jokers: s.jokers)
         }
         if game.rules == .vietnamese, !s.wild.isEmpty {
             // Each joker stands for one kind of tile, so only those that fit the hand aimed

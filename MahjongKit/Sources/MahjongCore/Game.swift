@@ -571,7 +571,61 @@ public struct Game: Codable, Sendable {
     }
 
     /// Scores a hand under the rules of this game. Nil if the tiles are not a complete hand.
+    /// Where hands have been added to a game with no sheet of its own, the tiles may be one of
+    /// those instead, worth the amount its set gives; if the game's own rules count the tiles
+    /// as a hand too, the larger amount stands.
     func score(_ win: ChineseWin) -> HandScore? {
+        let usual = usualScore(win)
+        guard let added = addedScore(win) else { return usual }
+        guard let usual else { return added }
+        if rules == .riichi {
+            let a = RiichiScorer.basicPoints(han: added.total, fu: added.fu, yakuman: added.yakuman)
+            let u = RiichiScorer.basicPoints(han: usual.total, fu: usual.fu, yakuman: usual.yakuman)
+            return a > u ? added : usual
+        }
+        return added.total > usual.total ? added : usual
+    }
+
+    /// What an added hand makes of these tiles. Jokers and other wild tiles do not stand in
+    /// for the tiles of an added hand.
+    private func addedScore(_ win: ChineseWin) -> HandScore? {
+        guard handChoice != nil, rules != .australian else { return nil }
+        let added = addedHands
+        guard !added.isEmpty, !win.concealed.contains(where: { $0.index >= TileFace.playableCount }) else { return nil }
+        if let gone = win.voidSuit, win.concealed.contains(where: { $0.suit == gone }) { return nil }
+        guard let hand = AustralianScorer.made(win.concealed.counts34, melds: win.melds, sheet: added, seat: win.seatWind,
+                                               selfDrawn: win.selfDrawn, valued: true),
+              let value = hand.value else { return nil }
+        let claimed = win.melds.contains { !($0.kind == .kong && $0.concealed) }
+        let worth = value.won(exposed: claimed)
+        var score = HandScore(lines: [ScoreLine(name: hand.name, detail: "an added hand, from \(hand.section)", points: worth)], points: worth)
+        if rules == .riichi {
+            // Counted at thirty fu; thirteen han or more is a yakuman.
+            score.fu = 30
+            score.yakuman = worth / 13
+        }
+        return score
+    }
+
+    /// The added hand `seat`'s tiles are one tile from that gives most for being left there,
+    /// under the rules where a loser scores for it.
+    func addedFishing(for seat: Seat, without id: Int? = nil) -> (points: Int, name: String)? {
+        guard handChoice != nil else { return nil }
+        let faces = players[seat].hand.filter { $0.id != id }.map(\.face)
+        guard !faces.contains(where: { $0.index >= TileFace.playableCount }) else { return nil }
+        let melds = sets(of: seat)
+        let claimed = melds.contains { !($0.kind == .kong && $0.concealed) }
+        var best: (points: Int, name: String)?
+        for hand in addedHands {
+            guard let value = hand.value,
+                  AustralianScorer.distance(hand, counts: faces.counts34, melds: melds, seat: seatWind(seat)) == 1 else { continue }
+            let worth = value.fished(exposed: claimed) ?? value.won(exposed: claimed) * 2 / 5
+            if worth > (best?.points ?? -1) { best = (worth, hand.name) }
+        }
+        return best
+    }
+
+    private func usualScore(_ win: ChineseWin) -> HandScore? {
         switch rules {
         case .chinese: ChineseScorer.score(win).map(HandScore.init)
         case .hongKong: HongKongScorer.score(win)
@@ -595,6 +649,17 @@ public struct Game: Codable, Sendable {
     /// `wild` are the Vietnamese jokers held: left out, they are taken from `seat`'s hand.
     func isCompleteShape(_ counts: [Int], melds: Int, chows: Int = 0, jokers: Int = 0, sets: [ChineseMeld]? = nil, seat: Seat? = nil,
                          wild: [LimitedJoker]? = nil) -> Bool {
+        // A hand added to a game with no sheet of its own: complete if the tiles make it. The
+        // sets on the table have to be known, and no joker can stand in.
+        if handChoice != nil, rules != .australian, rules != .american, jokers == 0,
+           let known = sets ?? seat.map(self.sets(of:)) ?? (melds == 0 ? [] : nil),
+           AustralianScorer.isWinningShape(counts, melds: known, sheet: addedHands, seat: seat.map(seatWind) ?? .east) {
+            return true
+        }
+        return usualShape(counts, melds: melds, chows: chows, jokers: jokers, sets: sets, seat: seat, wild: wild)
+    }
+
+    private func usualShape(_ counts: [Int], melds: Int, chows: Int, jokers: Int, sets: [ChineseMeld]?, seat: Seat?, wild: [LimitedJoker]?) -> Bool {
         switch rules {
         case .vietnamese:
             VietnameseScorer.isWinningShape(counts, melds: melds, wild: wild ?? seat.map(limitedJokers(of:)) ?? [],
@@ -1497,8 +1562,13 @@ public struct Game: Codable, Sendable {
             scores[seat] = points
             for o in others {
                 let p = players[o]
-                let theirs = BritishScorer.loserScore(concealed: p.hand.filter { $0.id != claimed?.id }.map(\.face), melds: sets(of: o),
+                var theirs = BritishScorer.loserScore(concealed: p.hand.filter { $0.id != claimed?.id }.map(\.face), melds: sets(of: o),
                                                       flowers: p.flowers.map(\.face), seat: seatWind(o), round: prevalentWind)
+                // One tile from an added hand scores what its set gives for that, if it is more.
+                if let fished = addedFishing(for: o, without: claimed?.id), fished.points > theirs.points {
+                    theirs = HandScore(lines: [ScoreLine(name: "Fishing for \(fished.name)", detail: "an added hand", points: fished.points)],
+                                       points: fished.points)
+                }
                 scores[o] = theirs.points
                 alsoRead.append((o, theirs, false))
             }
@@ -2136,7 +2206,7 @@ public struct Game: Codable, Sendable {
     /// Australian: a hand on the sheet laid out with this player's tiles, showing what is in
     /// place and what is still to come.
     public func australianLayout(_ hand: AustralianHand, for seat: Seat) -> AustralianLayout? {
-        guard rules == .australian else { return nil }
+        guard rules.isClassic else { return nil }
         return AustralianScorer.layout(hand, counts: handFaces(seat).counts34, melds: sets(of: seat), seat: seatWind(seat))
     }
 

@@ -200,3 +200,170 @@ import Testing
         #expect(slowest < 2.0, "a decision took \(slowest) seconds")
     }
 }
+
+/// Hands added to the games that have no sheet of their own: each is a complete hand worth a
+/// fixed amount, in whatever that game counts in.
+@Suite struct AddedHandsElsewhereTests {
+    static let filler = TileFace.parse("147m 258p 369s ESWN")
+    static func choice(_ rules: [RuleSet], value: Int = 6, exposed: Int? = nil, play: SetHand.Play = .concealed) -> HandChoice {
+        var scores: [String: HandValue] = [:]
+        for r in rules { scores[r.rawValue] = HandValue(value: value, fishing: value * 2 / 5, exposed: exposed) }
+        return HandChoice(sets: [HandSet(name: "Club", hands: [
+            SetHand(name: "Knitting", tiles: ["7 knitted pairs A B"], play: play, scores: scores),
+            SetHand(name: "Windy Ones", tiles: ["pung 1 A, pung 1 B, pung 1 C, E S W N, single wind"], play: .pungs, scores: scores),
+            SetHand(name: "Five Pungs", tiles: ["pung 1 A, pung 1 B, pung 1 C, pung E, pung S, pair red"], play: .pungs, scores: scores),
+        ])], ownHandsAfter: 0)
+    }
+    /// Knitting in Characters and Dots, short of the second 7.
+    static let knitting = TileFace.parse("1m1p 2m2p 3m3p 4m4p 5m5p 6m6p 7m")
+    /// A wall long enough that no game's held-back tiles end the hand, with `last` drawn first.
+    static func wall(_ last: String) -> [TileFace] { [TileFace](repeating: TileFace.parse("9s")[0], count: 40) + TileFace.parse(last) }
+
+    @Test(arguments: [RuleSet.chinese, .hongKong, .riichi, .sichuan, .singaporean, .indian, .vietnamese])
+    func anAddedHandIsACompleteHandWorthItsAmount(rules: RuleSet) throws {
+        // Sichuan has no winds, so its other players hold numbers only.
+        let other = rules == .sichuan ? TileFace.parse("147m 258p 369s 1289s") : Self.filler
+        var game = Game(rules: rules, hands: [Self.knitting, other, other, other],
+                        wall: Self.wall("7p"), added: Self.choice([rules], value: 20))
+        if rules == .sichuan { for s in 0..<4 { try game.apply(.voidSuit(.bamboo), by: s) } }
+        if rules == .vietnamese { while game.phase == .opening, let s = game.seatsToAct.first { try game.apply(.setAside([]), by: s) } }
+        #expect(game.addedHands.map(\.name) == ["Knitting", "Windy Ones"], "\(rules)")
+        let score = try #require(game.handScore(for: 0), "\(rules)")
+        #expect(score.points == 20 && score.lines.first?.name == "Knitting", "\(rules)")
+        #expect(game.turnOptions(for: 0)?.canWin == true, "\(rules)")
+        try game.apply(.declareWin, by: 0)
+        // In Sichuan the hand goes on until three have won.
+        guard rules != .sichuan else { #expect(game.hasWon(0)); return }
+        let result = try #require(game.result)
+        #expect(result.winner == 0 && result.payments[0] > 0, "\(rules): \(result.payments)")
+        #expect(result.lines.contains { $0.name == "Knitting" }, "\(rules)")
+    }
+
+    @Test func inTheBritishGameTheLargerOfItsOwnHandAndTheAddedOneStands() throws {
+        // Knitting is one of the British game's own special hands, at half the limit: an added
+        // Knitting worth less changes nothing.
+        var game = Game(rules: .british, hands: [Self.knitting, Self.filler, Self.filler, Self.filler],
+                        wall: Self.wall("7p"), added: Self.choice([.british], value: 20))
+        #expect(game.handScore(for: 0)?.points == 500)
+        // Windy Ones is not, so it scores what its set says.
+        let mine = TileFace.parse("111m 111p 111s ESWN")
+        game = Game(rules: .british, hands: [mine, Self.filler, Self.filler, Self.filler],
+                    wall: Self.wall("E"), added: Self.choice([.british], value: 700))
+        #expect(game.handScore(for: 0)?.points == 700)
+        try game.apply(.declareWin, by: 0)
+        #expect(game.result?.lines.first?.name == "Windy Ones")
+        // East is paid double by everyone.
+        #expect(game.result?.payments[0] == 700 * 2 * 3)
+    }
+
+    @Test func withoutTheHandAddedTheTilesAreNothing() {
+        let game = Game(rules: .hongKong, hands: [Self.knitting, Self.filler, Self.filler, Self.filler], wall: TileFace.parse("9s 9s 9s 7p"))
+        #expect(game.handScore(for: 0) == nil)
+        #expect(game.turnOptions(for: 0)?.canWin != true)
+    }
+
+    @Test func theLargerOfTheTwoAmountsStands() throws {
+        // All honours and terminals in pungs is worth a great deal in Hong Kong already; an
+        // added hand of the same tiles at 1 faan does not bring it down.
+        let mine = TileFace.parse("111m 111p 111s EEE S")
+        var scores: [String: HandValue] = [:]
+        scores[RuleSet.hongKong.rawValue] = HandValue(value: 1)
+        let cheap = HandChoice(sets: [HandSet(name: "Club", hands: [
+            SetHand(name: "Cheap", tiles: ["pung 1 A, pung 1 B, pung 1 C, pung wind, pair wind"], play: .pungs, scores: scores)])], ownHandsAfter: 0)
+        let game = Game(rules: .hongKong, hands: [mine, Self.filler, Self.filler, Self.filler], wall: TileFace.parse("9s 9s 9s S"), added: cheap)
+        let plain = Game(rules: .hongKong, hands: [mine, Self.filler, Self.filler, Self.filler], wall: TileFace.parse("9s 9s 9s S"))
+        #expect(game.handScore(for: 0)?.points == plain.handScore(for: 0)?.points)
+        #expect((plain.handScore(for: 0)?.points ?? 0) > 1)
+        // Worth more than the game's own count, the added hand is what is paid.
+        scores[RuleSet.hongKong.rawValue] = HandValue(value: 99)
+        let dear = HandChoice(sets: [HandSet(name: "Club", hands: [
+            SetHand(name: "Dear", tiles: ["pung 1 A, pung 1 B, pung 1 C, pung wind, pair wind"], play: .pungs, scores: scores)])], ownHandsAfter: 0)
+        let other = Game(rules: .hongKong, hands: [mine, Self.filler, Self.filler, Self.filler], wall: TileFace.parse("9s 9s 9s S"), added: dear)
+        #expect(other.handScore(for: 0)?.points == 99)
+        #expect(other.handScore(for: 0)?.lines.first?.name == "Dear")
+    }
+
+    @Test func aRiichiHandOfThirteenHanIsAYakuman() throws {
+        var game = Game(rules: .riichi, hands: [Self.knitting, Self.filler, Self.filler, Self.filler],
+                        wall: TileFace.parse("9s 9s 9s 9s 9s 9s 9s 9s 9s 9s 9s 9s 9s 9s 9s 7p"), added: Self.choice([.riichi], value: 13))
+        let score = try #require(game.handScore(for: 0))
+        #expect(score.yakuman == 1 && score.fu == 30)
+        try game.apply(.declareWin, by: 0)
+        // A dealer's yakuman drawn from the wall: 16,000 from each.
+        #expect(game.result?.payments == [48000, -16000, -16000, -16000])
+    }
+
+    @Test func aSeventeenTileHandIsForTheSixteenTileGames() throws {
+        let mine = TileFace.parse("111m 111p 111s EEE SSS C")
+        let other = TileFace.parse("147m 258p 369s ESWN 258m")
+        var game = Game(rules: .taiwanese, hands: [mine, other, other, other],
+                        wall: Self.wall("C"), added: Self.choice([.taiwanese, .hongKong], value: 40))
+        #expect(game.addedHands.map(\.name) == ["Five Pungs"])
+        #expect(game.playedHands?.leftOut.count == 2)
+        let usual = Game(rules: .taiwanese, hands: [mine, other, other, other], wall: Self.wall("C")).handScore(for: 0)?.points ?? 0
+        #expect(game.handScore(for: 0)?.points == max(40, usual))
+        try game.apply(.declareWin, by: 0)
+        #expect(game.result?.winner == 0)
+        // And the fourteen-tile hands of the same set are for the others.
+        #expect(Game(rules: .hongKong, hands: [Self.knitting, Self.filler, Self.filler, Self.filler], wall: TileFace.parse("9s 9s 9s 7p"),
+                     added: Self.choice([.taiwanese, .hongKong], value: 40)).addedHands.map(\.name) == ["Knitting", "Windy Ones"])
+    }
+
+    @Test func aConcealedAddedHandCannotBeFinishedWithClaimedSets() throws {
+        // Windy Ones may have its pungs claimed; at half, where the set says so.
+        let mine = TileFace.parse("11m 111p 111s ESWN E")
+        let thrower = TileFace.parse("1m 47m 258p 369s ESWN")
+        var game = Game(rules: .hongKong, hands: [thrower, mine, Self.filler, Self.filler],
+                        wall: TileFace.parse("9s 9s 9s 9s 2p"), added: Self.choice([.hongKong], value: 20, exposed: 10))
+        let one = try #require(game.players[0].hand.first { $0.face == TileFace.parse("1m")[0] })
+        try game.apply(.discard(one.id), by: 0)
+        // The discard completes the hand as it stands: all concealed, the full amount.
+        let win = try #require(game.claimOptions(for: 1).first { if case .win = $0 { true } else { false } })
+        #expect(game.handScore(for: 1, claimed: one)?.points == 20)
+        try game.apply(.claim(win), by: 1)
+        while game.phase == .claims, let s = game.seatsToAct.first { try game.apply(.claim(.pass), by: s) }
+        #expect(game.result?.winner == 1)
+        #expect(game.result?.lines.first?.name == "Windy Ones")
+    }
+
+    @Test func aBritishLoserOneTileFromAnAddedHandScoresForFishing() throws {
+        // East goes out with a plain hand; South is one tile from Knitting.
+        let east = TileFace.parse("111m 222m 333m 456m E")
+        var game = Game(rules: .british, hands: [east, Self.knitting, Self.filler, Self.filler],
+                        wall: Self.wall("E"), added: Self.choice([.british], value: 500))
+        try game.apply(.declareWin, by: 0)
+        let result = try #require(game.result)
+        let south = try #require(result.sheets?.first { $0.seat == 1 })
+        #expect(south.lines.contains { $0.name == "Fishing for Knitting" && $0.points == 200 }, "\(south.lines)")
+    }
+
+    /// Whole hands between computer players with hands added: nobody gets stuck.
+    @Test(arguments: [RuleSet.hongKong, .chinese, .british, .riichi, .taiwanese, .sichuan, .singaporean, .filipino, .indian, .vietnamese])
+    func computerPlayersPlayOnWithHandsAdded(rules: RuleSet) throws {
+        var set = HandSet.thompsonMaloney
+        for i in set.hands.indices { set.hands[i].scores[rules.rawValue] = HandValue(value: 30, fishing: 12) }
+        set.hands.append(SetHand(name: "Five Pungs", tiles: ["5 pungs any, pair any"], play: .pungs, scores: [rules.rawValue: HandValue(value: 30)]))
+        let choice = HandChoice(sets: [set], ownHandsAfter: 0)
+        var wins = 0, added = 0, slowest = 0.0
+        for seed in 1...6 {
+            var game = Game(rules: rules, dealer: seed % 4, seed: UInt64(seed), added: choice)
+            #expect(!game.addedHands.isEmpty)
+            var rng = SeededRNG(seed: UInt64(seed) &* 13)
+            var steps = 0
+            while game.phase != .finished {
+                steps += 1
+                guard steps < 4000, let seat = game.seatsToAct.first else { Issue.record("\(rules) stuck at step \(steps), seed \(seed)"); break }
+                let t0 = Date()
+                let action = Bot(level: [.expert, .intermediate, .beginner, .expert][seat]).decide(game, seat: seat, rng: &rng)
+                slowest = max(slowest, Date().timeIntervalSince(t0))
+                try game.apply(action, by: seat)
+            }
+            if let r = game.result, r.winner != nil {
+                wins += 1
+                if r.lines.contains(where: { $0.detail.hasPrefix("an added hand") }) { added += 1 }
+            }
+        }
+        print("PROBE \(rules) with \(choice.sets[0].hands.count) hands added: wins \(wins)/6, by an added hand \(added), slowest decision \(Int(slowest * 1000)) ms")
+        #expect(slowest < 3.0, "\(rules): a decision took \(slowest) seconds")
+    }
+}
