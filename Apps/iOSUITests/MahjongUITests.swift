@@ -1005,7 +1005,13 @@ final class MahjongUITests: XCTestCase {
     /// Scrolls down until the element is on screen, a few screens at most.
     @MainActor
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
-        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp() }
+        // Clear of the bar at the foot of the screen as well as on it: an element behind the
+        // Deal button counts as on screen but cannot be pressed.
+        let window = app.windows.firstMatch.frame
+        for _ in 0..<10 {
+            if element.exists, !element.frame.isEmpty, element.frame.maxY < window.maxY - 170, element.frame.minY > window.minY + 110 { return }
+            app.swipeUp(velocity: .slow)
+        }
     }
 
     @MainActor
