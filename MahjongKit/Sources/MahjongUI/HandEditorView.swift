@@ -82,6 +82,8 @@ struct HandEditorView: View {
             }
         }
         .formStyle(.grouped)
+        // Scrolling puts the keyboard away, so that the rest of the hand can be seen.
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle(hand.name.isEmpty ? "New Hand" : hand.name)
         .sheet(item: $editing) { target in
             PartEditorView(item: item(hand, target)) { made in
@@ -577,6 +579,16 @@ struct PartEditorView: View {
                     case .failure(let problem):
                         Text(problem.message).foregroundStyle(.secondary)
                     }
+                    // Here as well as in the bar at the top, which on some screens scrolls
+                    // away with the form.
+                    Button(isNew ? "Add This Part" : "Keep These Changes") {
+                        if case .success(let item) = draft.item {
+                            done(item)
+                            dismiss()
+                        }
+                    }
+                    .disabled({ if case .failure = draft.item { true } else { false } }())
+                    .accessibilityIdentifier("part-save")
                 } header: {
                     Text("This part")
                 }
@@ -590,6 +602,7 @@ struct PartEditorView: View {
                 }
             }
             .formStyle(.grouped)
+            .scrollDismissesKeyboard(.immediately)
             .navigationTitle(isNew ? "Add a Part" : "Change a Part")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)

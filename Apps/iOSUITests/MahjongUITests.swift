@@ -1005,12 +1005,22 @@ final class MahjongUITests: XCTestCase {
     /// Scrolls down until the element is on screen, a few screens at most.
     @MainActor
     private func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
-        // Clear of the bar at the foot of the screen as well as on it: an element behind the
-        // Deal button counts as on screen but cannot be pressed.
-        let window = app.windows.firstMatch.frame
-        for _ in 0..<10 {
-            if element.exists, !element.frame.isEmpty, element.frame.maxY < window.maxY - 170, element.frame.minY > window.minY + 110 { return }
-            app.swipeUp(velocity: .slow)
+        // Clear of the bars at the head and foot of the screen as well as on it: an element
+        // behind the Deal button counts as on screen but cannot be pressed. Short drags, so
+        // that on a small screen the element is not carried straight past.
+        let window = app.windows.firstMatch
+        let frame = window.frame
+        func drag(up: Bool) {
+            // In the upper half, which a keyboard never covers.
+            let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.46 : 0.24))
+            let to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.24 : 0.46))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
+        for _ in 0..<30 {
+            guard element.exists, !element.frame.isEmpty else { drag(up: true); continue }
+            if element.frame.maxY > frame.maxY - 170 { drag(up: true) }
+            else if element.frame.minY < frame.minY + 110 { drag(up: false) }
+            else { return }
         }
     }
 
@@ -1062,7 +1072,8 @@ final class MahjongUITests: XCTestCase {
         // Give it a worth in the Australian game.
         let worth = app.switches["worth-australian"]
         reveal(app, worth)
-        XCTAssertTrue(worth.exists)
+        attach(app, "hand-editor-games")
+        XCTAssertTrue(worth.exists, "Each game has a switch for whether the hand is played in it")
         worth.switches.firstMatch.exists ? worth.switches.firstMatch.tap() : worth.tap()
         let value = item(app, "value-australian")
         XCTAssertTrue(value.waitForExistence(timeout: 5), "Switching a game on asks what the hand is worth there")
@@ -1089,7 +1100,9 @@ final class MahjongUITests: XCTestCase {
         reveal(app, words)
         XCTAssertTrue(words.label.lowercased().contains("pung or kong of 9"), "The part is said in words; found \(words.label)")
         attach(app, "part-form-filled")
-        app.buttons["part-done"].tap()
+        let save = app.buttons["part-save"]
+        reveal(app, save)
+        save.tap()
         // Seventeen tiles now: the hand says so, and is for the games played with sixteen.
         let problem = item(app, "hand-ready")
         for _ in 0..<4 where !problem.exists { app.swipeDown() }

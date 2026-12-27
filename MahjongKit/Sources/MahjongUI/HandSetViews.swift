@@ -319,6 +319,7 @@ struct HandSetDetailView: View {
             }
         }
         .formStyle(.grouped)
+        .scrollDismissesKeyboard(.immediately)
         .navigationTitle(set.name)
         .navigationDestination(for: UUID.self) { HandEditorView(setID: id, handID: $0) }
         .navigationDestination(item: $opened) { HandEditorView(setID: id, handID: $0) }
