@@ -994,7 +994,7 @@ final class MahjongUITests: XCTestCase {
 
     // MARK: - Helpers
 
-    // MARK: - Hand sets
+    // MARK: - Hand lists
 
     /// Anything with this identifier, whatever kind of control it turned out to be.
     @MainActor
@@ -1025,24 +1025,61 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
-    func testHandSetsShowTheSetTheGameComesWithAndCopyIt() {
+    func testHandListsShowTheListTheGameComesWithAndCopyIt() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
         let set = app.staticTexts["Thompson & Maloney"]
-        XCTAssertTrue(set.waitForExistence(timeout: 10), "Hand Sets should list the set the game comes with")
+        XCTAssertTrue(set.waitForExistence(timeout: 10), "Hand Lists should show the list the game comes with")
+        XCTAssertTrue(app.staticTexts["Australian Sheet"].exists && app.staticTexts["American Card"].exists, "and the hands two of the games are played from")
+        reveal(app, app.buttons["paste-set"])
         XCTAssertTrue(app.buttons["new-set"].exists && app.buttons["paste-set"].exists)
-        attach(app, "hand-sets")
+        attach(app, "hand-lists")
+        reveal(app, set)
         set.tap()
-        XCTAssertTrue(app.staticTexts["Unique Wonder"].waitForExistence(timeout: 10), "Opening the set should list its hands")
-        XCTAssertFalse(app.buttons["add-hand"].exists, "A set the game comes with cannot be changed")
-        attach(app, "hand-sets-built-in")
+        XCTAssertTrue(app.staticTexts["Unique Wonder"].waitForExistence(timeout: 10), "Opening the list should show its hands")
+        XCTAssertTrue(item(app, "hand-example").exists, "each with an example in tiles")
+        XCTAssertFalse(app.buttons["add-hand"].exists, "A list the game comes with cannot be changed")
+        attach(app, "hand-lists-built-in")
         // A copy of it is the player's own, and can be.
         let copy = app.buttons["copy-set"]
         for _ in 0..<40 where !(copy.exists && copy.isHittable) { app.swipeUp(velocity: .fast) }
-        XCTAssertTrue(copy.exists, "A built-in set can be copied")
+        XCTAssertTrue(copy.exists, "A built-in list can be copied")
         copy.tap()
         XCTAssertTrue(app.textFields["set-name"].waitForExistence(timeout: 10), "The copy opens, with a name that can be changed")
         XCTAssertEqual(app.textFields["set-name"].value as? String, "Thompson & Maloney copy")
-        attach(app, "hand-sets-copy")
+        attach(app, "hand-lists-copy")
+    }
+
+    @MainActor
+    func testTheGamesOwnHandsAreListsToReadAndCopy() {
+        var app = launch("--sheet", "handSets", "--fresh-sets", "--open-set", "australian-sheet")
+        XCTAssertTrue(app.staticTexts["Basic Hand"].waitForExistence(timeout: 10), "The Australian sheet opens as a list of its hands")
+        XCTAssertTrue(app.staticTexts["Wriggly Snake"].exists)
+        XCTAssertTrue(item(app, "hand-example").exists, "Each hand is shown with an example in tiles")
+        XCTAssertFalse(app.buttons["add-hand"].exists || app.textFields["set-name"].exists, "The sheet itself cannot be changed")
+        attach(app, "australian-sheet-as-a-list")
+        // A hand of it opens to be read, with another example to ask for.
+        sleep(1)
+        app.staticTexts["Wriggly Snake"].tap()
+        let another = app.buttons["another-example-0"]
+        XCTAssertTrue(another.waitForExistence(timeout: 10), "A hand of a built-in list opens with its examples")
+        XCTAssertFalse(app.textFields["hand-name"].exists, "and cannot be changed")
+        XCTAssertTrue(item(app, "tiles-read-0").exists, "It is shown as text too")
+        let first = item(app, "hand-example").label
+        another.tap()
+        XCTAssertNotEqual(item(app, "hand-example").label, first, "Another shows a different hand of tiles")
+        attach(app, "australian-sheet-hand")
+        app.terminate()
+        // The American card, and a copy of it that can be changed.
+        app = launch("--sheet", "handSets", "--fresh-sets", "--open-set", "american-card")
+        XCTAssertTrue(app.staticTexts["Evens 1"].waitForExistence(timeout: 10), "The American card opens as a list of its lines")
+        XCTAssertTrue(item(app, "hand-example").exists)
+        attach(app, "american-card-as-a-list")
+        let copy = app.buttons["copy-set"]
+        for _ in 0..<60 where !(copy.exists && copy.isHittable) { app.swipeUp(velocity: .fast) }
+        XCTAssertTrue(copy.exists, "It can be copied")
+        copy.tap()
+        XCTAssertTrue(app.textFields["set-name"].waitForExistence(timeout: 10), "The copy is the player's own")
+        XCTAssertEqual(app.textFields["set-name"].value as? String, "American Card copy")
     }
 
     @MainActor
@@ -1052,7 +1089,7 @@ final class MahjongUITests: XCTestCase {
         // Let the sheet finish coming up: a press while it is still moving can be lost.
         sleep(1)
         app.buttons["new-set"].tap()
-        XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10), "A new set opens ready for hands")
+        XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10), "A new list opens ready for hands")
         app.buttons["add-hand"].tap()
         let name = app.textFields["hand-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10), "Adding a hand opens it")
@@ -1083,7 +1120,7 @@ final class MahjongUITests: XCTestCase {
     @MainActor
     func testAPartIsAddedThroughTheForm() {
         let app = launch("--sheet", "handSets", "--fresh-sets", "--sample-set", "--open-set", "sample", "--open-hand", "0")
-        XCTAssertTrue(app.textFields["hand-name"].waitForExistence(timeout: 10), "The sample set's first hand should open")
+        XCTAssertTrue(app.textFields["hand-name"].waitForExistence(timeout: 10), "The sample list's first hand should open")
         XCTAssertTrue(item(app, "hand-ready").exists)
         let add = app.buttons["add-part-0"]
         reveal(app, add)
@@ -1113,7 +1150,7 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
-    func testASetPastedAsTextJoinsTheLibrary() {
+    func testAListPastedAsTextJoinsTheLibrary() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
         XCTAssertTrue(app.buttons["paste-set"].waitForExistence(timeout: 10))
         sleep(1)
@@ -1129,21 +1166,21 @@ final class MahjongUITests: XCTestCase {
         attach(app, "paste-problem")
         // Put right, it is added and opens.
         text.tap()
-        text.typeText("\nMahjong Atlas hand set\nName: Club\nHand: Knitting\nTiles: 7 knitted pairs A B\nScore hongkong: 6\n")
+        text.typeText("\nMahjong Atlas hand list\nName: Club\nHand: Knitting\nTiles: 7 knitted pairs A B\nScore hongkong: 6\n")
         XCTAssertTrue(problem.exists)
         // The bad lines are still there: clear and type the good ones alone.
         text.press(forDuration: 1.2)
         if app.menuItems["Select All"].waitForExistence(timeout: 3) { app.menuItems["Select All"].tap() }
-        text.typeText("Mahjong Atlas hand set\nName: Club\nHand: Knitting\nTiles: 7 knitted pairs A B\nScore hongkong: 6\n")
+        text.typeText("Mahjong Atlas hand list\nName: Club\nHand: Knitting\nTiles: 7 knitted pairs A B\nScore hongkong: 6\n")
         app.buttons["paste-add"].tap()
-        XCTAssertTrue(app.textFields["set-name"].waitForExistence(timeout: 10), "A set that reads is added and opened")
+        XCTAssertTrue(app.textFields["set-name"].waitForExistence(timeout: 10), "A list that reads is added and opened")
         XCTAssertEqual(app.textFields["set-name"].value as? String, "Club")
         XCTAssertTrue(app.staticTexts["Knitting"].exists)
         attach(app, "paste-added")
     }
 
     @MainActor
-    func testNewGameOffersHandSetsForTheRulesChosen() {
+    func testNewGameOffersHandListsForTheRulesChosen() {
         let app = launch("--sheet", "newGame", "--rules", "australian", "--fresh-sets")
         XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 5))
         let scoring = item(app, "australian-scoring")
@@ -1151,21 +1188,22 @@ final class MahjongUITests: XCTestCase {
         XCTAssertTrue(scoring.exists, "The Australian game offers a choice of scoring")
         let set = app.switches["hand-set-thompson-maloney"]
         reveal(app, set)
-        XCTAssertTrue(set.exists, "New Game lists the sets with hands for these rules")
-        XCTAssertFalse(app.switches["hand-set-own"].exists, "The sheet's own hands are a row only once a set is added")
-        attach(app, "new-game-hand-sets")
+        XCTAssertTrue(set.exists, "New Game shows the lists with hands for these rules")
+        XCTAssertFalse(app.switches["hand-set-own"].exists, "The sheet's own hands are a row only once a list is added")
+        XCTAssertFalse(app.switches["hand-set-australian-sheet"].exists, "The sheet as a list is not offered: the game plays it already")
+        attach(app, "new-game-hand-lists")
         set.switches.firstMatch.exists ? set.switches.firstMatch.tap() : set.tap()
-        XCTAssertTrue(app.switches["hand-set-own"].waitForExistence(timeout: 5), "With a set on, the sheet's own hands can be ordered against it or left out")
+        XCTAssertTrue(app.switches["hand-set-own"].waitForExistence(timeout: 5), "With a list on, the sheet's own hands can be ordered against it or left out")
         XCTAssertTrue(app.buttons["Move Thompson & Maloney down"].exists)
-        attach(app, "new-game-hand-sets-on")
-        // Dealing plays from the sheet with the set's hands on it.
+        attach(app, "new-game-hand-lists-on")
+        // Dealing plays from the sheet with the list's hands on it.
         app.buttons["Deal"].tap()
         XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10), "Deal should start the game")
         attach(app, "australian-with-set-table")
     }
 
     @MainActor
-    func testAnAustralianGameWithTheSetAddedShowsItsHandsAndPlaysThrough() {
+    func testAnAustralianGameWithTheListAddedShowsItsHandsAndPlaysThrough() {
         var app = launch("--demo", "australian", "--seed", "8", "--sets", "thompson-maloney,own", "--values", "250", "--sheet", "reference")
         let values = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'With sets claimed'")).firstMatch
         XCTAssertTrue(app.staticTexts["Winning Hands"].waitForExistence(timeout: 10))
@@ -1174,7 +1212,7 @@ final class MahjongUITests: XCTestCase {
         XCTAssertTrue(values.exists, "Winning Hands should open on the sheet with its values")
         let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Unique Wonder'")).firstMatch
         for _ in 0..<4 where !first.exists { app.swipeUp() }
-        XCTAssertTrue(first.exists, "The set's hands lead the sheet")
+        XCTAssertTrue(first.exists, "The list's hands lead the sheet")
         attach(app, "australian-sheet-with-set")
         app.terminate()
         app = launch("--demo", "australian", "--seed", "8", "--sets", "thompson-maloney,own", "--values", "250", "--autoplay", "--fast")

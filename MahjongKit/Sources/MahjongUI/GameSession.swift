@@ -1220,7 +1220,7 @@ public final class GameSession {
             let first = match.standings.first == seat
             let score = match.scores[seat]
             if over { playMatchJingle(won: first, after: result.winner == nil ? .wallGame : won ? .win : .winOpponent) }
-            // Hand sets, or values of the player's choosing, put the game under its own heading.
+            // Hand lists, or values of the player's choosing, put the game under its own heading.
             let apart = config.addedHands != nil || config.plainHandValue != nil
             if persists { settings.updateStats(for: config.rules, withSets: apart) { s in
                 s.handsPlayed += 1
@@ -1335,7 +1335,7 @@ public final class AppModel {
 
     public let settings: AppSettings
     public let themes: ThemeStore
-    /// The player's own hand sets, and the ones the game comes with.
+    /// The player's own hand lists, and the ones the game comes with.
     public let handSets: HandSetLibrary
     public private(set) var session: GameSession?
     public var sheet: Sheet?
@@ -1346,7 +1346,7 @@ public final class AppModel {
     /// of jokers. Neither is saved.
     public private(set) var demoNewGameRules: RuleSet?
     public private(set) var demoJokerSets: Int?
-    /// From the launch options: a hand set for Hand Sets to open on, and a hand of it to open
+    /// From the launch options: a hand list for Hand Lists to open on, and a hand of it to open
     /// in the editor. Each is used once.
     var demoOpenSet: String?
     var demoOpenHand: Int?
@@ -1394,7 +1394,7 @@ public final class AppModel {
                 setup = modern
             }
             var config = MatchConfig(rules: rules, hands: 2, houseRules: options.isEmpty ? nil : options, vietnamese: setup)
-            // `--sets <id>,<id>` adds hand sets, highest first, with `own` for the game's own
+            // `--sets <id>,<id>` adds hand lists, highest first, with `own` for the game's own
             // hands (left out if it is not named); `--values <n>` scores Australian hands at
             // their own values, with `n` for a hand that has none.
             if let named = value("--sets") {
@@ -1425,7 +1425,7 @@ public final class AppModel {
             session = demo
         }
         // `--sample-set` puts a small set of the player's own in the library, `--open-set <id>`
-        // opens Hand Sets on a set (`sample` for that one), and `--open-hand <n>` opens its
+        // opens Hand Lists on a set (`sample` for that one), and `--open-hand <n>` opens its
         // nth hand in the editor.
         demoOpenSet = value("--open-set").map { $0 == "sample" ? DemoScenes.sampleSet.id : $0 }
         demoOpenHand = value("--open-hand").flatMap(Int.init)

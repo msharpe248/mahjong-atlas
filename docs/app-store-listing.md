@@ -76,13 +76,15 @@ page should go on saying eleven.
 
 **1.3** (on the `hand-sets` branch; not merged or built)
 
-> HAND SETS
-> Add hands to any game. A hand set is a list of hands with their tiles and what each is worth, and New Game can add one or several to the rules you are playing. Where two sets have the same hand, the one you put higher is the one used.
+> HAND LISTS
+> Add hands to any game. A hand list is a list of special hands with their tiles and what each is worth, and New Game can add one or several to the rules you are playing. Where two lists have the same hand, the one you put higher is the one used.
 >
-> • Comes with the Thompson & Maloney set: 81 special hands of the Western game for the Australian and British rules, with their values.
+> • Comes with the Thompson & Maloney list: 81 special hands of the Western game for the Australian and British rules, with their values.
+> • Every hand is shown with an example in tiles, so you can see what it looks like.
 > • Make your own. Build a hand part by part, or type it, and see it in tiles as you go.
-> • Pass a set on as text: copy it, send it, and whoever has the game pastes it in.
-> • In the Australian game, play the sheet's own hands, the set's, or both, and choose whether every hand is worth the same or each has its own value.
+> • Copy the Australian sheet or the American card and change it: take hands off, add your own, and play from your version.
+> • Pass a list on as text: copy it, send it, and whoever has the game pastes it in.
+> • In the Australian game, play the sheet's own hands, a list's, or both, and choose whether every hand is worth the same or each has its own value.
 >
 > The help lists every reading the game makes where adding hands leaves a question open.
 

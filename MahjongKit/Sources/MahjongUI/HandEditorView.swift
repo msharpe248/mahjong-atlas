@@ -1,8 +1,9 @@
 import SwiftUI
 import MahjongCore
 
-/// One hand of one of the player's sets: its name, its tiles built part by part or typed as
-/// text, how it may be played, and what it is worth in each game it is for.
+/// One hand of a list. In one of the player's own lists it can be changed: its name, its tiles
+/// built part by part or typed as text, how it may be played, and what it is worth in each
+/// game it is for. In a list the game comes with it is shown to be read.
 struct HandEditorView: View {
     @Environment(AppModel.self) private var app
     var setID: String
@@ -27,7 +28,9 @@ struct HandEditorView: View {
     }
 
     var body: some View {
-        if let hand {
+        if let hand, let list = app.handSets.set(setID), list.isBuiltIn {
+            HandReadView(hand: hand, list: list.name)
+        } else if let hand {
             form(hand)
         } else {
             Text("This hand is no longer here.").foregroundStyle(.secondary)
@@ -194,11 +197,81 @@ struct HandEditorView: View {
     }
 }
 
+/// One hand of a list the game comes with, to read: examples in tiles, its parts in words and
+/// as text, how it may be played and what it is worth.
+struct HandReadView: View {
+    var hand: SetHand
+    var list: String
+    @State private var seed: UInt64 = 1
+
+    var body: some View {
+        Form {
+            Section {
+                if !hand.note.isEmpty { Text(hand.note) }
+                Text(hand.play.title + (hand.fromTheWall ? ". The last tile must come from the wall." : ". The last tile may be a discard."))
+                    .font(.footnote).foregroundStyle(.secondary)
+            }
+            ForEach(Array(hand.tiles.enumerated()), id: \.offset) { way, text in
+                Section {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("For example:").font(.footnote).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Another") { seed &+= 1 }
+                                .font(.footnote)
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("another-example-\(way)")
+                        }
+                        HandExample(hand: SetHand(name: hand.name, tiles: [text]), seed: seed)
+                    }
+                    if let pattern = try? HandPattern(text) {
+                        ForEach(Array(pattern.partWords.enumerated()), id: \.offset) { _, said in
+                            Text(said.prefix(1).uppercased() + said.dropFirst())
+                        }
+                    }
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("As text").font(.footnote).foregroundStyle(.secondary)
+                        Text(text).font(.system(.callout, design: .monospaced)).textSelection(.enabled)
+                            .accessibilityIdentifier("tiles-read-\(way)")
+                    }
+                } header: {
+                    Text(hand.tiles.count > 1 ? "Tiles, way \(way + 1)" : "Tiles")
+                }
+            }
+            Section {
+                ForEach(RuleSet.allCases.filter { hand.value(for: $0) != nil }) { rules in
+                    LabeledContent(rules.title) {
+                        Text(worth(hand.value(for: rules)!, rules)).multilineTextAlignment(.trailing)
+                    }
+                }
+            } header: {
+                Text("Games and worth")
+            } footer: {
+                Text("This hand is in \(list), which comes with the game and cannot be changed. Copy the list to make a version of your own.")
+            }
+        }
+        .formStyle(.grouped)
+        .navigationTitle(hand.name)
+        .accessibilityIdentifier("hand-read")
+    }
+
+    private func worth(_ value: HandValue, _ rules: RuleSet) -> String {
+        if rules == .australian && value.value == 0 { return "No value of its own" }
+        var lines = ["\(value.value) \(rules.unit)"]
+        if let f = value.fishing { lines.append("fishing \(f)") }
+        if let e = value.exposed { lines.append("with sets claimed \(e)") }
+        if let ef = value.exposedFishing { lines.append("fishing, with sets claimed \(ef)") }
+        return lines.joined(separator: "\n")
+    }
+}
+
 /// A hand's example laid out in tiles, as wide as there is room for.
 struct HandExample: View {
     @Environment(AppModel.self) private var app
     var hand: SetHand
     var seed: UInt64
+    /// The widest a tile is drawn, where there is room to spare.
+    var widest: CGFloat = 34
 
     var body: some View {
         if let groups = hand.example(seed: seed) {
@@ -206,11 +279,11 @@ struct HandExample: View {
             GeometryReader { geo in
                 // Tiles a point apart within a part, and three tenths of a tile between parts.
                 let gaps = CGFloat(max(groups.count - 1, 0)) * 0.3
-                let width = min(34, max(12, (geo.size.width - CGFloat(count)) / (CGFloat(count) + gaps)))
+                let width = min(widest, max(12, (geo.size.width - CGFloat(count)) / (CGFloat(count) + gaps)))
                 TileRow(faces: groups, width: width, style: app.tileStyle)
                     .frame(maxWidth: .infinity, alignment: .leading)
             }
-            .frame(height: 48)
+            .frame(height: TileView.height(for: widest) + 1)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Example: " + groups.map { $0.map { $0.name() }.joined(separator: ", ") }.joined(separator: "; "))
             .accessibilityIdentifier("hand-example")
@@ -243,6 +316,10 @@ private struct HandWorthRow: View {
             if let value {
                 number("Worth, in \(rules.unit)", value.value) { n in set(with(value) { $0.value = n ?? 0 }) }
                     .accessibilityIdentifier("value-\(rules.rawValue)")
+                if rules == .australian && value.value == 0 {
+                    Text("At 0 the hand has no value of its own: it scores what every hand does, or the plain amount chosen in New Game.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 if rules == .australian || rules == .british {
                     number("Fishing", value.fishing) { n in set(with(value) { $0.fishing = n }) }
                 }

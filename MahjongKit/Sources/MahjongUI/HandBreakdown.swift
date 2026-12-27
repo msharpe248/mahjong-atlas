@@ -588,7 +588,7 @@ struct StatisticsView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        // Each set of rules as it comes, and then again for the games played with hand sets added.
+        // Each set of rules as it comes, and then again for the games played with hand lists added.
         let played: [Played] = RuleSet.allCases.flatMap { rules in
             [false, true].compactMap { apart in
                 app.settings.stats(for: rules, withSets: apart).handsPlayed > 0 || !app.settings.bestHands(for: rules, withSets: apart).isEmpty
@@ -634,7 +634,7 @@ struct StatisticsView: View {
                         .accessibilityIdentifier("best-\(rules.rawValue)\(entry.apart ? "-sets" : "")")
                     }
                 } header: {
-                    Text(entry.apart ? "\(rules.title), with hand sets" : rules.title).heading()
+                    Text(entry.apart ? "\(rules.title), with hand lists" : rules.title).heading()
                 }
             }
             if !played.isEmpty {
@@ -647,7 +647,7 @@ struct StatisticsView: View {
         .navigationTitle("Statistics")
     }
 
-    /// One heading of the statistics: a set of rules, as it comes or with hand sets added.
+    /// One heading of the statistics: a set of rules, as it comes or with hand lists added.
     private struct Played: Identifiable {
         var rules: RuleSet
         var apart: Bool
@@ -667,7 +667,7 @@ struct StatisticsView: View {
 struct BestHandsView: View {
     @Environment(AppModel.self) private var app
     var rules: RuleSet
-    /// The hands won in games with hand sets added, which are kept apart.
+    /// The hands won in games with hand lists added, which are kept apart.
     var apart = false
 
     var body: some View {

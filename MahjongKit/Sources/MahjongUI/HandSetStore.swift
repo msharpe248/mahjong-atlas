@@ -2,7 +2,7 @@ import SwiftUI
 import Observation
 import MahjongCore
 
-/// The player's own hand sets, kept on the device, beside the ones the game comes with.
+/// The player's own hand lists, kept on the device, beside the ones the game comes with.
 @MainActor @Observable
 public final class HandSetLibrary {
     /// The sets the player has made, pasted in or copied, in the order they were added.
@@ -25,10 +25,11 @@ public final class HandSetLibrary {
         }
     }
 
-    /// Every set there is to choose from: the ones the game comes with, then the player's own.
+    /// Every list there is to add to a game: the ones the game comes with, then the player's own.
     public var all: [HandSet] { HandSet.builtIn + mine }
 
-    public func set(_ id: String) -> HandSet? { all.first { $0.id == id } }
+    /// Any list by its identity, the games' own hands among them.
+    public func set(_ id: String) -> HandSet? { (all + HandSet.gamesOwn).first { $0.id == id } }
 
     private func write() {
         guard saves, let data = try? JSONEncoder().encode(mine) else { return }
@@ -51,7 +52,7 @@ public final class HandSetLibrary {
 
     /// A name no other set has: the name itself, or with a number after it.
     public func freeName(_ name: String) -> String {
-        let taken = Set(all.map { $0.name.lowercased() })
+        let taken = Set((all + HandSet.gamesOwn).map { $0.name.lowercased() })
         guard taken.contains(name.lowercased()) else { return name }
         var n = 2
         while taken.contains("\(name) \(n)".lowercased()) { n += 1 }

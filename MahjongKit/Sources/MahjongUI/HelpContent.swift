@@ -826,11 +826,11 @@ struct HelpTopic: Identifiable, Hashable {
                 "East passes to the next player after every hand, whoever won, and scores nothing extra.",
             ]),
             Section(heading: "Each hand its own value", body: [
-                "The points above are the festival count, in which every hand is worth the same. New Game offers another: each hand its own value. It is for playing with a hand set whose hands are worth different amounts, as the books most clubs use have them.",
+                "The points above are the festival count, in which every hand is worth the same. New Game offers another: each hand its own value. It is for playing with a hand list whose hands are worth different amounts, as the books most clubs use have them.",
             ], bullets: [
-                "Going out scores what the hand is worth in its set. Some hands are worth less when a set was claimed on the way.",
+                "Going out scores what the hand is worth in its list. Some hands are worth less when a pung or chow was claimed on the way.",
                 "Fishing scores what the dearest hand you are one tile from gives for it.",
-                "A hand no set gives a value to, the Basic Hand among them, scores the amount chosen in New Game: 100, 200, 250 or 500.",
+                "A hand no list gives a value to, the Basic Hand and the rest of the sheet's own hands among them, scores the amount chosen in New Game: 100, 200, 250 or 500.",
                 "Nothing is added for kongs, flowers or picking the last tile from the wall.",
                 "If your tiles make more than one hand, the dearest is the one counted and crossed off.",
             ]),
@@ -840,12 +840,12 @@ struct HelpTopic: Identifiable, Hashable {
             Section(heading: "Options", bullets: [
                 "Goulash after a drawn hand: when nobody goes out, the next hand opens with three exchanges of three tiles, with the player opposite, then the player on your right, then the player on your left. Play then goes on as usual.",
                 "Hands can be won again: nothing is crossed off, so you may go out with the same hand as often as you can make it.",
-                "Hand sets: New Game can add other hands to the sheet, such as the Thompson & Maloney set the game comes with, and can leave the sheet's own hands out. The Hand Sets topic says how.",
+                "Hand lists: New Game can add other hands to the sheet, such as the Thompson & Maloney list the game comes with, and can leave the sheet's own hands out. The Hand Lists topic says how.",
             ]),
             Section(heading: "How this game reads the rules", body: [
                 "There is no one rule book for this game. Clubs agree on a book or write their own sheet of hands, and the sheets differ. The play and the points here follow the published rules of Mahjong WA for the Perth Mahjong Festival. The sheet is this game's own, in its own words: 48 hands gathered from Australian club lists and from the long-standing hands of the Western game.",
             ], bullets: [
-                "In the festival count every hand scores the same for Mahjong. Hands are ranked as limit, half limit and so on only when you choose each hand its own value, and then by the values of the hand sets in play.",
+                "In the festival count every hand scores the same for Mahjong. Hands are ranked as limit, half limit and so on only when you choose each hand its own value, and then by the values of the hand lists in play.",
                 "Whether a hand is Concealed or Pungs open follows the list it came from where that list says, and otherwise the usual custom: hands of pungs may be claimed, hands of runs, chows and pairs may not.",
                 "The game marks fishing for you. Clubs make you declare it and show a fish token, and a player who forgets scores nothing; here you cannot forget.",
                 "If your tiles make more than one hand, the first of them on the sheet is counted and crossed off, except that the Basic Hand is counted only when nothing else fits. Where each hand has its own value, the dearest is counted.",
@@ -863,39 +863,54 @@ struct HelpTopic: Identifiable, Hashable {
         ])
 
     static let handSets = HelpTopic(
-        id: "hand-sets", title: "Hand Sets", icon: "square.stack.3d.up.fill",
-        summary: "Add hands to any game: a set the game comes with, one passed to you, or one you make.",
+        id: "hand-lists", title: "Hand Lists", icon: "square.stack.3d.up.fill",
+        summary: "Add hands to any game: a list the game comes with, one passed to you, or one you make.",
         sections: [
-            Section(heading: "What a hand set is", body: [
-                "A hand set is a named list of hands. Each hand has a name, its tiles, a rule for what may be claimed on the way to it, and what it is worth in each game it is meant for.",
-                "Every game plays as it always has until you add a set. The game comes with one, and you can make your own, change them, and pass them to other players as text.",
+            Section(heading: "What a hand list is", body: [
+                "A hand list is a named list of hands. Each hand has a name, its tiles, a rule for what may be claimed on the way to it, and what it is worth in each game it is meant for.",
+                "Every game plays as it always has until you add a list. The game comes with one, and you can make your own, change them, and pass them to other players as text.",
             ]),
-            Section(heading: "Adding sets to a game", body: [
-                "New Game lists the sets that have hands for the rules you have chosen. Switch on the ones you want. Your choice is remembered for each set of rules, so you only come back here when something changes.",
+            Section(heading: "Adding lists to a game", body: [
+                "New Game shows the lists that have hands for the rules you have chosen. Switch on the ones you want. Your choice is remembered for each set of rules, so you only come back here when something changes.",
             ], bullets: [
-                "The order of the list matters. Where two hands have the same name, or are the same tiles under different names, the one higher in the list is the one played, with its name and its worth. Use the arrows to move a set up or down.",
-                "A set you switch on goes to the top of the list.",
-                "In the Australian and American games the sheet's own hands, or the card's own lines, are a row in the list too. Move a set above that row and its hands take the place of the game's where they clash. Switch the row off to play from your sets alone.",
+                "The order matters. Where two hands have the same name, or are the same tiles under different names, the one in the list higher up is the one played, with its name and its worth. Use the arrows to move a list up or down.",
+                "A list you switch on goes to the top.",
+                "In the Australian and American games the sheet's own hands, or the card's own lines, are a row there too. Move a list above that row and its hands take the place of the game's where they clash. Switch the row off to play from your lists alone.",
                 "Winning Hands shows the hands in play at the table, the added ones included, with what each is worth.",
-                "A match keeps the hands it began with. Changing or deleting a set does not touch a match already under way.",
+                "A match keeps the hands it began with. Changing or deleting a list does not touch a match already under way.",
             ]),
             Section(heading: "What an added hand does", bullets: [
                 "Australian: the hand joins the sheet. You can go out with it, fish for it, and it is crossed off when you have made it, like any other.",
                 "American: the hand is a line of the card, with its worth and whether it must be concealed. Jokers go in its groups of three or more, as on any line.",
-                "Every other game: the hand is a complete hand in itself, worth the amount its set gives in that game's own count: points, faan, tai, han, fan or phán. It is paid as that game pays a hand of that worth.",
-                "A hand is only in the games it has a worth for. A set can serve several games, with a different worth in each.",
+                "Every other game: the hand is a complete hand in itself, worth the amount its list gives in that game's own count: points, faan, tai, han, fan or phán. It is paid as that game pays a hand of that worth.",
+                "A hand is only in the games it has a worth for. A list can serve several games, with a different worth in each.",
                 "A hand of fourteen tiles is for the games played with thirteen in hand. A hand of seventeen is for Taiwanese and Filipino, where sixteen are held.",
             ]),
-            Section(heading: "Making and changing a set", body: [
-                "Hand Sets, on the home screen and in New Game, lists every set. Make a new one, or copy one of the game's to change it. The sets the game comes with cannot be changed.",
+            Section(heading: "Looking at a list", body: [
+                "Hand Lists, on the home screen and in New Game, shows every list. Open one to see its hands. Each hand is shown with an example in tiles, one of the hands that would make it, and with its description, how it may be played and what it is worth.",
+                "A hand that can be made in more than one way shows an example of each, up to three. Press a hand for its parts, and for Another, which shows a different example.",
+            ], bullets: [
+                "An example is one hand among the many that may fit. Where a hand allows any suit or any number, the example picks one.",
+                "A hand that needs five of a tile, as some American lines do, is shown with jokers for the tiles past the four there are.",
+            ]),
+            Section(heading: "The games' own hands", body: [
+                "Two games are played from a list of their own: the Australian game from its sheet, and the American game from its card. Both are in Hand Lists, under “The games' own hands”, to read and to copy.",
+                "They cannot be changed, and they are not offered in New Game, because those games already play them. A copy is yours: change a hand, take one off, add your own. Then in New Game switch your copy on and switch the sheet's own hands, or the card's own lines, off.",
+            ], bullets: [
+                "The Australian sheet gives no hand a value of its own, so each hand of the list is marked as having none. It scores what every hand scores in the festival count, and the amount chosen in New Game where each hand has its own value. Give a hand of your copy a worth and it scores that.",
+                "The lines of the American card have no names. In the list each is called by its part of the card and its place in it: Evens 3.",
+                "The other games count patterns in a hand and have no list of whole hands to show.",
+            ]),
+            Section(heading: "Making and changing a list", body: [
+                "Make a new list in Hand Lists, or copy one of the game's to change it. The lists the game comes with cannot be changed.",
                 "A hand is built from parts: a pung, a pair, a chow, a run, a list of tiles. Add a Part asks what the part is and which tiles it may be. As you build, the hand is shown in words and as an example in tiles, and Another shows a different example.",
                 "The same hand is shown as a line of text under its parts. You can type there instead, and the parts follow.",
             ], bullets: [
                 "A, B and C stand for suits of the player's choosing. They differ from each other, and each is the same suit wherever its letter is used in the hand.",
                 "x, y and z do the same for numbers: pungs of x in suits A, B and C are the same number in all three suits.",
                 "A hand may have more than one way of being made. Each way is its own list of parts.",
-                "Concealed means every tile but the last comes from the wall. Pungs may be claimed, or any set may, where the hand says so. A switch says the last tile must come from the wall too.",
-                "For each game, switch the hand on and give its worth. Where a game counts it, you can also give what a player left one tile away scores, and a smaller worth for a hand with claimed sets.",
+                "Concealed means every tile but the last comes from the wall. Pungs may be claimed, or any pung, kong or chow may, where the hand says so. A switch says the last tile must come from the wall too.",
+                "For each game, switch the hand on and give its worth. Where a game counts it, you can also give what a player left one tile away scores, and a smaller worth for a hand with a pung or chow claimed. In the Australian game a worth of 0 is a hand with no value of its own.",
             ]),
             Section(heading: "Writing a hand as text", body: [
                 "Parts are separated by commas. A list of tiles on its own means every tile listed. A word in front makes it a choice of one tile from those that follow.",
@@ -905,7 +920,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "7 different pairs terminal honour: seven pairs, all different, of 1s, 9s, winds and dragons.",
                 "chow A, chow B, chow C, pung own, pair dragon: a chow in each suit, a pung of your own wind, a pair of dragons.",
                 "pung x A, pung x B, pung x C, pung honour, pair any; x 2-8: the same number in all three suits, none of them a 1 or 9.",
-                "The words for sets are single, pair, pung, kong, quint and sextet. A number in front repeats the part: 4 pungs. “different” keeps the repeats to different tiles.",
+                "The words for how many are single, pair, pung, kong, quint and sextet. A number in front repeats the part: 4 pungs. “different” keeps the repeats to different tiles.",
                 "chow A is any three in a row in that suit; chow 123 dots is those three. run 4 A is any four in a row, held as single tiles.",
                 "mixed chow is three in a row, one from each suit. knitted pair and knitted triple are one number in two or three suits. mixed run 1-7 is those numbers in order with no two neighbours in the same suit.",
                 "Suits are bamboo, characters and dots, or the letters A, B and C. Winds are E, S, W and N. Dragons are red, green and white.",
@@ -915,34 +930,34 @@ struct HelpTopic: Identifiable, Hashable {
                 "After a semicolon, x 2-8 keeps a number letter to those numbers, and A characters dots keeps a suit letter to those suits.",
                 "A hand can also be written as an American card prints it: FF 2468a 222b 888b. Add the word run for numbers that may all slide up or down together.",
             ]),
-            Section(heading: "Passing a set on", body: [
-                "A set is also a piece of text. Open a set and choose Share as Text or Copy as Text, and send it however you like: a message, an email, a page on a website. Whoever receives it copies the text, opens Hand Sets, and chooses Paste a Set.",
-                "Nothing is sent by the game itself. The text holds the whole set and nothing else.",
+            Section(heading: "Passing a list on", body: [
+                "A list is also a piece of text. Open a list and choose Share as Text or Copy as Text, and send it however you like: a message, an email, a page on a website. Whoever receives it copies the text, opens Hand Lists, and chooses Paste a List.",
+                "Nothing is sent by the game itself. The text holds the whole list and nothing else.",
             ], bullets: [
-                "The text starts with the line “Mahjong Atlas hand set”, then Name and About, then each hand: Hand, one Tiles line for each way of making it, Play, a Score line for each game, and a Note if there is one.",
+                "The text starts with the line “Mahjong Atlas hand list”, then Name and About, then each hand: Hand, one Tiles line for each way of making it, Play, a Score line for each game, and a Note if there is one.",
                 "Play is concealed, pungs or open, with “from the wall” after it if the last tile must be drawn.",
-                "A Score line names the rules and gives the worth: Score australian: 1000, fishing 400, exposed 500, exposed fishing 200.",
+                "A Score line names the rules and gives the worth: Score australian: 1000, fishing 400, exposed 500, exposed fishing 200. Score australian: plain is a hand with no value of its own.",
                 "If pasted text cannot be read, the game says which line is wrong and why.",
             ]),
-            Section(heading: "The Thompson & Maloney set", body: [
-                "The set the game comes with holds 81 special hands of the Western game as Patricia Thompson and Betty Maloney list them in their books, which are the ones most Australian clubs play from. It is for the Australian game and the British game.",
-                "The hands are written here in this game's own hand language, from the summary of that list published by the Mahjong Reference site (mahjong.smooks.co.uk), not from the books themselves. Where the summary is wrong or incomplete, so is this set. The descriptions on the sheet are this game's own words.",
+            Section(heading: "The Thompson & Maloney list", body: [
+                "The list the game comes with holds 81 special hands of the Western game as Patricia Thompson and Betty Maloney list them in their books, which are the ones most Australian clubs play from. It is for the Australian game and the British game.",
+                "The hands are written here in this game's own hand language, from the summary of that list published by the Mahjong Reference site (mahjong.smooks.co.uk), not from the books themselves. Where the summary is wrong or incomplete, so is this list. The descriptions on the sheet are this game's own words.",
             ], bullets: [
-                "Each hand has the value the list gives it: 500, 1,000, 1,500 or 2,000. A player left one tile from it scores two fifths of that.",
-                "Where the list halves a hand that has claimed sets, so does the set.",
+                "Each hand has the value its source gives it: 500, 1,000, 1,500 or 2,000. A player left one tile from it scores two fifths of that.",
+                "Where the source halves a hand that has a pung or chow claimed, so does the list.",
                 "In the British game the same hands are worth 1,000 at most, the limit there.",
-                "With the set above the sheet's own hands in the Australian game, 25 of the sheet's hands give way to the set's, by name or because they are the same tiles.",
+                "With the list above the sheet's own hands in the Australian game, 25 of the sheet's hands give way to the list's, by name or because they are the same tiles.",
                 "Under the festival count the values do nothing: every hand is worth the same. Choose “Each hand its own value” in New Game to play for them.",
             ]),
             Section(heading: "How this game reads the rules", body: [
-                "Adding hands to a game raises questions no rule book answers, and the list behind the set that comes with the game leaves some things open. These are the readings the game uses.",
+                "Adding hands to a game raises questions no rule book answers, and the source of the list that comes with the game leaves some things open. These are the readings the game uses.",
             ], bullets: [
                 "Two hands are the same when every hand of tiles that makes one also makes the other, however each was written. The game settles it by dealing a few hundred hands of each and trying them against the other. On the American card, where every reading of a line can be listed, it compares the lists exactly.",
                 "Two names are the same if they differ only in capitals, accents, spaces and punctuation.",
                 "When a lower hand gives way because it is the same tiles, its name is kept as “also called” on the hand that stands.",
-                "Within one set, the order of the hands settles a tie between two of them.",
+                "Within one list, the order of the hands settles a tie between two of them.",
                 "When your tiles make more than one hand: in the Australian festival count, the first on the sheet is counted, and the Basic Hand only when nothing else fits. Where hands score their own values, the dearest is counted. On the American card, the dearest line.",
-                "In the games with no sheet of their own, the game's usual count of the tiles and the added hand's worth are compared, and the larger is paid. The order of the list settles clashes between sets only.",
+                "In the games with no sheet of their own, the game's usual count of the tiles and the added hand's worth are compared, and the larger is paid. The order of the lists settles clashes between lists only.",
                 "That includes the British game: its own special hands stand unless an added hand of the same tiles is worth more.",
                 "An added hand's worth counts toward the minimum a game asks for before a hand may go out. In Riichi it is a yaku in itself, counted at thirty fu, and thirteen han or more is a yakuman.",
                 "Nothing is added to an added hand's worth for flowers, kongs or how it was won, except what the game adds to every hand when it pays.",
@@ -951,20 +966,21 @@ struct HelpTopic: Identifiable, Hashable {
                 "Your own wind is the wind of your seat for the hand being played.",
                 "Flowers can be part of a hand only in the American game. A hand that asks for them is left out everywhere else.",
                 "In Sichuan an added hand cannot use the suit you gave up, and a hand that needs winds or dragons cannot be made.",
-                "The Australian game always keeps its Basic Hand, even with the rest of the sheet's own hands left out.",
+                "The Australian game always keeps its Basic Hand, even with the rest of the sheet's own hands left out. A hand of a list that is the same tiles as the Basic Hand gives way to it wherever the list stands, so that it is still counted only when nothing else fits.",
+                "A copy of the Australian sheet or the American card, played with the game's own hands off and nothing changed, plays as the game does. The copy's hands are grouped under its name, not under the sheet's headings.",
                 "The game's own hands can be left out only in the Australian and American games. Elsewhere the game's rules are always in play.",
-                "Australian, each hand its own value: going out scores the hand's worth and nothing else. A hand no set gives a worth to, the Basic Hand among them, scores the amount chosen in New Game. Fishing scores what the dearest hand you are one tile from gives for it.",
-                "Where a set gives no amount for fishing, it is two fifths of the hand's worth.",
+                "Australian, each hand its own value: going out scores the hand's worth and nothing else. A hand no list gives a worth to, the Basic Hand among them, scores the amount chosen in New Game. A worth of 0 in a list counts as none. Fishing scores what the dearest hand you are one tile from gives for it.",
+                "Where a list gives no amount for fishing, it is two fifths of the hand's worth.",
                 "British: a loser one tile from an added hand scores its fishing amount, if that is more than their tiles score otherwise.",
                 "Computer players aim for added hands. In the games with no sheet of their own, beginners do not.",
-                "Games played with hand sets, or with Australian hands at their own values, are counted under their own heading in Statistics.",
-                "A set holds at most 400 hands, and a hand at most twelve ways of being made. A hand that can be made in too many different ways to search is refused: name its suits and numbers more closely.",
-                "The set that comes with the game, where its source does not say: the four hands made only of pungs and a pair (Four Blessings, Three Great Scholars, All Winds and Dragons, Heads and Tails) may have their pungs claimed, and every other hand is concealed.",
-                "In that set the pairs of a seven-pair hand are all different unless its source says a pair may repeat, as it does for All Pair Honours and Knitting.",
-                "In that set the dragon that goes with a suit, for Golden Gates and Dragon's Gates, is the one the set's other hands pair with it: Green with Bamboo, Red with Characters, White with Dots.",
-                "In that set Big Robert is two hands, one for any three runs and a dearer one for runs of the same numbers. The pair in Robin and in Numbers in Parallel may be any tile, and the pair in Ruby Jade is Bamboo.",
-                "Left out of that set: Odds and Evens, whose tiles the source does not give; and Purity, All Honour Hand and Ordinary Mah Jong, which the books score by counting points and doubles, not at a fixed value.",
-                "Not included: the books' count of points and doubles for an ordinary hand in the Australian game; hands that depend on how the last tile came, other than from the wall; hands that depend on the wind of the round; changing the hands the game comes with; and sending sets between devices by anything but text you pass on yourself.",
+                "Games played with hand lists, or with Australian hands at their own values, are counted under their own heading in Statistics.",
+                "A list holds at most 400 hands, and a hand at most twelve ways of being made. A hand that can be made in too many different ways to search is refused: name its suits and numbers more closely.",
+                "The Thompson & Maloney list, where its source does not say: the four hands made only of pungs and a pair (Four Blessings, Three Great Scholars, All Winds and Dragons, Heads and Tails) may have their pungs claimed, and every other hand is concealed.",
+                "In that list the pairs of a seven-pair hand are all different unless its source says a pair may repeat, as it does for All Pair Honours and Knitting.",
+                "In that list the dragon that goes with a suit, for Golden Gates and Dragon's Gates, is the one the list's other hands pair with it: Green with Bamboo, Red with Characters, White with Dots.",
+                "In that list Big Robert is two hands, one for any three runs and a dearer one for runs of the same numbers. The pair in Robin and in Numbers in Parallel may be any tile, and the pair in Ruby Jade is Bamboo.",
+                "Left out of that list: Odds and Evens, whose tiles the source does not give; and Purity, All Honour Hand and Ordinary Mah Jong, which the books score by counting points and doubles, not at a fixed value.",
+                "Not included: the books' count of points and doubles for an ordinary hand in the Australian game; hands that depend on how the last tile came, other than from the wall; hands that depend on the wind of the round; the British game's special hands as a list of their own, since several of them depend on how the hand was won and not on its tiles; changing the hands the game comes with, other than by playing a copy; and sending lists between devices by anything but text you pass on yourself.",
             ]),
         ])
 

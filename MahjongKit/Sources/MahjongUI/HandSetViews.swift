@@ -3,14 +3,14 @@ import MahjongCore
 
 // MARK: - New Game
 
-/// The hand sets for a new game: which are added, in what order, and whether the game's own
+/// The hand lists for a new game: which are added, in what order, and whether the game's own
 /// hands are played. Shown as rows of the New Game form.
 struct NewGameHands: View {
     @Environment(AppModel.self) private var app
     @Binding var pick: HandPick
     var rules: RuleSet
 
-    /// The sets that have hands for these rules.
+    /// The lists that have hands for these rules.
     private var available: [HandSet] { app.handSets.all.filter { $0.count(for: rules) > 0 } }
 
     /// The rows switched on, highest first. The game's own hands are a row only where they
@@ -42,7 +42,7 @@ struct NewGameHands: View {
         let shown = chosen
         let off = available.filter { !pick.order.contains($0.id) }
         if available.isEmpty {
-            Text("No hand set has hands for \(rules.title) yet.")
+            Text("No hand list has hands for \(rules.title) yet.")
                 .font(.footnote).foregroundStyle(.secondary)
         }
         ForEach(Array(shown.enumerated()), id: \.element) { index, id in
@@ -82,7 +82,7 @@ struct NewGameHands: View {
                 }
                 Spacer()
                 Toggle(set.name, isOn: Binding(get: { false }, set: { _ in
-                    // A set just added goes to the top, where its names and scores are the ones used.
+                    // A list just added goes to the top, where its names and scores are the ones used.
                     if !pick.order.contains(HandPick.own) { pick.order.append(HandPick.own) }
                     pick.order.insert(set.id, at: 0)
                 }))
@@ -90,15 +90,15 @@ struct NewGameHands: View {
                 .accessibilityIdentifier("hand-set-\(set.id)")
             }
         }
-        NavigationLink("Hand Sets") { HandSetsView() }
+        NavigationLink("Hand Lists") { HandSetsView() }
             .accessibilityIdentifier("manage-hand-sets")
     }
 }
 
 // MARK: - The library
 
-/// Every hand set: the ones the game comes with, and the player's own to make, paste in,
-/// change and pass on.
+/// Every hand list: the ones the game comes with, the hands two of the games are played from,
+/// and the player's own to make, paste in, change and pass on.
 struct HandSetsView: View {
     @Environment(AppModel.self) private var app
     @State private var pasting = false
@@ -114,11 +114,20 @@ struct HandSetsView: View {
             } header: {
                 Text("With the game")
             } footer: {
-                Text("These cannot be changed. Copy one to make changes of your own.")
+                Text("These can be added to a game in New Game. They cannot be changed: copy one to make changes of your own.")
+            }
+            Section {
+                ForEach(HandSet.gamesOwn) { set in
+                    NavigationLink(value: set.id) { HandSetRow(set: set) }
+                }
+            } header: {
+                Text("The games' own hands")
+            } footer: {
+                Text("What the Australian and American games are played from, to read and to copy. Change a copy as you like; then in New Game switch it on and switch the game's own hands off.")
             }
             Section {
                 if library.mine.isEmpty {
-                    Text("None yet. Make a set, paste one in, or copy one of the game's.")
+                    Text("None yet. Make a list, paste one in, or copy one of the game's.")
                         .foregroundStyle(.secondary)
                 }
                 ForEach(library.mine) { set in
@@ -127,18 +136,18 @@ struct HandSetsView: View {
                 .onDelete { offsets in
                     for id in offsets.map({ library.mine[$0].id }) { library.remove(id) }
                 }
-                Button("New Set") { opened = library.new().id }
+                Button("New List") { opened = library.new().id }
                     .accessibilityIdentifier("new-set")
-                Button("Paste a Set") { pasting = true }
+                Button("Paste a List") { pasting = true }
                     .accessibilityIdentifier("paste-set")
             } header: {
-                Text("My sets")
+                Text("My lists")
             } footer: {
-                Text("A hand set adds hands to a game: choose it in New Game. Sets are kept on this device. To pass one on, open it and share its text; to take one in, paste the text here.")
+                Text("A hand list adds hands to a game: choose it in New Game. Lists are kept on this device. To pass one on, open it and share its text; to take one in, paste the text here.")
             }
         }
         .formStyle(.grouped)
-        .navigationTitle("Hand Sets")
+        .navigationTitle("Hand Lists")
         .navigationDestination(for: String.self) { HandSetDetailView(id: $0) }
         .navigationDestination(item: $opened) { HandSetDetailView(id: $0) }
         .sheet(isPresented: $pasting) {
@@ -146,7 +155,7 @@ struct HandSetsView: View {
                 .environment(app)
         }
         .onAppear {
-            // A launch option can open the screen on a set.
+            // A launch option can open the screen on a list.
             if let id = app.demoOpenSet {
                 app.demoOpenSet = nil
                 opened = id
@@ -168,7 +177,7 @@ private struct HandSetRow: View {
     }
 }
 
-/// Text pasted or typed in, to be read as a hand set.
+/// Text pasted or typed in, to be read as a hand list.
 private struct PasteSetView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -179,7 +188,7 @@ private struct PasteSetView: View {
     var body: some View {
         NavigationStack {
             VStack(alignment: .leading, spacing: 10) {
-                Text("Paste the text of a hand set here. It starts with “Mahjong Atlas hand set”.")
+                Text("Paste the text of a hand list here. It starts with “Mahjong Atlas hand list”.")
                     .font(.footnote).foregroundStyle(.secondary)
                 TextEditor(text: $text)
                     .font(.system(.footnote, design: .monospaced))
@@ -202,7 +211,7 @@ private struct PasteSetView: View {
                 }
             }
             .padding()
-            .navigationTitle("Paste a Set")
+            .navigationTitle("Paste a List")
             #if os(iOS)
             .navigationBarTitleDisplayMode(.inline)
             #endif
@@ -217,7 +226,7 @@ private struct PasteSetView: View {
                         } catch let p as HandSet.TextProblem {
                             problem = p.description
                         } catch {
-                            problem = "This could not be read as a hand set."
+                            problem = "This could not be read as a hand list."
                         }
                     }
                     .disabled(text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
@@ -231,10 +240,10 @@ private struct PasteSetView: View {
     }
 }
 
-// MARK: - One set
+// MARK: - One list
 
-/// One hand set: its hands, with their tiles and what each is worth. One of the player's own
-/// can be changed here; one of the game's can be read, shared and copied.
+/// One hand list: its hands, each with an example in tiles and what it is worth. One of the
+/// player's own can be changed here; one of the game's can be read, shared and copied.
 struct HandSetDetailView: View {
     @Environment(AppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
@@ -247,7 +256,7 @@ struct HandSetDetailView: View {
         if let set = app.handSets.set(id) {
             content(set)
         } else {
-            Text("This set is no longer here.").foregroundStyle(.secondary)
+            Text("This list is no longer here.").foregroundStyle(.secondary)
         }
     }
 
@@ -264,18 +273,15 @@ struct HandSetDetailView: View {
                 if mine {
                     TextField("Name", text: Binding(get: { set.name }, set: { name in change(set) { $0.name = name } }))
                         .accessibilityIdentifier("set-name")
-                    TextField("About this set", text: Binding(get: { set.about }, set: { about in change(set) { $0.about = about } }), axis: .vertical)
+                    TextField("About this list", text: Binding(get: { set.about }, set: { about in change(set) { $0.about = about } }), axis: .vertical)
                 } else {
                     Text(set.about).font(.subheadline)
                 }
             }
             Section {
                 ForEach(set.hands) { hand in
-                    if mine {
-                        NavigationLink(value: hand.id) { SetHandRow(hand: hand) }
-                    } else {
-                        SetHandRow(hand: hand)
-                    }
+                    NavigationLink(value: hand.id) { SetHandRow(hand: hand) }
+                        .accessibilityIdentifier("list-hand-\(hand.name)")
                 }
                 .onDelete(perform: mine ? { offsets in change(set) { $0.hands.remove(atOffsets: offsets) } } : nil)
                 .onMove(perform: mine ? { from, to in change(set) { $0.hands.move(fromOffsets: from, toOffset: to) } } : nil)
@@ -291,7 +297,9 @@ struct HandSetDetailView: View {
                 Text("\(set.hands.count) hand\(set.hands.count == 1 ? "" : "s")")
             } footer: {
                 if mine && set.hands.count > 1 {
-                    Text("The order here is the order on the sheet. It also settles which of two hands in this set a finished hand is counted as, when both are worth the same.")
+                    Text("Each hand is shown with an example in tiles: one of the hands that would make it. The order here is the order on the sheet. It also settles which of two hands in this list a finished hand is counted as, when both are worth the same.")
+                } else if !set.hands.isEmpty {
+                    Text("Each hand is shown with an example in tiles: one of the hands that would make it. Press a hand for more examples and its parts.")
                 }
             }
             Section {
@@ -308,14 +316,14 @@ struct HandSetDetailView: View {
                     opened = nil
                     copiedTo = made.id
                 } label: {
-                    Label(mine ? "Duplicate" : "Copy to My Sets", systemImage: "plus.square.on.square")
+                    Label(mine ? "Duplicate" : "Copy to My Lists", systemImage: "plus.square.on.square")
                 }
                 .accessibilityIdentifier("copy-set")
                 if mine {
-                    Button(role: .destructive) { deleting = true } label: { Label("Delete This Set", systemImage: "trash") }
+                    Button(role: .destructive) { deleting = true } label: { Label("Delete This List", systemImage: "trash") }
                 }
             } footer: {
-                Text("The text holds the whole set. Anyone with Mahjong Atlas can paste it into Hand Sets.")
+                Text("The text holds the whole list. Anyone with Mahjong Atlas can paste it into Hand Lists.")
             }
         }
         .formStyle(.grouped)
@@ -325,7 +333,7 @@ struct HandSetDetailView: View {
         .navigationDestination(item: $opened) { HandEditorView(setID: id, handID: $0) }
         .navigationDestination(item: $copiedTo) { HandSetDetailView(id: $0) }
         .onAppear {
-            if let n = app.demoOpenHand, set.hands.indices.contains(n), mine {
+            if let n = app.demoOpenHand, set.hands.indices.contains(n) {
                 app.demoOpenHand = nil
                 opened = set.hands[n].id
             }
@@ -346,8 +354,11 @@ struct HandSetDetailView: View {
 private struct SetHandRow: View {
     var hand: SetHand
 
+    /// How many of the ways of making the hand are shown in tiles.
+    private static let mostShown = 3
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
+        VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
                 Text(hand.name.isEmpty ? "Unnamed hand" : hand.name).font(.body.weight(.medium))
                 Spacer()
@@ -356,21 +367,33 @@ private struct SetHandRow: View {
             if let problem = hand.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
             } else {
+                // One example for each way of making the hand.
+                ForEach(Array(hand.tiles.prefix(SetHandRow.mostShown).enumerated()), id: \.offset) { way, text in
+                    if way > 0 { Text("or").font(.caption).foregroundStyle(.tertiary) }
+                    HandExample(hand: SetHand(name: hand.name, tiles: [text]), seed: 1, widest: 26)
+                }
+                if hand.tiles.count > SetHandRow.mostShown {
+                    let more = hand.tiles.count - SetHandRow.mostShown
+                    Text("and \(more) more way\(more == 1 ? "" : "s")").font(.caption).foregroundStyle(.tertiary)
+                }
                 Text(hand.note.isEmpty ? hand.words : hand.note).font(.footnote).foregroundStyle(.secondary)
                 Text(hand.play.title + (hand.fromTheWall ? " · the last tile from the wall" : ""))
                     .font(.caption).foregroundStyle(.tertiary)
             }
         }
-        .padding(.vertical, 1)
+        .padding(.vertical, 2)
     }
 
     /// What the hand is worth in each game it is for, briefly.
     private var worth: String {
         let scored = RuleSet.allCases.compactMap { r in hand.value(for: r).map { (r, $0) } }
         if scored.isEmpty { return "In no game yet" }
+        func amount(_ rules: RuleSet, _ value: HandValue) -> String {
+            rules == .australian && value.value == 0 ? "no value of its own" : "\(value.value)"
+        }
         let values = Set(scored.map(\.1.value))
         if values.count == 1, let v = values.first, scored.count > 1 { return "\(v) in \(scored.count) games" }
-        return scored.map { "\($0.0.title) \($0.1.value)" }.joined(separator: "\n")
+        return scored.map { "\($0.0.title) \(amount($0.0, $0.1))" }.joined(separator: "\n")
     }
 }
 

@@ -1,6 +1,6 @@
 import Foundation
 
-/// One hand of a hand set: its name, its tiles as one or more patterns (any one of which makes
+/// One hand of a hand list: its name, its tiles as one or more patterns (any one of which makes
 /// the hand), how it may be played, and what it is worth under each set of rules it is for.
 public struct SetHand: Codable, Hashable, Sendable, Identifiable {
     /// What may be taken from the discards on the way to the hand.
@@ -87,8 +87,10 @@ public struct SetHand: Codable, Hashable, Sendable, Identifiable {
         let pick = all[Int(rng.next() % UInt64(all.count))]
         var flower = 0
         var used = [Int: Int]()
-        return pick.groups.map { g in
-            (0..<g.count).map { _ in
+        var out: [[TileFace]] = []
+        var lastWasSingle = false
+        for g in pick.groups {
+            let tiles: [TileFace] = (0..<g.count).map { _ in
                 if g.face == HandPattern.flowerFace {
                     flower += 1
                     return TileFace(index: TileFace.flowerIndex + (flower - 1) % 8)
@@ -96,7 +98,12 @@ public struct SetHand: Codable, Hashable, Sendable, Identifiable {
                 used[g.face, default: 0] += 1
                 return used[g.face]! > 4 ? TileFace.joker : TileFace(index: g.face)
             }
+            // Single tiles that follow one another stand together, as a card prints them: 2027.
+            let single = g.count == 1 && g.face != HandPattern.flowerFace
+            if single && lastWasSingle { out[out.count - 1] += tiles } else { out.append(tiles) }
+            lastWasSingle = single
         }
+        return out
     }
 
     /// The hand in plain words.

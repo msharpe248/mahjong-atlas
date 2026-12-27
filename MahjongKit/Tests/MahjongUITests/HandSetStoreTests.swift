@@ -36,6 +36,31 @@ import Testing
         #expect(library.set(pasted.id) == nil)
     }
 
+    @Test func theGamesOwnHandsAreListsToCopyButNotToAdd() {
+        let library = HandSetLibrary(saves: false)
+        // They can be opened by name, and are not among the lists New Game offers.
+        #expect(library.set("australian-sheet")?.hands.count == AustralianScorer.hands.count)
+        #expect(library.set("american-card")?.hands.count == CardDefinition.standard.hands.count)
+        #expect(!library.all.contains { $0.isGamesOwn })
+        // Saving over one changes nothing.
+        var changed = HandSet.australianSheet
+        changed.hands = []
+        library.save(changed)
+        #expect(library.mine.isEmpty && library.set("australian-sheet")?.hands.isEmpty == false)
+        // A copy is the player's own, with a name of its own, and New Game offers it for its game.
+        let copy = library.copy(.australianSheet)
+        #expect(copy.name == "Australian Sheet copy" && !copy.isBuiltIn && !copy.isGamesOwn)
+        #expect(library.all.contains { $0.id == copy.id })
+        #expect(copy.count(for: .australian) == AustralianScorer.hands.count && copy.count(for: .british) == 0)
+        var pick = HandPick()
+        pick.order = [copy.id, HandPick.own]
+        pick.ownOn = false
+        let choice = pick.choice(from: library.all, rules: .australian)
+        #expect(choice?.sets.map(\.id) == [copy.id] && choice?.ownHandsAfter == nil)
+        // A list of the same name as one of the games' own gets another.
+        #expect(library.freeName("American Card") == "American Card 2")
+    }
+
     @Test func aChoiceOfSetsIsRememberedForEachSetOfRules() {
         let s = settings()
         #expect(s.handPick(for: .australian).isUsual)

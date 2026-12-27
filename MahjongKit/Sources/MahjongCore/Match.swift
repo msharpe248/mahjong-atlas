@@ -19,7 +19,7 @@ public struct MatchConfig: Codable, Sendable, Equatable {
     /// Vietnamese: the sets of jokers in play and what the extras are worth. Nil is the
     /// Classic game with the usual values.
     public var vietnamese: VietnameseSetup?
-    /// The hand sets added to the game, in order, and where the game's own hands sit among
+    /// The hand lists added to the game, in order, and where the game's own hands sit among
     /// them. Nil is the game as it comes.
     public var addedHands: HandChoice?
     /// Australian: hands score their own values, and a hand with none of its own scores this.

@@ -262,8 +262,8 @@ struct ScoringRow: Identifiable {
         let points = "Points"
         if let plain {
             var rows = [
-                ScoringRow("Mahjong", "its value", group: points, "Going out scores what the hand is worth: the amount its set gives, shown beside each hand below. A hand no set gives a value to, the Basic Hand among them, scores \(plain)."),
-                ScoringRow("Fishing", "its value", group: points, "For being one tile from a hand on the sheet when the hand ends: what that hand gives for fishing, or two fifths of its value if its set does not say. One tile from several, you score for the dearest."),
+                ScoringRow("Mahjong", "its value", group: points, "Going out scores what the hand is worth: the amount its list gives, shown beside each hand below. A hand no list gives a value to, the Basic Hand among them, scores \(plain)."),
+                ScoringRow("Fishing", "its value", group: points, "For being one tile from a hand on the sheet when the hand ends: what that hand gives for fishing, or two fifths of its value if its list does not say. One tile from several, you score for the dearest."),
                 ScoringRow("With sets claimed", "less", group: points, "Some hands are worth less when a set was taken from a discard on the way: the smaller amount is shown after the larger."),
             ]
             for hand in sheet {

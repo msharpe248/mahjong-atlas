@@ -207,7 +207,7 @@ struct HomeView: View {
                         HomeButton(title: "Winning Hands", subtitle: "Every scoring pattern and the American card", icon: "list.star") {
                             app.sheet = .reference
                         }
-                        HomeButton(title: "Hand Sets", subtitle: "Add hands to a game, or make your own", icon: "square.stack.3d.up.fill") {
+                        HomeButton(title: "Hand Lists", subtitle: "Add hands to a game, or make your own", icon: "square.stack.3d.up.fill") {
                             app.sheet = .handSets
                         }
                         HomeButton(title: "Tile Guide", subtitle: "What every tile is called", icon: "character.book.closed.fill") {
@@ -271,7 +271,7 @@ struct NewGameView: View {
     @Environment(AppModel.self) private var app
     @State private var config = MatchConfig(rules: .chinese)
     @State private var loaded = false
-    /// The hand sets chosen for the rules showing. Each set of rules remembers its own.
+    /// The hand lists chosen for the rules showing. Each set of rules remembers its own.
     @State private var pick = HandPick()
 
     /// Australian: whether hands score their own values, and what a hand with none scores.
@@ -385,11 +385,11 @@ struct NewGameView: View {
             Section {
                 NewGameHands(pick: $pick, rules: config.rules)
             } header: {
-                Text("Hand sets")
+                Text("Hand lists")
             } footer: {
                 Text(config.rules.playsFromASheet
-                     ? "A hand set adds hands to the game. Where two hands have the same name or the same tiles, the one higher in this list is used."
-                     : "A hand set adds hands to the game: each is a complete hand worth a fixed amount. Where two sets have the same hand, the higher one's is used.")
+                     ? "A hand list adds hands to the game. Where two hands have the same name or the same tiles, the one higher up here is used."
+                     : "A hand list adds hands to the game: each is a complete hand worth a fixed amount. Where two lists have the same hand, the higher one's is used.")
             }
             Section {
                 Picker("Hands", selection: $config.hands) {
@@ -466,7 +466,7 @@ struct NewGameView: View {
             }
         }
         .onChange(of: config.rules) { old, new in
-            // Each set of rules keeps its own choice of hand sets.
+            // Each set of rules keeps its own choice of hand lists.
             guard loaded else { return }
             remember(pick, for: old)
             pick = remembered(for: new)

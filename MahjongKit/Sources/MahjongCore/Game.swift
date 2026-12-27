@@ -130,7 +130,7 @@ public struct Game: Codable, Sendable {
     /// which they cannot use again. The match fills it in when it deals.
     public var crossedOff: [[Int]]?
     public func crossed(_ seat: Seat) -> Set<Int> { Set(crossedOff?[seat] ?? []) }
-    /// The hands added to this game from hand sets, in order, and where the game's own hands
+    /// The hands added to this game from hand lists, in order, and where the game's own hands
     /// sit among them. Nil is the game as it comes.
     public private(set) var handChoice: HandChoice?
     /// Australian: hands score their own values, and a hand with none of its own scores this.

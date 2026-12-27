@@ -83,7 +83,7 @@ public struct BestHand: Codable, Sendable, Identifiable, Equatable {
     public var sheet: HandSheet
     /// Who threw the winning tile, if anyone did.
     public var from: String?
-    /// The game had hand sets added, or scored hands at values of the player's choosing: such
+    /// The game had hand lists added, or scored hands at values of the player's choosing: such
     /// hands are kept apart from the rest.
     public var withSets: Bool?
 
@@ -138,7 +138,7 @@ public final class AppSettings {
         var config = MatchConfig(rules: .chinese)
         var stats: [String: RuleStats] = [:]
         var best: [String: [BestHand]] = [:]
-        /// The hand sets chosen for each set of rules, by `RuleSet.rawValue`.
+        /// The hand lists chosen for each set of rules, by `RuleSet.rawValue`.
         var handPicks: [String: HandPick] = [:]
 
         init() {}
@@ -222,7 +222,7 @@ public final class AppSettings {
     /// The set-up used for the most recent match, offered again next time.
     public var config: MatchConfig { get { stored.config } set { stored.config = newValue; save() } }
 
-    /// The hand sets last chosen for `rules`.
+    /// The hand lists last chosen for `rules`.
     public func handPick(for rules: RuleSet) -> HandPick { stored.handPicks[rules.rawValue] ?? HandPick() }
 
     public func setHandPick(_ pick: HandPick, for rules: RuleSet) {
@@ -230,7 +230,7 @@ public final class AppSettings {
         save()
     }
 
-    /// Games with hand sets added are counted apart from the rest, under their own heading:
+    /// Games with hand lists added are counted apart from the rest, under their own heading:
     /// their hands are worth whatever the sets say, which would swamp the others.
     private static func key(_ rules: RuleSet, _ withSets: Bool) -> String { rules.rawValue + (withSets ? "+sets" : "") }
 

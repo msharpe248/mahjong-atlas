@@ -50,12 +50,13 @@ can be taken back from the table (`DemoScenes`), `--pause-at <n>` stops `--autop
 that many tiles have been discarded, `--hand <name>|nearest` opens a hand in the
 closest-hands strip laid out with your tiles, and `--aim <name>|nearest` aims for one once
 `--pause-at` has stopped the coach. A `--demo` match is never saved and does not count towards the statistics.
-For hand sets: `--sets <id>,<id>` adds sets to a demo, highest first, with `own` for the game's own
-hands (left out if it is not named; the built-in set is `thompson-maloney`), `--values <n>` scores
-an Australian demo's hands at their own values with `n` for a hand that has none, `--fresh-sets`
-starts with no sets of the player's own and saves none (a `--demo` does the same), `--sample-set`
-adds a small one (`sample-set`), and with `--sheet handSets`, `--open-set <id>|sample` opens a set and
-`--open-hand <n>` its nth hand in the editor.
+For hand lists (the options keep the code's word for one, a set): `--sets <id>,<id>` adds lists to a
+demo, highest first, with `own` for the game's own hands (left out if it is not named; the built-in
+list is `thompson-maloney`), `--values <n>` scores an Australian demo's hands at their own values
+with `n` for a hand that has none, `--fresh-sets` starts with no lists of the player's own and saves
+none (a `--demo` does the same), `--sample-set` adds a small one (`sample-set`), and with
+`--sheet handSets`, `--open-set <id>|sample` opens a list (`australian-sheet` and `american-card`
+are the games' own) and `--open-hand <n>` its nth hand.
 
 On the Mac, give each option that takes a value its value straight after it and put the options
 that take none last (`--demo australian --seed 11 --hand nearest --mute`): AppKit reads a word left
@@ -144,7 +145,7 @@ ways up.
   to a set and never a kong or the pair. A joker on the table can be taken back
   (`Action.recoverJoker`), and a player one tile away is marked as fishing (`Game.calling`).
 - `AustralianScorer` reads hands against a sheet: the Basic Hand and 47 special hands
-  (`AustralianScorer.hands`), and whatever hand sets add to it (see Hand sets below). Each hand is written as parts (a pung of any wind, a chow in the first
+  (`AustralianScorer.hands`), and whatever hand lists add to it (see Hand lists below). Each hand is written as parts (a pung of any wind, a chow in the first
   suit, a run mixed between the suits) and each part as the tile groups that would fill it. One
   search matches a player's tiles to the parts; allowed to leave parts unfinished, the same search
   counts how far away a hand is, for the computer players and the helper. A hand says what may be
@@ -178,9 +179,9 @@ ways up.
 The built-in American card is original to this project. It follows the familiar layout of
 American cards but does not reproduce any published card.
 
-## Hand sets
+## Hand lists
 
-A hand set is a named list of hands that can be added to any game in New Game. The player's own
+A hand list is a named list of hands that can be added to any game in New Game. The player's own
 are kept on the device (`HandSetLibrary`); one comes with the game (`HandSet.thompsonMaloney`, 81
 hands, in `BuiltInSets.swift`).
 
@@ -195,12 +196,16 @@ hands, in `BuiltInSets.swift`).
   out with a player's tiles and the computer players' aim all work for an added hand as they do
   for one the game came with. For the American game the same pattern is listed as card variants
   (`HandPattern.cardVariants`) and joins the card.
-- **A set is text too** (`HandSet.text`, `HandSet(text:)`): `Hand:`, `Tiles:`, `Play:`, `Score <rules>:`
-  and `Note:` lines under a `Mahjong Atlas hand set` heading. That is how sets are passed
+- **A list is text too** (`HandSet.text`, `HandSet(text:)`): `Hand:`, `Tiles:`, `Play:`, `Score <rules>:`
+  and `Note:` lines under a `Mahjong Atlas hand list` heading. That is how lists are passed
   between players; nothing is sent by the app.
-- **`HandChoice`** is the sets chosen for one game, in order, with the place of the game's own
+- **The lists the game comes with** are in `BuiltInSets.swift`: `HandSet.builtIn` (Thompson &
+  Maloney), which New Game offers, and `HandSet.gamesOwn` (the Australian sheet and the American
+  card written as lists), which are only there to read and copy. The tests check that each of
+  those two is the same tiles as the game's own hands.
+- **`HandChoice`** is the lists chosen for one game, in order, with the place of the game's own
   hands among them. It travels in `MatchConfig` and `Game`, so a match keeps the hands it began
-  with. `HandChoice.played(rules:own:)` merges the sets into one sheet, and `playedCard()` into
+  with. `HandChoice.played(rules:own:)` merges the lists into one sheet, and `playedCard()` into
   one American card: a hand gives way to one above it with the same name or the same tiles.
   "The same tiles" is `AustralianScorer.sameTiles`, which deals hands of each and tries them
   against the other; on the card the variants are compared exactly.
