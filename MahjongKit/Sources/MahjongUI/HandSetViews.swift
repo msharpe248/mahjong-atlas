@@ -303,6 +303,14 @@ struct HandSetDetailView: View {
             Section {
                 ForEach(set.hands) { hand in
                     RowLink { opened = hand.id } label: { SetHandRow(hand: hand) }
+                        .contextMenu {
+                            if mine {
+                                let at = set.hands.firstIndex { $0.id == hand.id } ?? 0
+                                Button("Move Up") { change(set) { $0.hands.swapAt(at, at - 1) } }.disabled(at == 0)
+                                Button("Move Down") { change(set) { $0.hands.swapAt(at, at + 1) } }.disabled(at >= set.hands.count - 1)
+                                Button("Delete Hand", role: .destructive) { change(set) { $0.hands.removeAll { $0.id == hand.id } } }
+                            }
+                        }
                         .accessibilityIdentifier("list-hand-\(hand.name)")
                 }
                 .onDelete(perform: mine ? { offsets in change(set) { $0.hands.remove(atOffsets: offsets) } } : nil)
@@ -319,7 +327,7 @@ struct HandSetDetailView: View {
                 Text("\(set.hands.count) hand\(set.hands.count == 1 ? "" : "s")")
             } footer: {
                 if mine && set.hands.count > 1 {
-                    Text("Each hand is shown with an example in tiles: one of the hands that would make it. The order here is the order on the sheet. It also settles which of two hands in this list a finished hand is counted as, when both are worth the same.")
+                    Text("Each hand is shown with an example in tiles: one of the hands that would make it. Open a hand to change it or delete it; press and hold one, or right-click it on a Mac, to move it or delete it. The order here is the order on the sheet. It also settles which of two hands in this list a finished hand is counted as, when both are worth the same.")
                 } else if !set.hands.isEmpty {
                     Text("Each hand is shown with an example in tiles: one of the hands that would make it. Press a hand for more examples and its parts.")
                 }

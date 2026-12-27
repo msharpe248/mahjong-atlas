@@ -1266,6 +1266,47 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testAHandCanBeTakenOutOfAList() {
+        let app = launch("--sheet", "handSets", "--fresh-sets")
+        XCTAssertTrue(app.buttons["new-set"].waitForExistence(timeout: 10))
+        sleep(1)
+        reveal(app, app.buttons["new-set"])
+        app.buttons["new-set"].tap()
+        XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10))
+        // A hand added and left with nothing in it is not kept.
+        app.buttons["add-hand"].tap()
+        XCTAssertTrue(app.textFields["hand-name"].waitForExistence(timeout: 10))
+        sleep(1)
+        back(app)
+        XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10))
+        sleep(1)
+        XCTAssertFalse(item(app, "list-hand-").exists, "A hand left empty should not be kept")
+        // One with a name is kept, and can be deleted from its own screen.
+        app.buttons["add-hand"].tap()
+        let name = app.textFields["hand-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Mistake")
+        sleep(1)
+        back(app)
+        let row = item(app, "list-hand-Mistake")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "A named hand is kept")
+        sleep(1)
+        row.tap()
+        let delete = item(app, "delete-hand")
+        for _ in 0..<12 where !(delete.exists && delete.isHittable) { app.swipeUp() }
+        XCTAssertTrue(delete.exists, "A hand's screen ends with a way to delete it")
+        attach(app, "delete-hand")
+        delete.tap()
+        let confirm = app.buttons["Delete"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5), "Deleting asks first")
+        confirm.tap()
+        XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10), "Deleting returns to the list")
+        sleep(1)
+        XCTAssertFalse(row.exists, "The hand is gone from the list")
+    }
+
+    @MainActor
     func testAListPastedAsTextJoinsTheLibrary() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
         XCTAssertTrue(app.buttons["paste-set"].waitForExistence(timeout: 10))

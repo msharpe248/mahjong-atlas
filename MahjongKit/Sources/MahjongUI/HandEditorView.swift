@@ -11,6 +11,8 @@ struct HandEditorView: View {
     /// Which example of the hand is showing, for each way of making it.
     @State private var seed: UInt64 = 1
     @State private var editing: PartTarget?
+    @State private var deleting = false
+    @Environment(\.dismiss) private var dismiss
 
     /// Which ways of making the hand have their text showing.
     @State private var textShown: Set<Int> = []
@@ -30,6 +32,12 @@ struct HandEditorView: View {
     private func change(_ body: (inout SetHand) -> Void) {
         guard var set = app.handSets.set(setID), let at = set.hands.firstIndex(where: { $0.id == handID }) else { return }
         body(&set.hands[at])
+        app.handSets.save(set)
+    }
+
+    private func remove() {
+        guard var set = app.handSets.set(setID), !set.isBuiltIn else { return }
+        set.hands.removeAll { $0.id == handID }
         app.handSets.save(set)
     }
 
@@ -89,10 +97,26 @@ struct HandEditorView: View {
                           prompt: Text("Shown on the sheet in place of the description"), axis: .vertical)
                     .labelsHidden()
             }
+            Section {
+                Button(role: .destructive) { deleting = true } label: { Label("Delete This Hand", systemImage: "trash") }
+                    .accessibilityIdentifier("delete-hand")
+            }
         }
         .formStyle(.grouped)
         // Scrolling puts the keyboard away, so that the rest of the hand can be seen.
         .scrollDismissesKeyboard(.immediately)
+        .confirmationDialog(hand.name.isEmpty ? "Delete this hand?" : "Delete “\(hand.name)”?", isPresented: $deleting, titleVisibility: .visible) {
+            Button("Delete", role: .destructive) {
+                remove()
+                dismiss()
+            }
+        } message: {
+            Text("It will be taken out of the list. A game already started with it keeps it.")
+        }
+        .onDisappear {
+            // A hand that was added and left with nothing in it is not kept.
+            if let left = self.hand, left.isUntouched { remove() }
+        }
         .navigationTitle(hand.name.isEmpty ? "New Hand" : hand.name)
         .onAppear {
             // A launch option can open the screen on one of the hand's parts, or on a new one.
@@ -712,5 +736,13 @@ struct FlowRow: Layout {
             x += size.width + spacing
             row = max(row, size.height)
         }
+    }
+}
+
+extension SetHand {
+    /// A hand just added, with nothing yet said about it: no name, no tiles, no worth, no note.
+    var isUntouched: Bool {
+        name.trimmingCharacters(in: .whitespaces).isEmpty && tiles.allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty }
+            && scores.isEmpty && note.isEmpty
     }
 }

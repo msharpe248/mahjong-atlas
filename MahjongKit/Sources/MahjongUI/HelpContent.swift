@@ -907,6 +907,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "A tile that is settled, such as the East wind or the 5 of Dots, is drawn as itself. One that is still open is drawn with a broken line inside it: a question mark where any number will do, or the number where it is given, and the suit underneath.",
                 "Press a part to change it or take it out. Press and hold it, or right-click it on a Mac, to move it earlier or later.",
                 "As you build, an example of the whole hand is shown in real tiles, and Another shows a different one.",
+                "To take a hand out of a list, open it and choose Delete This Hand at the foot of the screen, or press and hold it in the list (right-click on a Mac) and choose Delete Hand. A hand you add and leave without a name, tiles or worth is not kept.",
             ], bullets: [
                 "Which tile a pair, pung or kong may be: one press for any tile, any numbered tile, any 1 or 9, any wind, any dragon, or any wind or dragon. Or choose more closely: a suit, then the numbers, then the winds and dragons beside them.",
                 "Any suit means the part may be in any of the three, whatever the other parts are in. None leaves numbered tiles out of the part.",
