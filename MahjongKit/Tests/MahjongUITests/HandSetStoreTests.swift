@@ -114,6 +114,19 @@ import Testing
             guard case .success(let back) = draft.item else { Issue.record("\(text) did not come back from the form"); continue }
             #expect(HandPattern(items: [back]).text == HandPattern(items: [item]).text, "\(text)")
         }
+        // Where numbers are typed, nothing means every number, and so do the words for it.
+        let every = (1...9).map(HandPattern.Rank.number)
+        for typed in ["", "  ", "all", "All", "any", "every number", "1-9"] {
+            #expect(HandPattern.ranks(from: typed) == every, "“\(typed)”")
+        }
+        #expect(HandPattern.ranks(from: "all 12") == nil && HandPattern.ranks(from: "wibble") == nil)
+        var anyChow = PartDraft()
+        anyChow.shape = .chow
+        anyChow.chowNumbers = "any"
+        guard case .success(let chow) = anyChow.item else { Issue.record("a chow of any numbers is a part"); return }
+        anyChow.chowNumbers = ""
+        guard case .success(let plain) = anyChow.item else { Issue.record("a chow with no numbers given is a part"); return }
+        #expect(HandPattern(items: [chow]).text == HandPattern(items: [plain]).text)
         // An empty form says what is missing; so does a chow of numbers not in a row.
         var draft = PartDraft()
         if case .success = draft.item { Issue.record("a pung of nothing is not a part") }

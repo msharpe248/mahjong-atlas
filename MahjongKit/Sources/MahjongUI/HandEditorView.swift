@@ -523,7 +523,7 @@ struct PartDraft: Equatable {
             return .success(.choice(count: count, different: different && shape != .pung, kind: shape.kind ?? .pung, of: terms))
         case .chow:
             guard let ranks = HandPattern.ranks(from: chowNumbers) else { return fail("The chow's numbers are three in a row, such as 123, or nothing for any three.") }
-            let three = chowNumbers.trimmingCharacters(in: .whitespaces).isEmpty ? [] : ranks
+            let three = HandPattern.meansEveryNumber(chowNumbers) ? [] : ranks
             guard three.isEmpty || three.count == 3 else { return fail("A chow is three numbers in a row.") }
             return .success(.chow(count: count, ranks: three, suits: suit.ref.map { [$0] } ?? []))
         case .run:
@@ -604,7 +604,7 @@ struct PartEditorView: View {
                     }
                     Section {
                         HStack {
-                            TextField(listed ? "1-9, or 2 4 4 6" : "all, or 2-8, or 1 9", text: $numbers)
+                            TextField("Numbers", text: $numbers, prompt: Text(listed ? "1-9, or 2 4 4 6" : "all, or 2-8, or 1 9"))
                                 .autocorrectionDisabled()
                                 #if os(iOS)
                                 .textInputAutocapitalization(.never)
@@ -619,7 +619,7 @@ struct PartEditorView: View {
                         }
                         Button("Add These Numbers") {
                             guard let ranks = HandPattern.ranks(from: numbers), let suit = tileSuit.ref else {
-                                numbersProblem = "Numbers are 1 to 9: 1-9, 2 4 6, odd, even, or x and x+1 for numbers that go together."
+                                numbersProblem = "Numbers are 1 to 9: all, 1-9, 2 4 6, odd, even, or x and x+1 for numbers that go together."
                                 return
                             }
                             numbersProblem = nil
@@ -649,7 +649,7 @@ struct PartEditorView: View {
                         switch draft.shape {
                         case .chow:
                             Picker("Suit", selection: $draft.suit) { ForEach(PartDraft.SuitChoice.allCases) { Text($0.title).tag($0) } }
-                            TextField("Numbers: empty for any three, or 123", text: $draft.chowNumbers)
+                            TextField("Numbers", text: $draft.chowNumbers, prompt: Text("any three, or 123"))
                                 .autocorrectionDisabled()
                         case .run:
                             Stepper("How long: \(draft.length)", value: $draft.length, in: 2...9)
@@ -658,7 +658,7 @@ struct PartEditorView: View {
                             Picker("First suit", selection: $draft.suit) { ForEach(PartDraft.SuitChoice.allCases) { Text($0.title).tag($0) } }
                             Picker("Second suit", selection: $draft.secondSuit) { ForEach(PartDraft.SuitChoice.allCases) { Text($0.title).tag($0) } }
                         case .mixedRun:
-                            TextField("Numbers, such as 1-7", text: $draft.runNumbers)
+                            TextField("Numbers", text: $draft.runNumbers, prompt: Text("such as 1-7"))
                                 .autocorrectionDisabled()
                         default:
                             EmptyView()

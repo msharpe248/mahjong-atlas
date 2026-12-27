@@ -446,11 +446,17 @@ public struct HandPattern: Sendable, Hashable {
 
     // MARK: For an editor
 
+    /// Whether what was typed where numbers go means every number: nothing at all, or a word
+    /// for it such as `all` or `any`.
+    public static func meansEveryNumber(_ text: String) -> Bool {
+        words(text.replacingOccurrences(of: ",", with: " ")).allSatisfy { ["all", "any", "every", "number", "numbers"].contains($0.lowercased()) }
+    }
+
     /// The numbers a few typed words stand for (`1-9`, `2 4 6`, `odd`, `x x+1`), or nil if any
-    /// of them is not a number. Nothing typed is every number, 1 to 9.
+    /// of them is not a number. Nothing typed, or `all`, is every number, 1 to 9.
     public static func ranks(from text: String) -> [Rank]? {
         let all = words(text.replacingOccurrences(of: ",", with: " "))
-        guard !all.isEmpty else { return (1...9).map(Rank.number) }
+        guard !meansEveryNumber(text) else { return (1...9).map(Rank.number) }
         var out: [Rank] = []
         for w in all {
             guard let some = ranks(w) else { return nil }
