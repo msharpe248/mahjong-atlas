@@ -398,6 +398,7 @@ private struct SetHandRow: View {
                     Text("and \(more) more way\(more == 1 ? "" : "s")").font(.caption).foregroundStyle(.tertiary)
                 }
                 Text(hand.note.isEmpty ? hand.words : hand.note).font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 Text(hand.play.title + (hand.fromTheWall ? " · the last tile from the wall" : ""))
                     .font(.caption).foregroundStyle(.tertiary)
             }

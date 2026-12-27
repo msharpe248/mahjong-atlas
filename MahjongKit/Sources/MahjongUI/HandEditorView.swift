@@ -265,6 +265,31 @@ struct HandReadView: View {
     }
 }
 
+/// The room a row of example tiles takes: as wide as it is given, and as tall as the tiles
+/// that fit in that width turn out to be. The height follows from the width in one step, so a
+/// list can size its rows around it.
+private struct ExampleSpace: Layout {
+    /// How many tiles there are, and how many tile widths the row is with its gaps.
+    var count: CGFloat
+    var units: CGFloat
+    /// The widest a tile is drawn, where there is room to spare.
+    var widest: CGFloat
+
+    func tile(in width: CGFloat) -> CGFloat { min(widest, max(12, (width - count) / units)) }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let offered = proposal.width.flatMap { $0.isFinite && $0 > 0 ? $0 : nil }
+        let tile = offered.map(tile(in:)) ?? widest
+        return CGSize(width: offered ?? tile * units + count, height: TileView.height(for: tile) + 1)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        for view in subviews {
+            view.place(at: bounds.origin, anchor: .topLeading, proposal: ProposedViewSize(bounds.size))
+        }
+    }
+}
+
 /// A hand's example laid out in tiles, as wide as there is room for.
 struct HandExample: View {
     @Environment(AppModel.self) private var app
@@ -277,19 +302,12 @@ struct HandExample: View {
         if let groups = hand.example(seed: seed) {
             let count = CGFloat(groups.reduce(0) { $0 + $1.count })
             // Tiles a point apart within a part, and three tenths of a tile between parts.
-            let gaps = CGFloat(max(groups.count - 1, 0)) * 0.3
-            // As tall as the tiles turn out to be: the row is as wide as there is room for,
-            // up to the widest a tile may be, and the height follows from that.
-            Color.clear
-                .aspectRatio((count + gaps) / 1.38, contentMode: .fit)
-                .frame(maxHeight: TileView.height(for: widest) + 1)
-                .overlay(alignment: .topLeading) {
-                    GeometryReader { geo in
-                        let width = min(widest, max(12, (geo.size.width - count) / (count + gaps)))
-                        TileRow(faces: groups, width: width, style: app.tileStyle)
-                    }
+            let space = ExampleSpace(count: count, units: count + CGFloat(max(groups.count - 1, 0)) * 0.3, widest: widest)
+            space {
+                GeometryReader { geo in
+                    TileRow(faces: groups, width: space.tile(in: geo.size.width), style: app.tileStyle)
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
+            }
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Example: " + groups.map { $0.map { $0.name() }.joined(separator: ", ") }.joined(separator: "; "))
             .accessibilityIdentifier("hand-example")

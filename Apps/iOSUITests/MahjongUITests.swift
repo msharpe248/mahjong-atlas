@@ -1024,6 +1024,18 @@ final class MahjongUITests: XCTestCase {
         }
     }
 
+    /// Presses the back button of the screen on top. On a narrow screen it is not in a
+    /// navigation bar, so it is found by what it is called.
+    @MainActor
+    private func back(_ app: XCUIApplication) {
+        let buttons = app.buttons.matching(identifier: "BackButton").allElementsBoundByIndex
+        guard let button = buttons.last(where: { $0.exists && $0.isHittable }) else {
+            XCTFail("No back button to press")
+            return
+        }
+        button.tap()
+    }
+
     @MainActor
     func testHandListsShowTheListTheGameComesWithAndCopyIt() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
@@ -1073,7 +1085,7 @@ final class MahjongUITests: XCTestCase {
         app.terminate()
         // The American card, and a copy of it that can be changed.
         app = launch("--sheet", "handSets", "--fresh-sets", "--open-set", "american-card")
-        XCTAssertTrue(app.staticTexts["Evens 1"].waitForExistence(timeout: 10), "The American card opens as a list of its lines")
+        XCTAssertTrue(app.staticTexts["2027 1"].waitForExistence(timeout: 10), "The American card opens as a list of its lines")
         XCTAssertTrue(item(app, "hand-example").exists)
         attach(app, "american-card-as-a-list")
         let copy = app.buttons["copy-set"]
@@ -1097,7 +1109,7 @@ final class MahjongUITests: XCTestCase {
         var name = app.textFields["hand-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10), "Adding a hand opens it")
         // Back in the list, the hand is a row that opens it again.
-        app.navigationBars.buttons.firstMatch.tap()
+        back(app)
         let row = item(app, "list-hand-")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "The new hand is in the list")
         sleep(1)
@@ -1232,7 +1244,7 @@ final class MahjongUITests: XCTestCase {
         // And back out, a screen at a time, to New Game.
         for _ in 0..<3 {
             sleep(1)
-            app.navigationBars.buttons.firstMatch.tap()
+            back(app)
         }
         XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 10), "Going back three times returns to New Game")
     }
