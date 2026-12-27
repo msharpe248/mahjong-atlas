@@ -109,7 +109,7 @@ struct HandSetsView: View {
         Form {
             Section {
                 ForEach(HandSet.builtIn) { set in
-                    NavigationLink(value: set.id) { HandSetRow(set: set) }
+                    RowLink { opened = set.id } label: { HandSetRow(set: set) }
                 }
             } header: {
                 Text("With the game")
@@ -118,7 +118,7 @@ struct HandSetsView: View {
             }
             Section {
                 ForEach(HandSet.gamesOwn) { set in
-                    NavigationLink(value: set.id) { HandSetRow(set: set) }
+                    RowLink { opened = set.id } label: { HandSetRow(set: set) }
                 }
             } header: {
                 Text("The games' own hands")
@@ -131,7 +131,7 @@ struct HandSetsView: View {
                         .foregroundStyle(.secondary)
                 }
                 ForEach(library.mine) { set in
-                    NavigationLink(value: set.id) { HandSetRow(set: set) }
+                    RowLink { opened = set.id } label: { HandSetRow(set: set) }
                 }
                 .onDelete { offsets in
                     for id in offsets.map({ library.mine[$0].id }) { library.remove(id) }
@@ -148,7 +148,8 @@ struct HandSetsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Hand Lists")
-        .navigationDestination(for: String.self) { HandSetDetailView(id: $0) }
+        // Every screen below this one is opened the same way, by naming it here. A row that
+        // pushed a value of its own would be put beneath a screen opened like this, not on it.
         .navigationDestination(item: $opened) { HandSetDetailView(id: $0) }
         .sheet(isPresented: $pasting) {
             PasteSetView { opened = $0 }
@@ -161,6 +162,27 @@ struct HandSetsView: View {
                 opened = id
             }
         }
+    }
+}
+
+/// A row that opens another screen when pressed, with the arrow such a row has.
+private struct RowLink<Label: View>: View {
+    var action: () -> Void
+    @ViewBuilder var label: Label
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 8) {
+                label
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
+                    .accessibilityHidden(true)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
     }
 }
 
@@ -280,7 +302,7 @@ struct HandSetDetailView: View {
             }
             Section {
                 ForEach(set.hands) { hand in
-                    NavigationLink(value: hand.id) { SetHandRow(hand: hand) }
+                    RowLink { opened = hand.id } label: { SetHandRow(hand: hand) }
                         .accessibilityIdentifier("list-hand-\(hand.name)")
                 }
                 .onDelete(perform: mine ? { offsets in change(set) { $0.hands.remove(atOffsets: offsets) } } : nil)
@@ -329,7 +351,6 @@ struct HandSetDetailView: View {
         .formStyle(.grouped)
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle(set.name)
-        .navigationDestination(for: UUID.self) { HandEditorView(setID: id, handID: $0) }
         .navigationDestination(item: $opened) { HandEditorView(setID: id, handID: $0) }
         .navigationDestination(item: $copiedTo) { HandSetDetailView(id: $0) }
         .onAppear {
@@ -393,6 +414,7 @@ private struct SetHandRow: View {
         }
         let values = Set(scored.map(\.1.value))
         if values.count == 1, let v = values.first, scored.count > 1 { return "\(v) in \(scored.count) games" }
+        if scored.count == 1, scored[0].0 == .australian, scored[0].1.value == 0 { return "No value of its own" }
         return scored.map { "\($0.0.title) \(amount($0.0, $0.1))" }.joined(separator: "\n")
     }
 }

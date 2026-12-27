@@ -1059,7 +1059,9 @@ final class MahjongUITests: XCTestCase {
         attach(app, "australian-sheet-as-a-list")
         // A hand of it opens to be read, with another example to ask for.
         sleep(1)
-        app.staticTexts["Wriggly Snake"].tap()
+        let snake = item(app, "list-hand-Wriggly Snake")
+        reveal(app, snake)
+        snake.tap()
         let another = app.buttons["another-example-0"]
         XCTAssertTrue(another.waitForExistence(timeout: 10), "A hand of a built-in list opens with its examples")
         XCTAssertFalse(app.textFields["hand-name"].exists, "and cannot be changed")
@@ -1088,11 +1090,20 @@ final class MahjongUITests: XCTestCase {
         XCTAssertTrue(app.buttons["new-set"].waitForExistence(timeout: 10))
         // Let the sheet finish coming up: a press while it is still moving can be lost.
         sleep(1)
+        reveal(app, app.buttons["new-set"])
         app.buttons["new-set"].tap()
         XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10), "A new list opens ready for hands")
         app.buttons["add-hand"].tap()
-        let name = app.textFields["hand-name"]
+        var name = app.textFields["hand-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10), "Adding a hand opens it")
+        // Back in the list, the hand is a row that opens it again.
+        app.navigationBars.buttons.firstMatch.tap()
+        let row = item(app, "list-hand-")
+        XCTAssertTrue(row.waitForExistence(timeout: 10), "The new hand is in the list")
+        sleep(1)
+        row.tap()
+        name = app.textFields["hand-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "Pressing a hand in a list that was just made opens it")
         XCTAssertTrue(item(app, "hand-problem").exists, "A hand with nothing in it says what it lacks")
         name.tap()
         name.typeText("Windy Ones")
@@ -1200,6 +1211,30 @@ final class MahjongUITests: XCTestCase {
         app.buttons["Deal"].tap()
         XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10), "Deal should start the game")
         attach(app, "australian-with-set-table")
+    }
+
+    @MainActor
+    func testHandListsOpenFromNewGameDownToAHand() {
+        let app = launch("--sheet", "newGame", "--rules", "australian", "--fresh-sets")
+        XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 5))
+        let manage = item(app, "manage-hand-sets")
+        reveal(app, manage)
+        manage.tap()
+        let list = app.staticTexts["Thompson & Maloney"]
+        XCTAssertTrue(list.waitForExistence(timeout: 10), "New Game leads to Hand Lists")
+        sleep(1)
+        list.tap()
+        let hand = item(app, "list-hand-Unique Wonder")
+        XCTAssertTrue(hand.waitForExistence(timeout: 10), "A list opens from there")
+        sleep(1)
+        hand.tap()
+        XCTAssertTrue(app.buttons["another-example-0"].waitForExistence(timeout: 10), "and a hand of it opens on top")
+        // And back out, a screen at a time, to New Game.
+        for _ in 0..<3 {
+            sleep(1)
+            app.navigationBars.buttons.firstMatch.tap()
+        }
+        XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 10), "Going back three times returns to New Game")
     }
 
     @MainActor
