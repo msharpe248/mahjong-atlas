@@ -8,12 +8,23 @@ private func row(_ name: String, _ value: Int, wall: Bool = false, _ tiles: Stri
     (name, tiles, .concealed, value, false, wall)
 }
 
-/// The hand sets the game comes with. They can be added to a game like any other, and copied,
-/// but not changed.
+/// The hand lists the game comes with. They can be copied, but not changed.
 extension HandSet {
+    /// The lists that can be added to a game like any of the player's own.
     public static let builtIn: [HandSet] = [thompsonMaloney]
 
-    public var isBuiltIn: Bool { HandSet.builtIn.contains { $0.id == id } }
+    /// The hands two of the games are played from, as lists: the Australian sheet and the
+    /// American card. They are there to be read and copied. A game already has its own, so
+    /// these are not offered to be added to one; a copy is.
+    public static let gamesOwn: [HandSet] = [australianSheet, americanCard]
+
+    public var isBuiltIn: Bool { (HandSet.builtIn + HandSet.gamesOwn).contains { $0.id == id } }
+    public var isGamesOwn: Bool { HandSet.gamesOwn.contains { $0.id == id } }
+
+    /// The same hand always has the same identity, so that a list of them does not jump about.
+    fileprivate static func fixedID(_ list: Int, _ index: Int) -> UUID {
+        UUID(uuidString: String(format: "00000000-0000-4000-80%02d-%012d", list, index + 1))!
+    }
 
     /// The special hands of the Western game as Thompson and Maloney list them, written in
     /// this game's own hand language from a public summary of that list. Each is given the
@@ -128,12 +139,106 @@ extension HandSet {
                 RuleSet.british.rawValue: HandValue(value: limit, fishing: limit * 2 / 5, exposed: r.halved ? limit / 2 : nil,
                                                     exposedFishing: r.halved ? limit / 5 : nil),
             ])
-            // The same hand always has the same identity, so that a list of them does not jump about.
-            hand.id = UUID(uuidString: String(format: "00000000-0000-4000-8000-%012d", index + 1))!
+            hand.id = HandSet.fixedID(0, index)
             return hand
         }
         return HandSet(id: "thompson-maloney", name: "Thompson & Maloney",
                        about: "The special hands of the Western game as Patricia Thompson and Betty Maloney list them, with the values they give: 500, 1,000, 1,500 and 2,000. Written for this game from a public summary of the list; the help says how each open point was read.",
                        hands: hands)
     }()
+
+    // MARK: The games' own hands
+
+    /// The sheet the Australian game is played from, hand for hand and in its order. The
+    /// sheet gives no hand a value of its own, so each is marked as having none: it scores
+    /// what every hand scores, or the plain amount where hands score their own values.
+    public static let australianSheet: HandSet = {
+        let own = AustralianScorer.hands
+        let hands = australianSheetAsText.enumerated().map { index, entry -> SetHand in
+            let builtIn = own.indices.contains(index) && own[index].name == entry.name ? own[index] : own.first { $0.name == entry.name }
+            let play: SetHand.Play = switch builtIn?.exposure {
+            case .pungs: .pungs
+            case .basic, .open: .open
+            default: .concealed
+            }
+            var hand = SetHand(name: entry.name, tiles: entry.tiles, play: play,
+                               scores: [RuleSet.australian.rawValue: HandValue(value: 0)], note: builtIn?.text ?? "")
+            hand.id = HandSet.fixedID(1, index)
+            return hand
+        }
+        return HandSet(id: "australian-sheet", name: "Australian Sheet",
+                       about: "The hands the Australian game is played from, as it comes. Copy the list to change a hand, take one off or add your own; then in New Game switch on your copy and switch off the sheet's own hands.",
+                       hands: hands)
+    }()
+
+    /// The card the American game is played from, line for line. The lines of a card have no
+    /// names, so each is called by its part of the card and its place in it.
+    public static let americanCard: HandSet = {
+        var counts: [String: Int] = [:]
+        let lines = CardDefinition.standard.hands
+        let hands = lines.enumerated().map { index, line -> SetHand in
+            counts[line.category, default: 0] += 1
+            var hand = SetHand(name: "\(line.category) \(counts[line.category]!)", tiles: [line.pattern + (line.shift ? " run" : "")],
+                               play: line.concealed ? .concealed : .open,
+                               scores: [RuleSet.american.rawValue: HandValue(value: line.value)], note: line.note)
+            hand.id = HandSet.fixedID(2, index)
+            return hand
+        }
+        return HandSet(id: "american-card", name: "American Card",
+                       about: "The card the American game is played from, as it comes: \(CardDefinition.standard.name). Copy the list to change a line, take one off or add your own; then in New Game switch on your copy and switch off the card's own lines.",
+                       hands: hands)
+    }()
 }
+
+/// The sheet the Australian game comes with, written in the hand language. Each is the same
+/// tiles as the hand built in code, which the tests check.
+let australianSheetAsText: [(name: String, tiles: [String])] = [
+    ("Basic Hand", ["4 pungs A honour, pair A honour", "3 pungs A honour, chow A, pair A honour"]),
+    ("Wriggly Snake", ["1-9 A E S W N, single wind"]),
+    ("Run, Pung and a Pair", ["1-9 A, pung A, pair A"]),
+    ("Dragon's Tail", ["1-9 A, pung wind, pair dragon", "1-9 A, pung dragon, pair wind"]),
+    ("Gates of Heaven", ["pung 1 A, pung 9 A, 2-8 A, single 2-8 A"]),
+    ("Confused Gates", ["pung 1 A, pung 9 B, 2-8 C, single 2-8 C"]),
+    ("Gertie's Garter", ["1-7 A, 1-7 B"]),
+    ("Greta's Garden", ["1-7 A, each honour"]),
+    ("Five Odd Honours", ["1-9 A, 5 different singles honour"]),
+    ("Dragon Pairs", ["1-8 A, red red green green white white"]),
+    ("Chinese Lantern", ["1-7 A, single 1-7 A, pung dragon, pung wind"]),
+    ("Scrambled Eggs", ["mixed run 1-7, mixed run 1-7"]),
+    ("Silk Road", ["mixed run 1-9, pung A, pair A"]),
+    ("Knitting", ["7 knitted pairs A B"]),
+    ("Triple Knitting", ["4 knitted triples, knitted pair"]),
+    ("Potpourri", ["pung number, chow any, knitted triple, mixed chow, knitted pair"]),
+    ("Great Southern Land", ["mixed run 1 7 8 8, mixed run 1 9 9 3, pung S, pung red"]),
+    ("Windy Chows", ["chow A, chow B, chow C, E S W N, single wind"]),
+    ("Anything", ["chow A, chow B, chow C, mixed chow, pair any"]),
+    ("Panda in the Bamboo Grove", ["4 chows bamboo, pair bamboo"]),
+    ("Windy Seas", ["2 chows A, 2 mixed chows, pair wind"]),
+    ("White Poplar", ["3 mixed chows, pung green, pair white"]),
+    ("Apple Blossom", ["3 mixed chows, pung white, pair green"]),
+    ("Running Hot", ["4 mixed chows, pair red"]),
+    ("Running Cold", ["4 mixed chows, pair white"]),
+    ("Running Irish", ["4 mixed chows, pair green"]),
+    ("Teachers", ["3 mixed chows, 5 different singles honour"]),
+    ("Western Command", ["3 pungs any, chow any, pair number"]),
+    ("All Shook Up", ["2 pungs A, 2 chows B, single wind, single dragon"]),
+    ("Crackerjack", ["pung A, pung B, pung C, pung wind, pair dragon"]),
+    ("Feng Shui", ["pung A, pung B, pung C, red green white, pair wind"]),
+    ("Numbers Racket", ["pung x A, pung x B, pung x C, pung honour, pair honour; x 2-8"]),
+    ("Double Numbers", ["pung x A, pung y A, pung x B, pung y B, pair honour"]),
+    ("Chinese Odds", ["4 pungs odd A, pair odd A"]),
+    ("Heads and Tails", ["4 pungs terminal, pair terminal"]),
+    ("Imperial Jade", ["4 pungs 2 3 4 6 8 bamboo green, pair 2 3 4 6 8 bamboo green"]),
+    ("Royal Ruby", ["pung red, 3 pungs 1 5 7 9 bamboo, pair 1 5 7 9 bamboo"]),
+    ("Ruby Jade", ["pung red, pung green, pung 1 5 7 9 bamboo, pung 2 3 4 6 8 bamboo, pair bamboo"]),
+    ("Winds and Dragons", ["4 pungs honour, pair honour"]),
+    ("Four Blessings", ["pung E, pung S, pung W, pung N, pair any"]),
+    ("Three Great Scholars", ["pung red, pung green, pung white, pung number wind, pair any"]),
+    ("Windy Dragons", ["E E S S W W N N, 2 pungs dragon"]),
+    ("Unique Wonder", ["each terminal, each honour, single terminal honour"]),
+    ("Seven Odd Honours", ["pair 2-8 A, pair 2-8 B, pair 2-8 C, each honour, single honour"]),
+    ("All Pair Honours", ["7 different pairs terminal honour"]),
+    ("Heavenly Twins", ["7 different pairs A"]),
+    ("Wheels of Heaven", ["1 1 1 1 dots, 5 different pairs 2-9 dots"]),
+    ("Windfall", ["E S W N, 5 different pairs 2-8 A"]),
+]

@@ -2,59 +2,6 @@ import Foundation
 import Testing
 @testable import MahjongCore
 
-/// The sheet the Australian game comes with, written in the hand language. Each must be the
-/// same tiles as the hand built in code, which is what proves the language can say them all.
-let australianSheetAsText: [(name: String, tiles: [String])] = [
-    ("Basic Hand", ["4 pungs A honour, pair A honour", "3 pungs A honour, chow A, pair A honour"]),
-    ("Wriggly Snake", ["1-9 A E S W N, single wind"]),
-    ("Run, Pung and a Pair", ["1-9 A, pung A, pair A"]),
-    ("Dragon's Tail", ["1-9 A, pung wind, pair dragon", "1-9 A, pung dragon, pair wind"]),
-    ("Gates of Heaven", ["pung 1 A, pung 9 A, 2-8 A, single 2-8 A"]),
-    ("Confused Gates", ["pung 1 A, pung 9 B, 2-8 C, single 2-8 C"]),
-    ("Gertie's Garter", ["1-7 A, 1-7 B"]),
-    ("Greta's Garden", ["1-7 A, each honour"]),
-    ("Five Odd Honours", ["1-9 A, 5 different singles honour"]),
-    ("Dragon Pairs", ["1-8 A, red red green green white white"]),
-    ("Chinese Lantern", ["1-7 A, single 1-7 A, pung dragon, pung wind"]),
-    ("Scrambled Eggs", ["mixed run 1-7, mixed run 1-7"]),
-    ("Silk Road", ["mixed run 1-9, pung A, pair A"]),
-    ("Knitting", ["7 knitted pairs A B"]),
-    ("Triple Knitting", ["4 knitted triples, knitted pair"]),
-    ("Potpourri", ["pung number, chow any, knitted triple, mixed chow, knitted pair"]),
-    ("Great Southern Land", ["mixed run 1 7 8 8, mixed run 1 9 9 3, pung S, pung red"]),
-    ("Windy Chows", ["chow A, chow B, chow C, E S W N, single wind"]),
-    ("Anything", ["chow A, chow B, chow C, mixed chow, pair any"]),
-    ("Panda in the Bamboo Grove", ["4 chows bamboo, pair bamboo"]),
-    ("Windy Seas", ["2 chows A, 2 mixed chows, pair wind"]),
-    ("White Poplar", ["3 mixed chows, pung green, pair white"]),
-    ("Apple Blossom", ["3 mixed chows, pung white, pair green"]),
-    ("Running Hot", ["4 mixed chows, pair red"]),
-    ("Running Cold", ["4 mixed chows, pair white"]),
-    ("Running Irish", ["4 mixed chows, pair green"]),
-    ("Teachers", ["3 mixed chows, 5 different singles honour"]),
-    ("Western Command", ["3 pungs any, chow any, pair number"]),
-    ("All Shook Up", ["2 pungs A, 2 chows B, single wind, single dragon"]),
-    ("Crackerjack", ["pung A, pung B, pung C, pung wind, pair dragon"]),
-    ("Feng Shui", ["pung A, pung B, pung C, red green white, pair wind"]),
-    ("Numbers Racket", ["pung x A, pung x B, pung x C, pung honour, pair honour; x 2-8"]),
-    ("Double Numbers", ["pung x A, pung y A, pung x B, pung y B, pair honour"]),
-    ("Chinese Odds", ["4 pungs odd A, pair odd A"]),
-    ("Heads and Tails", ["4 pungs terminal, pair terminal"]),
-    ("Imperial Jade", ["4 pungs 2 3 4 6 8 bamboo green, pair 2 3 4 6 8 bamboo green"]),
-    ("Royal Ruby", ["pung red, 3 pungs 1 5 7 9 bamboo, pair 1 5 7 9 bamboo"]),
-    ("Ruby Jade", ["pung red, pung green, pung 1 5 7 9 bamboo, pung 2 3 4 6 8 bamboo, pair bamboo"]),
-    ("Winds and Dragons", ["4 pungs honour, pair honour"]),
-    ("Four Blessings", ["pung E, pung S, pung W, pung N, pair any"]),
-    ("Three Great Scholars", ["pung red, pung green, pung white, pung number wind, pair any"]),
-    ("Windy Dragons", ["E E S S W W N N, 2 pungs dragon"]),
-    ("Unique Wonder", ["each terminal, each honour, single terminal honour"]),
-    ("Seven Odd Honours", ["pair 2-8 A, pair 2-8 B, pair 2-8 C, each honour, single honour"]),
-    ("All Pair Honours", ["7 different pairs terminal honour"]),
-    ("Heavenly Twins", ["7 different pairs A"]),
-    ("Wheels of Heaven", ["1 1 1 1 dots, 5 different pairs 2-9 dots"]),
-    ("Windfall", ["E S W N, 5 different pairs 2-8 A"]),
-]
-
 @Suite struct HandPatternTests {
     func hand(_ tiles: [String], name: String = "Test", play: SetHand.Play = .open) throws -> AustralianHand {
         try AustralianHand(SetHand(name: name, tiles: tiles, play: play), value: nil, set: "Test", id: 2000, size: 14)
@@ -132,7 +79,7 @@ let australianSheetAsText: [(name: String, tiles: [String])] = [
 
 @Suite struct HandSetTextTests {
     static let sample = """
-    Mahjong Atlas hand set
+    Mahjong Atlas hand list
     Name: Club hands
     About: Three hands our club plays.
 
@@ -185,8 +132,8 @@ let australianSheetAsText: [(name: String, tiles: [String])] = [
             do { _ = try HandSet(text: text); return nil } catch let p as HandSet.TextProblem { return p } catch { return nil }
         }
         #expect(problem("hello")?.message.contains("colon") == true)
-        #expect(problem("Mahjong Atlas hand set\nName: Empty")?.message == "The set has no hands in it.")
-        let bad = problem("Mahjong Atlas hand set\nHand: Odd\nTiles: pung wibble\n")
+        #expect(problem("Mahjong Atlas hand list\nName: Empty")?.message == "The list has no hands in it.")
+        let bad = problem("Mahjong Atlas hand list\nHand: Odd\nTiles: pung wibble\n")
         #expect(bad?.line == 3 && bad?.message.contains("wibble") == true)
         let short = problem("Hand: Short\nTiles: pung 1 A\nScore british: 500\n")
         #expect(short?.line == 1 && short?.message.contains("3 tiles") == true)

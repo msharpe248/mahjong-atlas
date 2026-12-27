@@ -73,26 +73,30 @@ public struct SetHand: Codable, Hashable, Sendable, Identifiable {
         guard let patterns = try? patterns(), !patterns.isEmpty else { return nil }
         let pattern = patterns[Int(seed % UInt64(patterns.count))]
         var rng = SeededRNG(seed: seed &* 7919 &+ 11)
-        // A hand with flowers in it is laid out as an American card would count it.
-        if pattern.usesFlowers {
-            guard let all = try? pattern.cardVariants(handID: 0, most: 800), !all.isEmpty else { return nil }
-            let pick = all[Int(rng.next() % UInt64(all.count))]
-            var flower = 0
-            return pick.groups.map { g in
-                (0..<g.count).map { _ in
-                    guard g.face == HandPattern.flowerFace else { return TileFace(index: g.face) }
+        // A hand of fourteen ordinary tiles, each suit on its own, then the winds, then the dragons.
+        if !pattern.usesFlowers, let size = try? pattern.size(),
+           let hand = try? AustralianHand(SetHand(name: name, tiles: [pattern.text]), value: nil, set: "", id: AustralianHand.firstAddedID, size: size),
+           let counts = AustralianScorer.sample(hand, seat: seat, using: &rng) {
+            return [0..<9, 9..<18, 18..<27, 27..<31, 31..<34].map { range in
+                range.flatMap { t in [TileFace](repeating: TileFace(index: t), count: counts[t]) }
+            }.filter { !$0.isEmpty }
+        }
+        // A hand with flowers in it, or with five of a tile, is laid out group by group as an
+        // American card would count it. Past the four there are of a tile, the rest are jokers.
+        guard let all = try? pattern.cardVariants(handID: 0, most: 800), !all.isEmpty else { return nil }
+        let pick = all[Int(rng.next() % UInt64(all.count))]
+        var flower = 0
+        var used = [Int: Int]()
+        return pick.groups.map { g in
+            (0..<g.count).map { _ in
+                if g.face == HandPattern.flowerFace {
                     flower += 1
                     return TileFace(index: TileFace.flowerIndex + (flower - 1) % 8)
                 }
+                used[g.face, default: 0] += 1
+                return used[g.face]! > 4 ? TileFace.joker : TileFace(index: g.face)
             }
         }
-        guard let size = try? pattern.size(),
-              let hand = try? AustralianHand(SetHand(name: name, tiles: [pattern.text]), value: nil, set: "", id: AustralianHand.firstAddedID, size: size),
-              let counts = AustralianScorer.sample(hand, seat: seat, using: &rng) else { return nil }
-        // Each suit on its own, then the winds, then the dragons.
-        return [0..<9, 9..<18, 18..<27, 27..<31, 31..<34].map { range in
-            range.flatMap { t in [TileFace](repeating: TileFace(index: t), count: counts[t]) }
-        }.filter { !$0.isEmpty }
     }
 
     /// The hand in plain words.
@@ -126,7 +130,7 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
 
     // MARK: As text
 
-    static let heading = "Mahjong Atlas hand set"
+    static let heading = "Mahjong Atlas hand list"
     /// The most text a pasted set may be, and the most hands in one.
     static let longest = 400_000
     static let mostHands = 400
@@ -144,7 +148,8 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
             out.append("Play: \(play)")
             for rules in RuleSet.allCases {
                 guard let v = hand.scores[rules.rawValue] else { continue }
-                var line = "Score \(rules.rawValue.lowercased()): \(v.value)"
+                // In the Australian game a worth of nothing is a hand with no value of its own.
+                var line = "Score \(rules.rawValue.lowercased()): \(rules == .australian && v.value == 0 ? "plain" : "\(v.value)")"
                 if let f = v.fishing { line += ", fishing \(f)" }
                 if let e = v.exposed { line += ", exposed \(e)" }
                 if let ef = v.exposedFishing { line += ", exposed fishing \(ef)" }
@@ -169,7 +174,7 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
     /// case, blank lines and lines starting with `#` are skipped, and a problem is reported
     /// with the line it is on.
     public init(text: String) throws {
-        guard text.utf8.count <= HandSet.longest else { throw TextProblem(line: 0, message: "This is too long to be a hand set.") }
+        guard text.utf8.count <= HandSet.longest else { throw TextProblem(line: 0, message: "This is too long to be a hand list.") }
         var name = ""
         var about = ""
         var hands: [SetHand] = []
@@ -181,7 +186,7 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
             guard let hand = current else { return }
             if let problem = hand.problem { throw TextProblem(line: startedAt, message: "\(hand.name.isEmpty ? "This hand" : hand.name): \(problem)") }
             hands.append(hand)
-            guard hands.count <= HandSet.mostHands else { throw TextProblem(line: at, message: "A set holds at most \(HandSet.mostHands) hands.") }
+            guard hands.count <= HandSet.mostHands else { throw TextProblem(line: at, message: "A list holds at most \(HandSet.mostHands) hands.") }
         }
 
         let lines = text.replacingOccurrences(of: "\r\n", with: "\n").replacingOccurrences(of: "\r", with: "\n")
@@ -190,7 +195,8 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
             let number = index + 1
             let line = raw.replacingOccurrences(of: "\u{00A0}", with: " ").trimmingCharacters(in: .whitespaces)
             if line.isEmpty || line.hasPrefix("#") { continue }
-            if line.lowercased().hasPrefix(HandSet.heading.lowercased()) { sawHeading = true; continue }
+            // The first line, however it is worded after the game's name.
+            if line.lowercased().hasPrefix("mahjong atlas hand") && !line.contains(":") { sawHeading = true; continue }
             guard let colon = line.firstIndex(of: ":") else {
                 throw TextProblem(line: number, message: "Each line starts with a word and a colon, such as “Hand:” or “Tiles:”.")
             }
@@ -199,7 +205,7 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
             guard let word = key.first else { throw TextProblem(line: number, message: "A word is missing before the colon.") }
             guard value.count <= 600 else { throw TextProblem(line: number, message: "This line is too long.") }
             switch word {
-            case "name", "set":
+            case "name", "set", "list":
                 name = String(value.prefix(80))
             case "about":
                 about = String(value.prefix(600))
@@ -243,8 +249,8 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
             }
         }
         try close(lines.count)
-        guard sawHeading || !hands.isEmpty else { throw TextProblem(line: 0, message: "This is not a hand set: it should start with “\(HandSet.heading)”.") }
-        guard !hands.isEmpty else { throw TextProblem(line: 0, message: "The set has no hands in it.") }
+        guard sawHeading || !hands.isEmpty else { throw TextProblem(line: 0, message: "This is not a hand list: it should start with “\(HandSet.heading)”.") }
+        guard !hands.isEmpty else { throw TextProblem(line: 0, message: "The list has no hands in it.") }
         self.id = UUID().uuidString
         self.name = name.isEmpty ? "Pasted hands" : name
         self.about = about
@@ -264,6 +270,7 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
             case ",": exposed = false; fishing = false
             case "exposed", "open": exposed = true; fishing = false
             case "fishing", "/": fishing = true
+            case "plain", "none": if !exposed && !fishing { v.value = 0 }
             default:
                 guard let n = Int(w.filter(\.isNumber)), w.contains(where: \.isNumber), (0...1_000_000).contains(n) else { return nil }
                 switch (exposed, fishing) {
@@ -338,15 +345,17 @@ extension HandChoice {
             name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber }
         }
         func take(_ hand: AustralianHand, from set: String) {
+            // One of the game's own that is already in its place.
+            if hand.isBuiltIn, out.hands.contains(where: { $0.id == hand.id }) { return }
             if names.contains(key(hand.name)) {
-                out.leftOut.append((hand.name, set, "A hand of this name is in a set above."))
+                out.leftOut.append((hand.name, set, "A hand of this name is in a list above."))
                 return
             }
             if let at = out.hands.firstIndex(where: { AustralianScorer.sameTiles($0, hand) }) {
                 if key(out.hands[at].name) != key(hand.name), !out.hands[at].alsoCalled.contains(hand.name) {
                     out.hands[at].alsoCalled.append(hand.name)
                 }
-                out.leftOut.append((hand.name, set, "The same tiles as \(out.hands[at].name), which is in a set above."))
+                out.leftOut.append((hand.name, set, "The same tiles as \(out.hands[at].name), which is in a list above."))
                 return
             }
             names.insert(key(hand.name))
@@ -360,7 +369,15 @@ extension HandChoice {
             for hand in set.hands {
                 guard let value = hand.value(for: rules) else { continue }
                 do {
-                    let made = try AustralianHand(hand, value: value, set: set.name, id: nextID, size: size)
+                    // In the Australian game a worth of nothing is a hand with no value of its own.
+                    let made = try AustralianHand(hand, value: rules == .australian && value.value == 0 ? nil : value,
+                                                  set: set.name, id: nextID, size: size)
+                    // A hand the game never plays without stays the game's own, in this place.
+                    if let kept = keep.first(where: { AustralianScorer.sameTiles($0, made) }) {
+                        take(kept, from: "")
+                        out.leftOut.append((hand.name, set.name, "\(kept.name) is always the game's own."))
+                        continue
+                    }
                     nextID += 1
                     take(made, from: set.name)
                 } catch let p as HandPattern.Problem {
@@ -501,7 +518,7 @@ extension HandChoice {
                     let k = key(list)
                     if let same = taken.first(where: { $0.key == k }) {
                         off.insert(line.id)
-                        leftOut.append((line.category, "", "The same tiles as \(same.title), which is in a set above."))
+                        leftOut.append((line.category, "", "The same tiles as \(same.title), which is in a list above."))
                         continue
                     }
                     taken.append((line.category, k))
@@ -513,7 +530,7 @@ extension HandChoice {
             for hand in set.hands {
                 guard let value = hand.value(for: .american) else { continue }
                 if names.contains(fold(hand.name)) {
-                    leftOut.append((hand.name, set.name, "A hand of this name is in a set above."))
+                    leftOut.append((hand.name, set.name, "A hand of this name is in a list above."))
                     continue
                 }
                 do {
@@ -528,7 +545,7 @@ extension HandChoice {
                     }
                     let k = key(list)
                     if let same = taken.first(where: { $0.key == k }) {
-                        leftOut.append((hand.name, set.name, "The same tiles as \(same.title), which is in a set above."))
+                        leftOut.append((hand.name, set.name, "The same tiles as \(same.title), which is in a list above."))
                         continue
                     }
                     let printed = patterns.count == 1 ? patterns[0].cardNotation : nil

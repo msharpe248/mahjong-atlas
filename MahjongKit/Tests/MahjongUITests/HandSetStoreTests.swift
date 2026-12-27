@@ -28,7 +28,7 @@ import Testing
         library.save(changed)
         #expect(library.set("thompson-maloney")?.hands.count == 81)
         // Pasted text joins the library; text that cannot be read does not.
-        let pasted = try library.add(text: "Mahjong Atlas hand set\nName: My hands\nHand: Knitting\nTiles: 7 knitted pairs A B\nScore hongkong: 6\n")
+        let pasted = try library.add(text: "Mahjong Atlas hand list\nName: My hands\nHand: Knitting\nTiles: 7 knitted pairs A B\nScore hongkong: 6\n")
         #expect(pasted.name == "My hands 3" && library.mine.count == 4)
         #expect(throws: HandSet.TextProblem.self) { try library.add(text: "Hand: Odd\nTiles: pung wibble\n") }
         #expect(library.mine.count == 4)

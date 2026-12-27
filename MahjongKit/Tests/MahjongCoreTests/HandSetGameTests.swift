@@ -25,6 +25,95 @@ import Testing
         #expect(again.hands.map(\.fromTheWall) == set.hands.map(\.fromTheWall))
     }
 
+    @Test func theAustralianSheetIsAListOfItsOwnHands() throws {
+        let list = HandSet.australianSheet
+        let own = AustralianScorer.hands
+        #expect(list.isBuiltIn && list.isGamesOwn && !HandSet.thompsonMaloney.isGamesOwn)
+        #expect(list.hands.map(\.name) == own.map(\.name))
+        #expect(Set(list.hands.map(\.id)).count == own.count)
+        #expect(list.rules == [.australian])
+        for (hand, builtIn) in zip(list.hands, own) {
+            #expect(hand.problem == nil, "\(hand.name)")
+            #expect(hand.note == builtIn.text)
+            #expect((hand.play == .concealed) == (builtIn.exposure == .concealed), "\(hand.name)")
+            #expect((hand.play == .pungs) == (builtIn.exposure == .pungs), "\(hand.name)")
+            // The sheet gives no hand a value of its own.
+            #expect(hand.value(for: .australian) == HandValue(value: 0))
+        }
+        // As text, a hand with no value of its own says so, and reads back the same.
+        #expect(list.text.contains("Score australian: plain"))
+        let again = try HandSet(text: list.text)
+        #expect(again.hands.map(\.tiles) == list.hands.map(\.tiles))
+        #expect(again.hands.map(\.scores) == list.hands.map(\.scores))
+        #expect(again.hands.map(\.play) == list.hands.map(\.play))
+    }
+
+    @Test func aCopyOfTheSheetPlaysAsTheSheetDoes() throws {
+        var copy = HandSet(name: "My sheet", hands: HandSet.australianSheet.hands)
+        copy.hands.removeAll { $0.name == "Knitting" }
+        // On its own: every hand but the one taken off, and the Basic Hand still the game's own.
+        let alone = HandChoice(sets: [copy], ownHandsAfter: nil).played(rules: .australian, own: AustralianScorer.hands, keep: [AustralianScorer.basic])
+        #expect(alone.hands.count == AustralianScorer.hands.count - 1)
+        #expect(alone.hands.first?.id == AustralianScorer.basic.id && alone.hands.first?.exposure == .basic)
+        #expect(!alone.hands.contains { $0.name == "Knitting" })
+        #expect(alone.added.count == AustralianScorer.hands.count - 2)
+        #expect(alone.added.allSatisfy { $0.value == nil })
+        #expect(alone.leftOut.map(\.name) == ["Basic Hand"])
+        // Above the sheet's own hands: the copy's hands stand, and the one taken off comes from the sheet.
+        let both = HandChoice(sets: [copy], ownHandsAfter: 1).played(rules: .australian, own: AustralianScorer.hands, keep: [AustralianScorer.basic])
+        #expect(both.hands.count == AustralianScorer.hands.count)
+        #expect(both.hands.filter(\.isBuiltIn).map(\.name) == ["Basic Hand", "Knitting"])
+        // A hand of the copy scores what every hand scores, or the plain amount.
+        let tiles = TileFace.parse("123456789s ESWN N")
+        let win = ChineseWin(concealed: tiles, melds: [], winningTile: tiles[0], selfDrawn: false)
+        #expect(AustralianScorer.score(win, sheet: alone.hands)?.points == AustralianScorer.mahjong)
+        let plain = try #require(AustralianScorer.score(win, sheet: alone.hands, plain: 250))
+        #expect(plain.points == 250 && plain.lines.first?.name == "Wriggly Snake")
+    }
+
+    @Test func theAmericanCardIsAListOfItsOwnLines() throws {
+        let list = HandSet.americanCard
+        let lines = CardDefinition.standard.hands
+        #expect(list.isGamesOwn && list.hands.count == lines.count)
+        #expect(Set(list.hands.map(\.name)).count == lines.count)
+        #expect(list.rules == [.american])
+        for (hand, line) in zip(list.hands, lines) {
+            #expect(hand.problem == nil, "\(hand.name): \(hand.problem ?? "")")
+            #expect(hand.value(for: .american)?.value == line.value)
+            #expect((hand.play == .concealed) == line.concealed)
+            let written = try hand.patterns().flatMap { try $0.cardVariants(handID: line.id) }
+            #expect(AmericanHandSetTests.key(written) == AmericanHandSetTests.key(AmericanCard.expand(line)), "\(hand.name) \(line.pattern)")
+        }
+        let again = try HandSet(text: list.text)
+        #expect(again.hands.map(\.tiles) == list.hands.map(\.tiles))
+        // A copy played without the card's own lines is the same card.
+        let copy = HandSet(name: "My card", hands: list.hands)
+        let card = HandChoice(sets: [copy], ownHandsAfter: nil).playedCard()
+        #expect(card.listed.count == lines.count)
+        #expect(card.leftOut.isEmpty)
+        #expect(AmericanHandSetTests.key(card.variants) == AmericanHandSetTests.key(AmericanCard.standard.variants))
+        #expect(zip(card.listed, lines).allSatisfy { $0.pattern == $1.pattern && $0.shift == $1.shift && $0.value == $1.value && $0.concealed == $1.concealed })
+        // Beside the card's own lines every one of them is the same tiles, and is played once.
+        let both = HandChoice(sets: [copy], ownHandsAfter: 1).playedCard()
+        #expect(both.listed.count == lines.count)
+    }
+
+    @Test func everyHandOfEveryListHasAnExampleInTiles() throws {
+        let started = Date()
+        var shown = 0
+        for list in HandSet.builtIn + HandSet.gamesOwn {
+            for hand in list.hands {
+                for way in hand.tiles.indices {
+                    let one = SetHand(name: hand.name, tiles: [hand.tiles[way]])
+                    let groups = try #require(one.example(seed: 3), "\(list.name): \(hand.name)")
+                    #expect(groups.reduce(0) { $0 + $1.count } == 14, "\(hand.name)")
+                    shown += 1
+                }
+            }
+        }
+        print("PROBE \(shown) examples in \(Int(Date().timeIntervalSince(started) * 1000)) ms")
+    }
+
     /// Example hands, each given as tiles, for the hand they should make and one they should not.
     @Test(arguments: [
         ("Yin Yang", "1123455s 5567899p", true),
