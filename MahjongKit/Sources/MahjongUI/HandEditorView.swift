@@ -275,15 +275,21 @@ struct HandExample: View {
 
     var body: some View {
         if let groups = hand.example(seed: seed) {
-            let count = groups.reduce(0) { $0 + $1.count }
-            GeometryReader { geo in
-                // Tiles a point apart within a part, and three tenths of a tile between parts.
-                let gaps = CGFloat(max(groups.count - 1, 0)) * 0.3
-                let width = min(widest, max(12, (geo.size.width - CGFloat(count)) / (CGFloat(count) + gaps)))
-                TileRow(faces: groups, width: width, style: app.tileStyle)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-            }
-            .frame(height: TileView.height(for: widest) + 1)
+            let count = CGFloat(groups.reduce(0) { $0 + $1.count })
+            // Tiles a point apart within a part, and three tenths of a tile between parts.
+            let gaps = CGFloat(max(groups.count - 1, 0)) * 0.3
+            // As tall as the tiles turn out to be: the row is as wide as there is room for,
+            // up to the widest a tile may be, and the height follows from that.
+            Color.clear
+                .aspectRatio((count + gaps) / 1.38, contentMode: .fit)
+                .frame(maxHeight: TileView.height(for: widest) + 1)
+                .overlay(alignment: .topLeading) {
+                    GeometryReader { geo in
+                        let width = min(widest, max(12, (geo.size.width - count) / (count + gaps)))
+                        TileRow(faces: groups, width: width, style: app.tileStyle)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel("Example: " + groups.map { $0.map { $0.name() }.joined(separator: ", ") }.joined(separator: "; "))
             .accessibilityIdentifier("hand-example")

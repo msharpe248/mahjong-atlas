@@ -299,7 +299,7 @@ struct NewGameView: View {
             Picker("A hand with no value of its own", selection: Binding(get: { config.plainHandValue ?? 250 }, set: { config.plainHandValue = $0 })) {
                 ForEach([100, 200, 250, 500], id: \.self) { Text("\($0) points").tag($0) }
             }
-            Text("Going out scores what the hand is worth in its set, and a player left one tile from a hand scores what that hand gives for fishing. The Basic Hand, and any hand no set gives a value to, scores the amount chosen here. Nothing is added for kongs, flowers or picking the last tile from the wall.")
+            Text("Going out scores what the hand is worth in its list, and a player left one tile from a hand scores what that hand gives for fishing. The Basic Hand, and any hand no list gives a value to, scores the amount chosen here. Nothing is added for kongs, flowers or picking the last tile from the wall.")
                 .font(.footnote).foregroundStyle(.secondary)
         } else {
             Text("Going out is worth \(AustralianScorer.mahjong) whatever the hand, with points for fishing, kongs and your own flowers.")
