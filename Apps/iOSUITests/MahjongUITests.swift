@@ -1039,6 +1039,8 @@ final class MahjongUITests: XCTestCase {
     func testAHandIsWrittenShownAsTilesAndGivenAWorth() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
         XCTAssertTrue(app.buttons["new-set"].waitForExistence(timeout: 10))
+        // Let the sheet finish coming up: a press while it is still moving can be lost.
+        sleep(1)
         app.buttons["new-set"].tap()
         XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10), "A new set opens ready for hands")
         app.buttons["add-hand"].tap()
@@ -1053,7 +1055,9 @@ final class MahjongUITests: XCTestCase {
         tiles.typeText("pung 1 A, pung 1 B, pung 1 C, E S W N, single wind")
         XCTAssertTrue(item(app, "hand-ready").waitForExistence(timeout: 5), "Fourteen tiles that can be made is a hand that can be played")
         XCTAssertTrue(item(app, "part-0-0").exists && item(app, "part-0-4").exists, "The text is shown as its five parts")
-        XCTAssertTrue(item(app, "hand-example").exists, "and as an example in tiles")
+        let example = item(app, "hand-example")
+        for _ in 0..<4 where !example.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(example.exists, "and as an example in tiles")
         attach(app, "hand-editor")
         // Give it a worth in the Australian game.
         let worth = app.switches["worth-australian"]
@@ -1099,6 +1103,7 @@ final class MahjongUITests: XCTestCase {
     func testASetPastedAsTextJoinsTheLibrary() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
         XCTAssertTrue(app.buttons["paste-set"].waitForExistence(timeout: 10))
+        sleep(1)
         app.buttons["paste-set"].tap()
         let text = item(app, "paste-text")
         XCTAssertTrue(text.waitForExistence(timeout: 10))
@@ -1149,8 +1154,12 @@ final class MahjongUITests: XCTestCase {
     @MainActor
     func testAnAustralianGameWithTheSetAddedShowsItsHandsAndPlaysThrough() {
         var app = launch("--demo", "australian", "--seed", "8", "--sets", "thompson-maloney,own", "--values", "250", "--sheet", "reference")
-        XCTAssertTrue(app.staticTexts["With sets claimed"].waitForExistence(timeout: 10), "Winning Hands should open on the sheet with its values")
-        let first = app.staticTexts["Unique Wonder"]
+        let values = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'With sets claimed'")).firstMatch
+        XCTAssertTrue(app.staticTexts["Winning Hands"].waitForExistence(timeout: 10))
+        // On a taller sheet the row is a little way down.
+        for _ in 0..<3 where !values.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(values.exists, "Winning Hands should open on the sheet with its values")
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Unique Wonder'")).firstMatch
         for _ in 0..<4 where !first.exists { app.swipeUp() }
         XCTAssertTrue(first.exists, "The set's hands lead the sheet")
         attach(app, "australian-sheet-with-set")
