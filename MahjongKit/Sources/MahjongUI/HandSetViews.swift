@@ -16,9 +16,10 @@ struct NewGameHands: View {
     /// The rows switched on, highest first. The game's own hands are a row only where they
     /// can be ordered against the others or left out.
     private var chosen: [String] {
-        pick.order.filter { id in
-            id == HandPick.own ? rules.playsFromASheet : available.contains { $0.id == id }
-        }
+        let sets = pick.order.filter { id in available.contains { $0.id == id } }
+        // With no set switched on there is nothing to order the game's own hands against.
+        guard !sets.isEmpty, rules.playsFromASheet else { return sets }
+        return pick.order.filter { id in id == HandPick.own || sets.contains(id) }
     }
 
     private var ownTitle: String {
@@ -143,6 +144,13 @@ struct HandSetsView: View {
         .sheet(isPresented: $pasting) {
             PasteSetView { opened = $0 }
                 .environment(app)
+        }
+        .onAppear {
+            // A launch option can open the screen on a set.
+            if let id = app.demoOpenSet {
+                app.demoOpenSet = nil
+                opened = id
+            }
         }
     }
 }
@@ -315,6 +323,12 @@ struct HandSetDetailView: View {
         .navigationDestination(for: UUID.self) { HandEditorView(setID: id, handID: $0) }
         .navigationDestination(item: $opened) { HandEditorView(setID: id, handID: $0) }
         .navigationDestination(item: $copiedTo) { HandSetDetailView(id: $0) }
+        .onAppear {
+            if let n = app.demoOpenHand, set.hands.indices.contains(n), mine {
+                app.demoOpenHand = nil
+                opened = set.hands[n].id
+            }
+        }
         .confirmationDialog("Delete “\(set.name)”?", isPresented: $deleting, titleVisibility: .visible) {
             Button("Delete", role: .destructive) {
                 app.handSets.remove(id)

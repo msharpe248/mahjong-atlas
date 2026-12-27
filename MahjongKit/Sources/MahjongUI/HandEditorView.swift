@@ -76,7 +76,9 @@ struct HandEditorView: View {
                 Text("The hand is in a game only where it is switched on. Its worth is counted in that game's own way. Fishing is what a player left one tile away scores, where the game counts that; with sets claimed is the worth when any set was taken from a discard. Leave either empty if it makes no difference.")
             }
             Section("Note") {
-                TextField("Shown on the sheet in place of the description", text: Binding(get: { hand.note }, set: { note in change { $0.note = note } }), axis: .vertical)
+                TextField("Note", text: Binding(get: { hand.note }, set: { note in change { $0.note = note } }),
+                          prompt: Text("Shown on the sheet in place of the description"), axis: .vertical)
+                    .labelsHidden()
             }
         }
         .formStyle(.grouped)
@@ -116,12 +118,13 @@ struct HandEditorView: View {
         }()
         Section {
             if case .success(let pattern) = read {
-                ForEach(Array(pattern.items.enumerated()), id: \.offset) { index, item in
+                let said = pattern.partWords
+                ForEach(Array(pattern.items.enumerated()), id: \.offset) { index, _ in
                     Button {
                         editing = PartTarget(way: way, index: index)
                     } label: {
                         HStack {
-                            Text(HandPattern(items: [item]).words.trimmingCharacters(in: CharacterSet(charactersIn: ".")))
+                            Text(said.indices.contains(index) ? said[index].prefix(1).uppercased() + said[index].dropFirst() : "")
                                 .foregroundStyle(.primary)
                                 .multilineTextAlignment(.leading)
                             Spacer()
@@ -152,7 +155,9 @@ struct HandEditorView: View {
                 .accessibilityIdentifier("add-part-\(way)")
             VStack(alignment: .leading, spacing: 4) {
                 Text("As text").font(.footnote).foregroundStyle(.secondary)
-                TextField("pung 1 A, pair wind …", text: Binding(get: { text }, set: { new in change { $0.tiles[way] = new } }), axis: .vertical)
+                TextField("Tiles as text", text: Binding(get: { text }, set: { new in change { $0.tiles[way] = new } }),
+                          prompt: Text("pung 1 A, pair wind …"), axis: .vertical)
+                    .labelsHidden()
                     .font(.system(.callout, design: .monospaced))
                     .autocorrectionDisabled()
                     #if os(iOS)

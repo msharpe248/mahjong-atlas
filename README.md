@@ -42,7 +42,7 @@ as one purchase. Set your development team on both targets before archiving; the
 Launch options, handy for demos and screenshots: `--demo chinese|hongKong|taiwanese|riichi|sichuan|singaporean|vietnamese|british|filipino|indian|australian|american` deals immediately,
 `--autoplay` lets the coach play your seat, `--fast` speeds up the computer players,
 `--advanced` turns on advanced calling for the demo, `--mute` plays the sound effects at zero volume,
-`--sheet newGame|help|reference|tiles|hands|breakdown|statistics|settings` opens a screen (`breakdown`, with a demo, once its first hand is over), `--rule <option>` switches on
+`--sheet newGame|help|reference|tiles|hands|breakdown|statistics|settings|handSets` opens a screen (`breakdown`, with a demo, once its first hand is over), `--rule <option>` switches on
 one of the rule set's options for the demo (for example `--rule filipinoJoker`; it can be repeated),
 `--jokers <n>` plays a Vietnamese demo with that many sets of jokers, `--rules <name>` opens New Game on a rule set,
 `--goulash` deals a British or Australian goulash, `--joker-on-table` opens an Indian hand at a turn where a joker
@@ -50,6 +50,12 @@ can be taken back from the table (`DemoScenes`), `--pause-at <n>` stops `--autop
 that many tiles have been discarded, `--hand <name>|nearest` opens a hand in the
 closest-hands strip laid out with your tiles, and `--aim <name>|nearest` aims for one once
 `--pause-at` has stopped the coach. A `--demo` match is never saved and does not count towards the statistics.
+For hand sets: `--sets <id>,<id>` adds sets to a demo, highest first, with `own` for the game's own
+hands (left out if it is not named; the built-in set is `thompson-maloney`), `--values <n>` scores
+an Australian demo's hands at their own values with `n` for a hand that has none, `--fresh-sets`
+starts with no sets of the player's own and saves none (a `--demo` does the same), `--sample-set`
+adds a small one (`sample-set`), and with `--sheet handSets`, `--open-set <id>|sample` opens a set and
+`--open-hand <n>` its nth hand in the editor.
 
 On the Mac, give each option that takes a value its value straight after it and put the options
 that take none last (`--demo australian --seed 11 --hand nearest --mute`): AppKit reads a word left
@@ -138,7 +144,7 @@ ways up.
   to a set and never a kong or the pair. A joker on the table can be taken back
   (`Action.recoverJoker`), and a player one tile away is marked as fishing (`Game.calling`).
 - `AustralianScorer` reads hands against a sheet: the Basic Hand and 47 special hands
-  (`AustralianScorer.hands`). Each hand is written as parts (a pung of any wind, a chow in the first
+  (`AustralianScorer.hands`), and whatever hand sets add to it (see Hand sets below). Each hand is written as parts (a pung of any wind, a chow in the first
   suit, a run mixed between the suits) and each part as the tile groups that would fill it. One
   search matches a player's tiles to the parts; allowed to leave parts unfinished, the same search
   counts how far away a hand is, for the computer players and the helper. A hand says what may be
@@ -171,6 +177,40 @@ ways up.
 
 The built-in American card is original to this project. It follows the familiar layout of
 American cards but does not reproduce any published card.
+
+## Hand sets
+
+A hand set is a named list of hands that can be added to any game in New Game. The player's own
+are kept on the device (`HandSetLibrary`); one comes with the game (`HandSet.thompsonMaloney`, 81
+hands, in `BuiltInSets.swift`).
+
+- **A hand's tiles are text** (`HandPattern`): `1-9 A, E S W N, single wind`, or as an American
+  card prints a line, `FF 2468a 222b 888b`. The comment at the top of `HandPattern.swift` is the
+  whole language. A pattern reads from text, writes back in one fixed spelling (`text`), says
+  itself in plain words (`words`), and turns into readings: for each way of settling its suit and
+  number letters, the parts of the hand and the tile groups that would fill each.
+- **The readings go to the matcher the Australian sheet already used.** `AustralianHand` is now
+  any hand of a sheet, built in or added, with its worth (`HandValue`), and `AustralianScorer`'s
+  search takes the sheet as an argument. So going out, counting how far away a hand is, laying it
+  out with a player's tiles and the computer players' aim all work for an added hand as they do
+  for one the game came with. For the American game the same pattern is listed as card variants
+  (`HandPattern.cardVariants`) and joins the card.
+- **A set is text too** (`HandSet.text`, `HandSet(text:)`): `Hand:`, `Tiles:`, `Play:`, `Score <rules>:`
+  and `Note:` lines under a `Mahjong Atlas hand set` heading. That is how sets are passed
+  between players; nothing is sent by the app.
+- **`HandChoice`** is the sets chosen for one game, in order, with the place of the game's own
+  hands among them. It travels in `MatchConfig` and `Game`, so a match keeps the hands it began
+  with. `HandChoice.played(rules:own:)` merges the sets into one sheet, and `playedCard()` into
+  one American card: a hand gives way to one above it with the same name or the same tiles.
+  "The same tiles" is `AustralianScorer.sameTiles`, which deals hands of each and tries them
+  against the other; on the card the variants are compared exactly.
+- **In `Game`**, `sheet` is the Australian sheet in play and `addedHands` the hands added to a
+  game with no sheet of its own, where `score(_:)` and `isCompleteShape` let one stand as a
+  complete hand worth a fixed amount, the larger of that and the game's own count. `card` is the
+  American card in play. `plainHandValue` switches the Australian game from the festival count to
+  each hand its own value.
+- **The editor** (`HandEditorView`, `PartEditorView`) builds a pattern part by part and keeps the
+  text beside it; `SetHand.example(seed:)` gives the tiles it shows.
 
 ## Theme packs
 

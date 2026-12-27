@@ -727,8 +727,11 @@ public struct Game: Codable, Sendable {
                 w.isFourthTile = seen == 3
                 return score(w)?.points
             }
-            guard let claimed = points(selfDrawn: false), let drawn = points(selfDrawn: true) else { return nil }
-            return HandWait(face: face, onDiscard: claimed, selfDrawn: drawn, unseen: max(0, 4 - seen - counts[index]))
+            // An added hand may be one that must be finished from the wall: it has no worth on a discard.
+            guard let drawn = points(selfDrawn: true) else { return nil }
+            let claimed = points(selfDrawn: false)
+            guard claimed != nil || handChoice != nil else { return nil }
+            return HandWait(face: face, onDiscard: claimed ?? 0, selfDrawn: drawn, unseen: max(0, 4 - seen - counts[index]))
         }
     }
 

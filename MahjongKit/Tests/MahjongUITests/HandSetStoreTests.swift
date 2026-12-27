@@ -1,0 +1,129 @@
+import Foundation
+import Testing
+@testable import MahjongCore
+@testable import MahjongUI
+
+@MainActor
+@Suite struct HandSetStoreTests {
+    func settings() -> AppSettings {
+        let name = "handsets.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: name)!
+        defaults.removePersistentDomain(forName: name)
+        return AppSettings(defaults: defaults)
+    }
+
+    @Test func theLibraryHoldsThePlayersSetsBesideTheGames() throws {
+        let library = HandSetLibrary(saves: false)
+        #expect(library.mine.isEmpty)
+        #expect(library.all.map(\.id) == ["thompson-maloney"])
+        // A new set, and a copy of the game's, each with a name of its own.
+        let made = library.new()
+        #expect(made.name == "My hands" && library.new().name == "My hands 2")
+        let copy = library.copy(.thompsonMaloney)
+        #expect(copy.name == "Thompson & Maloney copy" && copy.hands.count == 81 && !copy.isBuiltIn)
+        #expect(Set(copy.hands.map(\.id)).isDisjoint(with: Set(HandSet.thompsonMaloney.hands.map(\.id))))
+        // The game's own set cannot be changed or removed by saving over it.
+        var changed = HandSet.thompsonMaloney
+        changed.hands = []
+        library.save(changed)
+        #expect(library.set("thompson-maloney")?.hands.count == 81)
+        // Pasted text joins the library; text that cannot be read does not.
+        let pasted = try library.add(text: "Mahjong Atlas hand set\nName: My hands\nHand: Knitting\nTiles: 7 knitted pairs A B\nScore hongkong: 6\n")
+        #expect(pasted.name == "My hands 3" && library.mine.count == 4)
+        #expect(throws: HandSet.TextProblem.self) { try library.add(text: "Hand: Odd\nTiles: pung wibble\n") }
+        #expect(library.mine.count == 4)
+        library.remove(pasted.id)
+        #expect(library.set(pasted.id) == nil)
+    }
+
+    @Test func aChoiceOfSetsIsRememberedForEachSetOfRules() {
+        let s = settings()
+        #expect(s.handPick(for: .australian).isUsual)
+        var pick = HandPick()
+        pick.order = ["thompson-maloney", HandPick.own]
+        s.setHandPick(pick, for: .australian)
+        #expect(s.handPick(for: .australian) == pick)
+        #expect(s.handPick(for: .british).isUsual)
+        // Back to the usual choice stores nothing.
+        s.setHandPick(HandPick(), for: .australian)
+        #expect(s.handPick(for: .australian).isUsual)
+    }
+
+    @Test func aPickBecomesTheChoiceAGameIsDealtWith() {
+        let library = HandSet.builtIn + [DemoScenes.sampleSet]
+        var pick = HandPick()
+        // Nothing switched on: the game as it comes.
+        #expect(pick.choice(from: library, rules: .australian) == nil)
+        // A set above the sheet's own hands.
+        pick.order = ["thompson-maloney", HandPick.own]
+        var choice = pick.choice(from: library, rules: .australian)
+        #expect(choice?.sets.map(\.id) == ["thompson-maloney"] && choice?.ownHandsAfter == 1)
+        // Below them, with a second set on top.
+        pick.order = ["sample-set", HandPick.own, "thompson-maloney"]
+        choice = pick.choice(from: library, rules: .australian)
+        #expect(choice?.sets.map(\.id) == ["sample-set", "thompson-maloney"] && choice?.ownHandsAfter == 1)
+        // The sheet's own hands left out.
+        pick.ownOn = false
+        #expect(pick.choice(from: library, rules: .australian)?.ownHandsAfter == nil)
+        // Only a game played from a sheet or a card can leave its own hands out.
+        #expect(pick.choice(from: library, rules: .british)?.ownHandsAfter != nil)
+        // A set with no hands for the rules is not part of the choice, and one that is gone is skipped.
+        pick.order = ["thompson-maloney", "deleted", HandPick.own]
+        pick.ownOn = true
+        #expect(pick.choice(from: library, rules: .hongKong) == nil)
+        #expect(pick.choice(from: library, rules: .american) == nil)
+        pick.order = ["sample-set", HandPick.own]
+        #expect(pick.choice(from: library, rules: .american)?.sets.map(\.id) == ["sample-set"])
+        #expect(pick.choice(from: library, rules: .hongKong)?.sets.map(\.id) == ["sample-set"])
+    }
+
+    @Test func aPartGoesThroughTheFormAndComesBackTheSame() throws {
+        let texts = [
+            "1-9 A E S W N", "single wind", "pung 1 A", "4 pungs honour", "7 different pairs terminal honour", "pair 2 3 4 6 8 bamboo green",
+            "chow A", "2 chows bamboo", "chow 123 dots", "chow any", "run 8 A", "run 4 any", "3 mixed chows", "7 knitted pairs A B",
+            "knitted pair", "4 knitted triples", "mixed run 1-7", "pung dragon of A", "pung own", "kong flower", "quint x A",
+        ]
+        for text in texts {
+            let item = try #require(try HandPattern(text).items.first, "\(text)")
+            let draft = PartDraft(item)
+            guard case .success(let back) = draft.item else { Issue.record("\(text) did not come back from the form"); continue }
+            #expect(HandPattern(items: [back]).text == HandPattern(items: [item]).text, "\(text)")
+        }
+        // An empty form says what is missing; so does a chow of numbers not in a row.
+        var draft = PartDraft()
+        if case .success = draft.item { Issue.record("a pung of nothing is not a part") }
+        draft.shape = .chow
+        draft.chowNumbers = "1 3 5"
+        #expect(throws: Never.self) { _ = draft.item }
+        draft.chowNumbers = "12"
+        if case .success = draft.item { Issue.record("a chow of two numbers is not a part") }
+    }
+
+    @Test func theSampleSetAndItsExamplesAreSound() {
+        let set = DemoScenes.sampleSet
+        for hand in set.hands {
+            #expect(hand.problem == nil, "\(hand.name)")
+            for seed in 0..<6 {
+                let example = hand.example(seed: UInt64(seed))
+                #expect(example?.reduce(0) { $0 + $1.count } == 14, "\(hand.name), example \(seed)")
+            }
+        }
+        // Every hand of the game's own set can be shown too.
+        for hand in HandSet.thompsonMaloney.hands {
+            #expect(hand.example(seed: 3)?.reduce(0) { $0 + $1.count } == 14, "\(hand.name)")
+        }
+        // The parts of a hand are said so that they read together.
+        let said = try? HandPattern("pung 1 A, pung 1 B, pung 1 C, E S W N, single wind").partWords
+        #expect(said?.prefix(3) == ["a pung or kong of 1 in one suit", "a pung or kong of 1 in a second suit", "a pung or kong of 1 in the third suit"])
+    }
+
+    @Test func gamesWithHandSetsAreCountedApart() {
+        let s = settings()
+        s.updateStats(for: .australian) { $0.handsPlayed += 3 }
+        s.updateStats(for: .australian, withSets: true) { $0.handsPlayed += 1 }
+        #expect(s.stats(for: .australian).handsPlayed == 3)
+        #expect(s.stats(for: .australian, withSets: true).handsPlayed == 1)
+        s.resetStats()
+        #expect(s.stats(for: .australian, withSets: true).handsPlayed == 0)
+    }
+}

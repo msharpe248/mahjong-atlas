@@ -74,6 +74,18 @@ line in 1.1, under LEARN AS YOU PLAY, and gains the Vietnamese line in 1.2. The 
 promotional text and the description say "twelve" from 1.2 on: until 1.2 is released, the product
 page should go on saying eleven.
 
+**1.3** (on the `hand-sets` branch; not merged or built)
+
+> HAND SETS
+> Add hands to any game. A hand set is a list of hands with their tiles and what each is worth, and New Game can add one or several to the rules you are playing. Where two sets have the same hand, the one you put higher is the one used.
+>
+> • Comes with the Thompson & Maloney set: 81 special hands of the Western game for the Australian and British rules, with their values.
+> • Make your own. Build a hand part by part, or type it, and see it in tiles as you go.
+> • Pass a set on as text: copy it, send it, and whoever has the game pastes it in.
+> • In the Australian game, play the sheet's own hands, the set's, or both, and choose whether every hand is worth the same or each has its own value.
+>
+> The help lists every reading the game makes where adding hands leaves a question open.
+
 **1.2**
 
 > VIETNAMESE RULES

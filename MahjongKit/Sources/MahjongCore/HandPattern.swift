@@ -798,11 +798,40 @@ public struct HandPattern: Sendable, Hashable {
 
     /// The pattern in plain words, for the sheet.
     public var words: String {
+        var parts = partWords
+        var names = suitNames
+        for v in numberLimits.keys.sorted() {
+            let allowed = (numberLimits[v] ?? []).map(Rank.number)
+            parts.append("\(["the number", "the second number", "the third number"][v]) is \(HandPattern.say(allowed).replacingOccurrences(of: " and ", with: " or "))")
+        }
+        for v in suitLimits.keys.sorted() {
+            let allowed = (suitLimits[v] ?? []).map { ["Characters", "Dots", "Bamboo"][$0] }.joined(separator: " or ")
+            parts.append("\(names[v] ?? HandPattern.say(.letter(v), &names)) is \(allowed)")
+        }
+        guard var first = parts.first else { return "" }
+        first = first.prefix(1).uppercased() + first.dropFirst()
+        return ([first] + parts.dropFirst()).joined(separator: "; ") + "."
+    }
+
+    /// What each suit letter is called once it has been met: "the first suit".
+    private var suitNames: [Int: String] {
         var names: [Int: String] = [:]
+        _ = describe(&names)
+        return names
+    }
+
+    /// Each part in plain words, in order. A suit letter is "one suit" where it is first met
+    /// and "the first suit" after that, so the parts read together.
+    public var partWords: [String] {
+        var names: [Int: String] = [:]
+        return describe(&names)
+    }
+
+    private func describe(_ names: inout [Int: String]) -> [String] {
         func many(_ count: Int, _ one: String, _ plural: String) -> String {
             count == 1 ? "a \(one)" : "\(HandPattern.counts[min(count, 14)]) \(plural)"
         }
-        var parts = items.map { item -> String in
+        return items.map { item -> String in
             switch item {
             case .tiles(let terms):
                 return HandPattern.say(terms, choosing: false, &names)
@@ -832,17 +861,6 @@ public struct HandPattern: Sendable, Hashable {
                 return "the numbers \(ranks.map(String.init).joined(separator: ", ")) mixed between the suits, no two neighbours in the same suit"
             }
         }
-        for v in numberLimits.keys.sorted() {
-            let allowed = (numberLimits[v] ?? []).map(Rank.number)
-            parts.append("\(["the number", "the second number", "the third number"][v]) is \(HandPattern.say(allowed).replacingOccurrences(of: " and ", with: " or "))")
-        }
-        for v in suitLimits.keys.sorted() {
-            let allowed = (suitLimits[v] ?? []).map { ["Characters", "Dots", "Bamboo"][$0] }.joined(separator: " or ")
-            parts.append("\(names[v] ?? "the suit") is \(allowed)")
-        }
-        guard var first = parts.first else { return "" }
-        first = first.prefix(1).uppercased() + first.dropFirst()
-        return ([first] + parts.dropFirst()).joined(separator: "; ") + "."
     }
 }
 
@@ -943,12 +961,16 @@ extension HandPattern {
     /// writing a hand: no commas, and every word a run of card symbols.
     static func looksLikeACard(_ text: String) -> Bool {
         guard !text.contains(",") && !text.contains(";") else { return false }
-        let tokens = text.split(separator: " ").map { $0.lowercased() }
+        var tokens = text.split(separator: " ").map { $0.lowercased() }
+        // The word that lets the numbers slide comes last on a card; first, it is this game's
+        // own word for a run of single tiles.
+        while let last = tokens.last, ["run", "shift", "slide", "sliding"].contains(last) { tokens.removeLast() }
         guard !tokens.isEmpty else { return false }
         var grouped = false
         for t in tokens {
-            if ["run", "shift", "slide", "sliding"].contains(t) { continue }
-            guard t.allSatisfy({ "123456789fnewsd0abcxyz".contains($0) }) else { return false }
+            var symbols = Substring(t)
+            if symbols.count > 1, let last = symbols.last, "abcxyz".contains(last) { symbols = symbols.dropLast() }
+            guard !symbols.isEmpty, symbols.allSatisfy({ "123456789fnewsd0".contains($0) }) else { return false }
             if t.count > 1 { grouped = true }
         }
         return grouped

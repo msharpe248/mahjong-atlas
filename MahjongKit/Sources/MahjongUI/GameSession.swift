@@ -1265,6 +1265,23 @@ public final class GameSession {
 /// Positions set up by hand, for demos, screenshots and tests of things that seldom come up
 /// at a chosen moment.
 public enum DemoScenes {
+    /// A small set of the player's own, for showing the editor: three hands, for several games.
+    public static let sampleSet: HandSet = {
+        var windy = SetHand(name: "Windy Ones", tiles: ["pung 1 A, pung 1 B, pung 1 C, E S W N, single wind"], play: .pungs, scores: [
+            RuleSet.australian.rawValue: HandValue(value: 1000, fishing: 400, exposed: 500, exposedFishing: 200),
+            RuleSet.british.rawValue: HandValue(value: 1000, fishing: 400),
+            RuleSet.hongKong.rawValue: HandValue(value: 8),
+        ])
+        var tail = SetHand(name: "Dragon's Tail", tiles: ["1-9 A, pung wind, pair dragon", "1-9 A, pung dragon, pair wind"], scores: [
+            RuleSet.australian.rawValue: HandValue(value: 1000, fishing: 400),
+        ])
+        var sevens = SetHand(name: "Lucky Sevens", tiles: ["FF 7777a 7777b 7777c"], play: .open, scores: [RuleSet.american.rawValue: HandValue(value: 60)])
+        windy.id = UUID(uuidString: "00000000-0000-4000-8000-0000000000A1")!
+        tail.id = UUID(uuidString: "00000000-0000-4000-8000-0000000000A2")!
+        sevens.id = UUID(uuidString: "00000000-0000-4000-8000-0000000000A3")!
+        return HandSet(id: "sample-set", name: "Club hands", about: "Three hands our club plays.", hands: [windy, tail, sevens])
+    }()
+
     /// Indian: your turn, with a pung on the table that has a joker in it, the real tile to
     /// take the joker's place in your hand, and several pairs of tiles to put down with it.
     public static func indianJoker() -> Game? {
@@ -1329,6 +1346,10 @@ public final class AppModel {
     /// of jokers. Neither is saved.
     public private(set) var demoNewGameRules: RuleSet?
     public private(set) var demoJokerSets: Int?
+    /// From the launch options: a hand set for Hand Sets to open on, and a hand of it to open
+    /// in the editor. Each is used once.
+    var demoOpenSet: String?
+    var demoOpenHand: Int?
     /// On the Mac a sheet is given a size and keeps it. A page that would rather not scroll,
     /// as going back over a hand would not, says here how wide it is and how tall the sheet
     /// would have to be to show all of it, and the sheet takes what the window allows. Nil
@@ -1360,6 +1381,7 @@ public final class AppModel {
         }
         guard args.contains(where: { $0.hasPrefix("--") }) else { return }
         if args.contains("--mute") { SoundPlayer.silent = true }
+        if args.contains("--sample-set") { handSets.save(DemoScenes.sampleSet) }
         if let rules = value("--demo").flatMap(RuleSet.init(rawValue:)) {
             let seed = UInt64(value("--seed") ?? "") ?? 42
             // `--rule <name>` switches on one of the rule set's options, and may be repeated.
@@ -1402,6 +1424,11 @@ public final class AppModel {
             demo.freshDeal = true
             session = demo
         }
+        // `--sample-set` puts a small set of the player's own in the library, `--open-set <id>`
+        // opens Hand Sets on a set (`sample` for that one), and `--open-hand <n>` opens its
+        // nth hand in the editor.
+        demoOpenSet = value("--open-set").map { $0 == "sample" ? DemoScenes.sampleSet.id : $0 }
+        demoOpenHand = value("--open-hand").flatMap(Int.init)
         demoReviewStep = value("--review").flatMap(Int.init)
         // `--rules <name>` opens New Game on that rule set (with `--sheet newGame`).
         demoNewGameRules = value("--rules").flatMap(RuleSet.init(rawValue:))
