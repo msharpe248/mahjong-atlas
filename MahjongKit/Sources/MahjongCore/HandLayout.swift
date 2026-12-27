@@ -550,7 +550,7 @@ extension Game {
         guard rules.isClassic else { return nil }
         // Australian: a hand on the sheet. (With every hand crossed off, the strip names a plain
         // complete hand, which is laid out as in the other games.)
-        if rules == .australian, let hand = AustralianScorer.hands.first(where: { $0.name == name }) {
+        if rules == .australian, let hand = sheet.first(where: { $0.name == name }) {
             guard let made = australianLayout(hand, for: seat) else { return nil }
             return HandLayout(name: hand.name, text: hand.text + " " + hand.exposure.note, away: made.away, groups: made.groups, spare: made.spare)
         }

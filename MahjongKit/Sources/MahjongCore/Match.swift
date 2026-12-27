@@ -19,6 +19,12 @@ public struct MatchConfig: Codable, Sendable, Equatable {
     /// Vietnamese: the sets of jokers in play and what the extras are worth. Nil is the
     /// Classic game with the usual values.
     public var vietnamese: VietnameseSetup?
+    /// The hand sets added to the game, in order, and where the game's own hands sit among
+    /// them. Nil is the game as it comes.
+    public var addedHands: HandChoice?
+    /// Australian: hands score their own values, and a hand with none of its own scores this.
+    /// Nil is the festival count.
+    public var plainHandValue: Int?
 
     public init(rules: RuleSet, hands: Int = 4,
                 botLevels: [BotLevel] = [.intermediate, .intermediate, .intermediate],
@@ -129,7 +135,8 @@ public struct Match: Codable, Sendable {
         var rng = SeededRNG(seed: seed)
         self.firstDealer = Int.random(in: 0..<4, using: &rng)
         self.game = Game(rules: config.rules, dealer: firstDealer, prevalentWind: .east, seed: seed &+ 1,
-                         charleston: config.charleston, houseRules: config.activeHouseRules, vietnamese: config.vietnamese)
+                         charleston: config.charleston, houseRules: config.activeHouseRules, vietnamese: config.vietnamese,
+                         added: config.addedHands, plainHandValue: config.plainHandValue)
         self.game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         self.scores = [Int](repeating: config.rules.startingScore, count: 4)
         self.game.bank = scores
@@ -210,7 +217,7 @@ public struct Match: Codable, Sendable {
                 || (config.rules == .australian && config.activeHouseRules.contains(.australianGoulash)))
         game = Game(rules: config.rules, dealer: dealer, prevalentWind: Wind(rawValue: (passes / 4) % 4)!,
                     seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston, houseRules: config.activeHouseRules,
-                    goulash: goulash, vietnamese: config.vietnamese)
+                    goulash: goulash, vietnamese: config.vietnamese, added: config.addedHands, plainHandValue: config.plainHandValue)
         game.winStreaks = winStreaks
         game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
         game.dealerStreak = dealerStreak

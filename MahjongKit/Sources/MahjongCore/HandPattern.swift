@@ -718,13 +718,18 @@ public struct HandPattern: Sendable, Hashable {
         }
     }
 
-    private static func say(_ ranks: [Rank]) -> String {
+    private static func say(_ ranks: [Rank], choosing: Bool = false) -> String {
         let plain = ranks.compactMap { r -> Int? in if case .number(let n) = r { n } else { nil } }
         if plain.count == ranks.count {
             if plain == Array(1...9) { return "" }
             if plain.count >= 3, plain == Array(plain[0]...(plain[0] + plain.count - 1)) { return "\(plain[0]) to \(plain[plain.count - 1])" }
             if plain.count == 1 { return "\(plain[0])" }
-            return plain.dropLast().map(String.init).joined(separator: ", ") + " and \(plain[plain.count - 1])"
+            return plain.dropLast().map(String.init).joined(separator: ", ") + (choosing ? " or " : " and ") + "\(plain[plain.count - 1])"
+        }
+        // The same few numbers in a row each time the letter comes up.
+        let steps = ranks.compactMap { r -> Int? in if case .letter(_, let plus) = r { plus } else { nil } }
+        if steps.count == ranks.count, steps.count > 1, steps == Array(0..<steps.count) {
+            return "\(counts[steps.count]) numbers in a row (the same \(counts[steps.count]) wherever they are asked for)"
         }
         return ranks.map { r in
             switch r {
@@ -740,11 +745,12 @@ public struct HandPattern: Sendable, Hashable {
         for t in terms {
             switch t {
             case .suited(let r, let s):
-                let numbers = say(r)
+                let numbers = say(r, choosing: choosing)
+                let lettered: Bool
+                if case .letter = s { lettered = true } else { lettered = false }
                 let suit = say(s, &names)
-                if numbers.isEmpty { parts.append(choosing ? "any tile of \(suit)" : "1 to 9 of \(suit)") }
-                else if r.contains(where: { if case .letter = $0 { true } else { false } }) { parts.append("\(numbers) in \(suit)") }
-                else { parts.append(choosing && r.count > 1 ? "\(numbers) of \(suit)" : "\(numbers) of \(suit)") }
+                if numbers.isEmpty { parts.append(choosing ? "any tile \(lettered ? "in" : "of") \(suit)" : "1 to 9 \(lettered ? "in" : "of") \(suit)") }
+                else { parts.append("\(numbers) \(lettered ? "in" : "of") \(suit)") }
             case .wind(let n): parts.append(["East", "South", "West", "North"][n])
             case .dragon(let n): parts.append(["Red Dragon", "Green Dragon", "White Dragon"][n])
             case .winds: parts.append(choosing ? "any wind" : "each wind")
@@ -776,14 +782,14 @@ public struct HandPattern: Sendable, Hashable {
                 return HandPattern.say(terms, choosing: false, &names)
             case .choice(let count, let different, let kind, let of):
                 let set = HandPattern.say(of, choosing: true, &names)
-                let what: String
+                let number = HandPattern.counts[min(count, 14)]
                 switch kind {
-                case .single: what = count == 1 ? "one more tile" : "\(HandPattern.counts[min(count, 14)])\(different ? " different" : "") single tiles"
-                case .pung: what = many(count, "pung or kong", "pungs or kongs")
-                case .kong: what = count == 1 ? "four of a kind" : "\(HandPattern.counts[min(count, 14)]) fours of a kind"
-                default: what = count == 1 ? "a \(kind.word)" : "\(HandPattern.counts[min(count, 14)])\(different ? " different" : "") \(kind.plural)"
+                case .single:
+                    return count == 1 ? "one more tile from \(set)" : "\(number)\(different ? " different" : "") single tiles from \(set)"
+                case .pung: return (count == 1 ? "a pung or kong" : "\(number) pungs or kongs") + " of \(set)"
+                case .kong: return (count == 1 ? "four" : "\(number) fours") + " of \(set)"
+                default: return (count == 1 ? "a \(kind.word)" : "\(number)\(different ? " different" : "") \(kind.plural)") + " of \(set)"
                 }
-                return "\(what): \(set)"
             case .chow(let count, let ranks, let suits):
                 let r = ranks.isEmpty ? "" : " of " + HandPattern.say(ranks)
                 let s = suits.isEmpty ? " in any suit" : " in " + suits.map { HandPattern.say($0, &names) }.joined(separator: " or ")

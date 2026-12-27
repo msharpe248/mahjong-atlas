@@ -677,8 +677,18 @@ public enum AustralianScorer {
         return kongs == 0 ? [] : [ScoreLine(name: kongs > 1 ? "Kongs ×\(kongs)" : "Kong", detail: "one point each", points: kongs * kong)]
     }
 
-    public static func score(_ win: ChineseWin) -> HandScore? {
-        guard let hand = made(win.concealed.counts34, melds: win.melds, crossed: win.crossedOff) else { return nil }
+    /// `sheet` is the hands in play. With `plain`, hands score their own values and a hand
+    /// with none of its own scores that; without, every hand is worth the same.
+    public static func score(_ win: ChineseWin, sheet: [AustralianHand] = hands, plain: Int? = nil) -> HandScore? {
+        guard let hand = made(win.concealed.counts34, melds: win.melds, crossed: win.crossedOff, sheet: sheet, seat: win.seatWind,
+                              selfDrawn: win.selfDrawn, valued: plain != nil) else { return nil }
+        if let plain {
+            let claimed = win.melds.contains { !($0.kind == .kong && $0.concealed) }
+            let worth = hand.value?.won(exposed: claimed) ?? plain
+            let detail = hand.value == nil ? "a hand with no value of its own"
+                : claimed && hand.value?.exposed != nil ? "Mahjong, with sets claimed" : "Mahjong"
+            return HandScore(lines: [ScoreLine(name: hand.name, detail: detail, points: worth)], points: worth)
+        }
         var lines = [ScoreLine(name: hand.name, detail: "Mahjong", points: mahjong)]
         if win.selfDrawn { lines.append(ScoreLine(name: "Picked from the wall", detail: "the last tile was your own draw", points: selfPicked)) }
         lines += kongLines(win.melds)

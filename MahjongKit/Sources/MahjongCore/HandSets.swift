@@ -294,11 +294,13 @@ public struct PlayedHands: Sendable {
 extension HandChoice {
     /// The sheet for a game under `rules`. `own` are the hands those rules come with, for the
     /// games that have a sheet of their own.
-    public func played(rules: RuleSet, own: [AustralianHand]) -> PlayedHands {
-        HandCache.shared.played(self, rules: rules, own: own)
+    /// `keep` are hands of its own a game never plays without (the Basic Hand): they stay,
+    /// below everything else, when the rest are left out.
+    public func played(rules: RuleSet, own: [AustralianHand], keep: [AustralianHand] = []) -> PlayedHands {
+        HandCache.shared.played(self, rules: rules, own: own, keep: keep)
     }
 
-    fileprivate func work(rules: RuleSet, own: [AustralianHand]) -> PlayedHands {
+    fileprivate func work(rules: RuleSet, own: [AustralianHand], keep: [AustralianHand]) -> PlayedHands {
         var out = PlayedHands(hands: [])
         var names = Set<String>()
         var nextID = AustralianHand.firstAddedID
@@ -339,6 +341,9 @@ extension HandChoice {
                     out.leftOut.append((hand.name, set.name, "The tiles cannot be read."))
                 }
             }
+        }
+        if ownHandsAfter == nil {
+            for hand in keep where !out.hands.contains(where: { $0.id == hand.id }) { take(hand, from: "") }
         }
         return out
     }
@@ -444,14 +449,14 @@ final class HandCache: @unchecked Sendable {
     private let lock = NSLock()
     private var kept: [(stamp: UUID, rules: RuleSet, played: PlayedHands)] = []
 
-    func played(_ choice: HandChoice, rules: RuleSet, own: [AustralianHand]) -> PlayedHands {
+    func played(_ choice: HandChoice, rules: RuleSet, own: [AustralianHand], keep: [AustralianHand]) -> PlayedHands {
         lock.lock()
         if let hit = kept.first(where: { $0.stamp == choice.stamp && $0.rules == rules }) {
             lock.unlock()
             return hit.played
         }
         lock.unlock()
-        let played = choice.work(rules: rules, own: own)
+        let played = choice.work(rules: rules, own: own, keep: keep)
         lock.lock()
         kept.append((choice.stamp, rules, played))
         if kept.count > 12 { kept.removeFirst() }

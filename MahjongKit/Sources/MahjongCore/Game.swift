@@ -130,6 +130,12 @@ public struct Game: Codable, Sendable {
     /// which they cannot use again. The match fills it in when it deals.
     public var crossedOff: [[Int]]?
     public func crossed(_ seat: Seat) -> Set<Int> { Set(crossedOff?[seat] ?? []) }
+    /// The hands added to this game from hand sets, in order, and where the game's own hands
+    /// sit among them. Nil is the game as it comes.
+    public private(set) var handChoice: HandChoice?
+    /// Australian: hands score their own values, and a hand with none of its own scores this.
+    /// Nil is the festival count, in which every hand is worth the same.
+    public private(set) var plainHandValue: Int?
     /// Indian: the player to move has just taken a joker back from a set on the table, and
     /// may go out if that finished the hand.
     private var jokerTaken: Bool?
@@ -223,8 +229,11 @@ public struct Game: Codable, Sendable {
     public static var card: AmericanCard { .standard }
 
     public init(rules: RuleSet, dealer: Seat = 0, prevalentWind: Wind = .east, seed: UInt64, charleston: Bool = true,
-                houseRules: [HouseRule] = [], goulash: Bool = false, vietnamese: VietnameseSetup? = nil) {
+                houseRules: [HouseRule] = [], goulash: Bool = false, vietnamese: VietnameseSetup? = nil,
+                added: HandChoice? = nil, plainHandValue: Int? = nil) {
         self.rules = rules
+        self.handChoice = added?.isEmpty == false ? added : nil
+        self.plainHandValue = rules == .australian ? plainHandValue : nil
         self.goulash = goulash && (rules == .british || rules == .australian) ? true : nil
         self.houseRules = houseRules.isEmpty ? nil : houseRules
         self.dealer = dealer
@@ -257,8 +266,10 @@ public struct Game: Codable, Sendable {
     /// dealer's hand should hold 13 tiles (Chinese) or 14 (American).
     public init(rules: RuleSet, hands: [[TileFace]], wall: [TileFace], dealer: Seat = 0,
                 prevalentWind: Wind = .east, charleston: Bool = false, houseRules: [HouseRule] = [], goulash: Bool = false,
-                vietnamese: VietnameseSetup? = nil) {
+                vietnamese: VietnameseSetup? = nil, added: HandChoice? = nil, plainHandValue: Int? = nil) {
         self.rules = rules
+        self.handChoice = added?.isEmpty == false ? added : nil
+        self.plainHandValue = rules == .australian ? plainHandValue : nil
         self.goulash = goulash && (rules == .british || rules == .australian) ? true : nil
         self.houseRules = houseRules.isEmpty ? nil : houseRules
         self.dealer = dealer
@@ -572,7 +583,7 @@ public struct Game: Codable, Sendable {
         case .british: BritishScorer.score(win)
         case .filipino: FilipinoScorer.score(win)
         case .indian: IndianScorer.score(win)
-        case .australian: AustralianScorer.score(win)
+        case .australian: AustralianScorer.score(win, sheet: sheet, plain: plainHandValue)
         case .american: nil
         }
     }
@@ -598,7 +609,8 @@ public struct Game: Codable, Sendable {
         case .filipino: FilipinoScorer.isWinningShape(counts, melds: melds, jokers: jokers)
         case .indian: IndianScorer.isWinningShape(counts, melds: melds, jokers: jokers)
         case .australian:
-            AustralianScorer.isWinningShape(counts, melds: sets ?? seat.map(self.sets(of:)) ?? [], crossed: seat.map(crossed) ?? [])
+            AustralianScorer.isWinningShape(counts, melds: sets ?? seat.map(self.sets(of:)) ?? [], crossed: seat.map(crossed) ?? [],
+                                            sheet: sheet, seat: seat.map(seatWind) ?? .east)
         case .american: false
         }
     }
@@ -788,7 +800,7 @@ public struct Game: Codable, Sendable {
             }
             if rules == .australian {
                 // Four of a kind are only worth setting down where a hand has a pung of them.
-                o.concealedKongs.removeAll { !AustralianScorer.canStillMake(sets(of: seat) + [ChineseMeld(.kong, $0, concealed: true)], crossed: crossed(seat)) }
+                o.concealedKongs.removeAll { !AustralianScorer.canStillMake(sets(of: seat) + [ChineseMeld(.kong, $0, concealed: true)], crossed: crossed(seat), sheet: sheet, seat: seatWind(seat)) }
             }
             o.mustWin = rules == .sichuan && wall.count <= 4 && o.canWin
         case .american:
@@ -870,7 +882,7 @@ public struct Game: Codable, Sendable {
                         meld = ChineseMeld(.chow, low)
                     default: return false
                     }
-                    return !AustralianScorer.canStillMake(sets(of: seat) + [meld], crossed: crossed(seat))
+                    return !AustralianScorer.canStillMake(sets(of: seat) + [meld], crossed: crossed(seat), sheet: sheet, seat: seatWind(seat))
                 }
             }
         case .american:
@@ -1470,7 +1482,8 @@ public struct Game: Codable, Sendable {
             payments = australianPoints(winner: seat, worth: points)
             for s in 0..<4 { notePayment(from: nil, to: s, payments[s], s == seat ? "Went out" : "Flowers and fishing") }
             let faces = handFaces(seat) + [claimed?.face].compactMap { $0 }
-            let hand = AustralianScorer.made(faces.counts34, melds: sets(of: seat), crossed: crossed(seat))
+            let hand = AustralianScorer.made(faces.counts34, melds: sets(of: seat), crossed: crossed(seat), sheet: sheet, seat: seatWind(seat),
+                                             selfDrawn: claimed == nil, valued: plainHandValue != nil)
             cardHandID = hand?.id
             headline = hand?.name ?? "Mahjong"
         case .british:
@@ -1736,7 +1749,8 @@ public struct Game: Codable, Sendable {
         if rules == .filipino { result?.sidePayments = sidePaid }
         if rules == .british {
             // East keeps the deal by going out, up to three times running.
-            result?.dealerKeeps = seat == dealer && (dealerStreak ?? 0) < 3
+            let keeps = seat == dealer && (dealerStreak ?? 0) < 3
+            result?.dealerKeeps = keeps
         }
         if rules == .singaporean {
             // The deal moves on after any win.
@@ -2010,8 +2024,7 @@ public struct Game: Codable, Sendable {
                 noteSheet(s, won: true, lines: other.lines, value: other.points, headline: other.headline)
             } else if rules == .australian {
                 let fishing = calling?[s] == true
-                let lines = (fishing ? [ScoreLine(name: "Fishing", detail: "one tile from going out", points: AustralianScorer.fishing)] : [])
-                    + australianLines(for: s)
+                let lines = (fishing ? [australianFishingLine(for: s)] : []) + australianLines(for: s)
                 noteSheet(s, won: false, lines: lines, value: lines.reduce(0) { $0 + $1.points })
             } else {
                 noteSheet(s, won: false, note: r.readySeats.map { $0.contains(s) ? "Ready" : "Not ready" })
@@ -2022,7 +2035,59 @@ public struct Game: Codable, Sendable {
         result?.transfers = Transfer.net(paid) == r.payments ? paid : nil
     }
 
+    // MARK: Added hands
+
+    /// The hands in play, worked out from the sets chosen for this game. Nil when nothing was
+    /// added and the game is as it comes.
+    public var playedHands: PlayedHands? {
+        guard let choice = handChoice, rules != .american else { return nil }
+        switch rules {
+        case .australian: return choice.played(rules: rules, own: AustralianScorer.hands, keep: [AustralianScorer.basic])
+        default: return choice.played(rules: rules, own: [])
+        }
+    }
+
+    /// Australian: the sheet being played from, in the order that settles a tie.
+    public var sheet: [AustralianHand] {
+        guard rules == .australian else { return [] }
+        return playedHands?.hands ?? AustralianScorer.hands
+    }
+
+    /// The hands added to a game that has no sheet of its own: each is a complete hand worth
+    /// a fixed amount.
+    public var addedHands: [AustralianHand] {
+        guard rules != .australian else { return [] }
+        return playedHands?.hands ?? []
+    }
+
+    /// A hand of this game's sheet, or one added to it, by its number.
+    public func sheetHand(_ id: Int) -> AustralianHand? {
+        if rules == .australian, handChoice == nil { return id >= 0 && id < AustralianScorer.hands.count ? AustralianScorer.hands[id] : nil }
+        return (rules == .australian ? sheet : addedHands).first { $0.id == id }
+    }
+
     // MARK: Australian
+
+    /// Australian: what a player left one tile from going out scores for it. In the festival
+    /// count that is the same whatever they were fishing for. Where hands score their own
+    /// values, it is the most any hand they are one tile from gives for fishing: the amount
+    /// its set says, or two fifths of its value.
+    public func australianFishingLine(for seat: Seat) -> ScoreLine {
+        guard let plain = plainHandValue else {
+            return ScoreLine(name: "Fishing", detail: "one tile from going out", points: AustralianScorer.fishing)
+        }
+        let melds = sets(of: seat)
+        let claimed = melds.contains { !($0.kind == .kong && $0.concealed) }
+        let counts = handFaces(seat).counts34
+        let done = crossed(seat)
+        var best: (points: Int, name: String)?
+        for hand in sheet where !done.contains(hand.id) {
+            guard AustralianScorer.distance(hand, counts: counts, melds: melds, seat: seatWind(seat)) == 1 else { continue }
+            let worth = hand.value.map { $0.fished(exposed: claimed) ?? $0.won(exposed: claimed) * 2 / 5 } ?? plain * 2 / 5
+            if worth > (best?.points ?? -1) { best = (worth, hand.name) }
+        }
+        return ScoreLine(name: "Fishing", detail: best.map { "one tile from \($0.name)" } ?? "one tile from going out", points: best?.points ?? plain * 2 / 5)
+    }
 
     /// Australian: what each seat adds to its own score when the hand ends. The winner has
     /// `worth`. Everyone else has their own flowers and any bouquet, and a player who was
@@ -2031,7 +2096,7 @@ public struct Game: Codable, Sendable {
         (0..<4).map { s in
             if s == winner { return worth }
             var total = australianLines(for: s).reduce(0) { $0 + $1.points }
-            if calling?[s] == true { total += AustralianScorer.fishing }
+            if calling?[s] == true { total += australianFishingLine(for: s).points }
             return total
         }
     }
@@ -2039,6 +2104,8 @@ public struct Game: Codable, Sendable {
     /// Australian: what a player who did not go out scores, line by line, without the fishing
     /// points themselves.
     public func australianLines(for seat: Seat) -> [ScoreLine] {
+        // Where hands score their own values, nothing else is counted.
+        guard plainHandValue == nil else { return [] }
         var lines = AustralianScorer.bonusLines(flowers: players[seat].flowers.map(\.face), seat: seatWind(seat))
         if calling?[seat] == true { lines += AustralianScorer.kongLines(sets(of: seat)) }
         return lines
@@ -2049,34 +2116,36 @@ public struct Game: Codable, Sendable {
     public func australianLeavesAHand(_ kind: ChineseMeld.Kind, _ face: TileFace, for seat: Seat) -> Bool {
         var low = face
         if kind == .chow, let suit = face.suit, let rank = face.rank { low = .suited(suit, min(rank, 7)) }
-        return AustralianScorer.canStillMake(sets(of: seat) + [ChineseMeld(kind, low)], crossed: crossed(seat))
+        return AustralianScorer.canStillMake(sets(of: seat) + [ChineseMeld(kind, low)], crossed: crossed(seat), sheet: sheet, seat: seatWind(seat))
     }
 
     /// Australian: the hand `seat`'s tiles make, with `claimed` added, if nothing on their sheet
     /// were crossed off. For saying why a hand that looks complete cannot go out.
     public func australianHandHeld(by seat: Seat, with claimed: Tile? = nil) -> AustralianHand? {
         let faces = handFaces(seat) + [claimed?.face].compactMap { $0 }
-        return AustralianScorer.made(faces.counts34, melds: sets(of: seat))
+        return AustralianScorer.made(faces.counts34, melds: sets(of: seat), sheet: sheet, seat: seatWind(seat))
     }
 
     /// Australian: the hands on the sheet nearest to `seat`'s tiles, nearest first.
     public func australianPlans(for seat: Seat, limit: Int = 4) -> [(hand: AustralianHand, away: Int)] {
         guard rules == .australian else { return [] }
-        return AustralianScorer.nearest(handFaces(seat).counts34, melds: sets(of: seat), crossed: crossed(seat), limit: limit)
+        return AustralianScorer.nearest(handFaces(seat).counts34, melds: sets(of: seat), crossed: crossed(seat), limit: limit,
+                                        sheet: sheet, seat: seatWind(seat))
     }
 
     /// Australian: a hand on the sheet laid out with this player's tiles, showing what is in
     /// place and what is still to come.
     public func australianLayout(_ hand: AustralianHand, for seat: Seat) -> AustralianLayout? {
         guard rules == .australian else { return nil }
-        return AustralianScorer.layout(hand, counts: handFaces(seat).counts34, melds: sets(of: seat))
+        return AustralianScorer.layout(hand, counts: handFaces(seat).counts34, melds: sets(of: seat), seat: seatWind(seat))
     }
 
     /// Australian: the winner's concealed tiles, part by part as the hand reads them.
     private func australianArrangement(of seat: Seat) -> [[Int]]? {
         var pool = players[seat].hand
-        guard let hand = AustralianScorer.made(pool.map(\.face).counts34, melds: sets(of: seat), crossed: crossed(seat)),
-              let groups = AustralianScorer.reading(hand, counts: pool.map(\.face).counts34, melds: sets(of: seat)) else { return nil }
+        guard let hand = AustralianScorer.made(pool.map(\.face).counts34, melds: sets(of: seat), crossed: crossed(seat), sheet: sheet,
+                                               seat: seatWind(seat), valued: plainHandValue != nil),
+              let groups = AustralianScorer.reading(hand, counts: pool.map(\.face).counts34, melds: sets(of: seat), seat: seatWind(seat)) else { return nil }
         return groups.map { group in
             group.compactMap { face in
                 guard let i = pool.firstIndex(where: { $0.face.index == face }) else { return nil }
@@ -2415,7 +2484,8 @@ public struct Game: Codable, Sendable {
         result?.note = note
         result?.title = wins.isEmpty ? "Drawn hand" : nil
         // The first to win deals next; if nobody did, the deal stays where it is.
-        result?.nextDealer = wins.first?.seat ?? dealer
+        let next = wins.first?.seat ?? dealer
+        result?.nextDealer = next
         claimWindow = nil
         phase = .finished
     }

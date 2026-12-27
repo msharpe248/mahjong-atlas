@@ -309,8 +309,12 @@ struct ChineseBrain {
             // Every hand on the sheet this player has not crossed off. They are all worth the
             // same, so the nearest is the one to play for.
             let crossed = game.crossed(seat)
-            all = AustralianScorer.hands.filter { !crossed.contains($0.id) }
-                .map { ChineseGoal(name: $0.name, value: 8, kind: .sheet($0.id), basic: true) }
+            let plain = game.plainHandValue
+            all = game.sheet.filter { !crossed.contains($0.id) }.map { hand in
+                // Where hands score their own values, a dearer hand is worth going further for.
+                let worth = plain.map { min(16, max(3, 4 + (hand.value?.value ?? $0) * 4 / 1000)) } ?? 8
+                return ChineseGoal(name: hand.name, value: worth, kind: .sheet(hand.id), basic: true)
+            }
             if all.isEmpty { all = [ChineseGoal(name: "Any complete hand", value: 1, kind: .plain, basic: true)] }
         default: all = ChineseGoal.all
         }
@@ -342,7 +346,7 @@ struct ChineseBrain {
             // The same hands are weighed against the same tiles several times in one decision.
             let key = [id, s.melds.count] + s.counts
             if let known = memo.distances[key] { return known }
-            let d = AustralianScorer.distance(AustralianScorer.hands[id], counts: s.counts, melds: s.melds)
+            let d = game.sheetHand(id).flatMap { AustralianScorer.distance($0, counts: s.counts, melds: s.melds, seat: game.seatWind(seat)) }
             memo.distances[key] = d
             return d
         }
