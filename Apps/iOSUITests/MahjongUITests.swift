@@ -1002,9 +1002,13 @@ final class MahjongUITests: XCTestCase {
         app.descendants(matching: .any).matching(identifier: identifier).firstMatch
     }
 
+    /// How far down a screen the part sheet's own bars reach: the picture of the part is kept
+    /// in view above its choices, and a control under it cannot be pressed.
+    private static let underThePart: CGFloat = 270
+
     /// Scrolls down until the element is on screen, a few screens at most.
     @MainActor
-    private func reveal(_ app: XCUIApplication, _ element: XCUIElement) {
+    private func reveal(_ app: XCUIApplication, _ element: XCUIElement, top: CGFloat = 110) {
         // Clear of the bars at the head and foot of the screen as well as on it: an element
         // behind the Deal button counts as on screen but cannot be pressed. Short drags, so
         // that on a small screen the element is not carried straight past.
@@ -1019,7 +1023,7 @@ final class MahjongUITests: XCTestCase {
         for _ in 0..<30 {
             guard element.exists, !element.frame.isEmpty else { drag(up: true); continue }
             if element.frame.maxY > frame.maxY - 170 { drag(up: true) }
-            else if element.frame.minY < frame.minY + 110 { drag(up: false) }
+            else if element.frame.minY < frame.minY + top { drag(up: false) }
             else { return }
         }
     }
@@ -1119,11 +1123,20 @@ final class MahjongUITests: XCTestCase {
         XCTAssertTrue(item(app, "hand-problem").exists, "A hand with nothing in it says what it lacks")
         name.tap()
         name.typeText("Windy Ones")
+        // The hand can be typed: its text is kept folded away under the parts.
+        let asText = item(app, "as-text-0")
+        reveal(app, asText)
+        asText.tap()
         let tiles = item(app, "tiles-text-0")
-        XCTAssertTrue(tiles.exists)
+        XCTAssertTrue(tiles.waitForExistence(timeout: 5), "As text opens the hand's line of text")
         tiles.tap()
         tiles.typeText("pung 1 A, pung 1 B, pung 1 C, E S W N, single wind")
-        XCTAssertTrue(item(app, "hand-ready").waitForExistence(timeout: 5), "Fourteen tiles that can be made is a hand that can be played")
+        let count = item(app, "tile-count-0")
+        for _ in 0..<3 where !(count.exists && count.label.contains("14 tiles")) { sleep(1) }
+        XCTAssertTrue(count.exists && count.label.contains("14 tiles"), "Fourteen tiles that can be made is a whole hand")
+        // Back at the head of the hand, with the keyboard away.
+        for _ in 0..<4 where !item(app, "hand-ready").exists { app.swipeDown() }
+        XCTAssertTrue(item(app, "hand-ready").waitForExistence(timeout: 5), "and a hand that can be played")
         XCTAssertTrue(item(app, "part-0-0").exists && item(app, "part-0-4").exists, "The text is shown as its five parts")
         let example = item(app, "hand-example")
         for _ in 0..<4 where !example.exists { app.swipeUp(velocity: .slow) }
@@ -1145,31 +1158,111 @@ final class MahjongUITests: XCTestCase {
         let app = launch("--sheet", "handSets", "--fresh-sets", "--sample-set", "--open-set", "sample", "--open-hand", "0")
         XCTAssertTrue(app.textFields["hand-name"].waitForExistence(timeout: 10), "The sample list's first hand should open")
         XCTAssertTrue(item(app, "hand-ready").exists)
-        let add = app.buttons["add-part-0"]
+        XCTAssertTrue(item(app, "part-0-0").exists && item(app, "part-0-4").exists, "The hand is drawn as its five parts")
+        attach(app, "hand-as-blocks")
+        // Add a pung: it starts as any numbered tile, and is narrowed by pressing.
+        let add = item(app, "add-0-pung")
         reveal(app, add)
         add.tap()
-        // A pung, as the form starts; of the 9 in suit A.
-        let numbers = app.textFields["part-numbers"]
-        XCTAssertTrue(numbers.waitForExistence(timeout: 10), "Add a Part opens the form")
-        attach(app, "part-form")
-        reveal(app, numbers)
-        numbers.tap()
-        numbers.typeText("9")
-        app.buttons["part-add-numbers"].tap()
         let words = item(app, "part-words")
-        reveal(app, words)
+        XCTAssertTrue(words.waitForExistence(timeout: 10), "Pressing a kind of part opens it")
+        XCTAssertTrue(words.label.lowercased().contains("any numbered tile"), "A new part starts open; found \(words.label)")
+        attach(app, "part-form")
+        let suit = item(app, "suit-a")
+        reveal(app, suit, top: Self.underThePart)
+        suit.tap()
+        let nine = item(app, "number-9")
+        reveal(app, nine, top: Self.underThePart)
+        nine.tap()
         XCTAssertTrue(words.label.lowercased().contains("pung or kong of 9"), "The part is said in words; found \(words.label)")
         attach(app, "part-form-filled")
         let save = app.buttons["part-save"]
-        reveal(app, save)
         save.tap()
         // Seventeen tiles now: the hand says so, and is for the games played with sixteen.
         let problem = item(app, "hand-ready")
         for _ in 0..<4 where !problem.exists { app.swipeDown() }
         XCTAssertTrue(problem.waitForExistence(timeout: 5))
         XCTAssertTrue(problem.label.contains("17 tiles"), "Found \(problem.label)")
-        XCTAssertTrue(item(app, "part-0-5").exists, "The new part joins the others")
+        let added = item(app, "part-0-5")
+        XCTAssertTrue(added.exists, "The new part joins the others")
         attach(app, "hand-editor-seventeen")
+        // Pressing a part opens it again, to change it or take it out.
+        reveal(app, added)
+        added.tap()
+        XCTAssertTrue(words.waitForExistence(timeout: 10), "Pressing a part opens it")
+        let dragon = item(app, "pick-dragon")
+        reveal(app, dragon, top: Self.underThePart)
+        dragon.tap()
+        XCTAssertTrue(words.label.lowercased().contains("any dragon"), "One press makes it any dragon; found \(words.label)")
+        save.tap()
+        XCTAssertTrue(added.waitForExistence(timeout: 5))
+        XCTAssertTrue(added.label.lowercased().contains("dragon"), "The part in the hand has changed; found \(added.label)")
+    }
+
+    @MainActor
+    func testAHandIsBuiltByPressingParts() {
+        let app = launch("--sheet", "handSets", "--fresh-sets")
+        XCTAssertTrue(app.buttons["new-set"].waitForExistence(timeout: 10))
+        sleep(1)
+        reveal(app, app.buttons["new-set"])
+        app.buttons["new-set"].tap()
+        XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10))
+        app.buttons["add-hand"].tap()
+        XCTAssertTrue(app.textFields["hand-name"].waitForExistence(timeout: 10))
+        let save = app.buttons["part-save"]
+        let words = item(app, "part-words")
+        /// Adds a part of one kind, pressing the things named before keeping it.
+        func add(_ kind: String, _ presses: String...) {
+            let button = item(app, "add-0-\(kind)")
+            reveal(app, button)
+            button.tap()
+            XCTAssertTrue(save.waitForExistence(timeout: 10), "\(kind) should open")
+            for id in presses {
+                let control = item(app, id)
+                reveal(app, control, top: Self.underThePart)
+                control.tap()
+            }
+            XCTAssertTrue(save.isEnabled, "\(kind) should be ready to add")
+            save.tap()
+            XCTAssertTrue(item(app, "tile-count-0").waitForExistence(timeout: 10))
+        }
+        // A run from 1 to 9 in one suit, a pung of winds and a pair of dragons: Dragon's Tail.
+        add("nine")
+        add("pung", "pick-wind")
+        XCTAssertTrue(item(app, "tile-count-0").label.contains("12 of 14"), "Found \(item(app, "tile-count-0").label)")
+        attach(app, "built-twelve")
+        add("pair", "pick-dragon")
+        XCTAssertTrue(item(app, "tile-count-0").label.contains("14 tiles"), "Found \(item(app, "tile-count-0").label)")
+        XCTAssertTrue(item(app, "part-0-0").exists && item(app, "part-0-2").exists, "The three parts are drawn in the hand")
+        let example = item(app, "hand-example")
+        reveal(app, example)
+        XCTAssertTrue(example.exists, "and an example of the whole hand in tiles")
+        attach(app, "built-fourteen")
+        // A chow of three chosen tiles, and tiles picked one by one.
+        add("chow", "suit-dots", "chow-3")
+        XCTAssertTrue(item(app, "part-0-3").label.lowercased().contains("chow"), "Found \(item(app, "part-0-3").label)")
+        let listed = item(app, "add-0-listed")
+        reveal(app, listed)
+        listed.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        XCTAssertFalse(save.isEnabled, "With no tiles picked there is nothing to add")
+        for id in ["add-honour-0", "add-honour-4", "add-number-5"] {
+            let control = item(app, id)
+            reveal(app, control, top: Self.underThePart)
+            control.tap()
+        }
+        XCTAssertTrue(item(app, "listed-2").exists, "Three tiles are in the row")
+        attach(app, "picking-tiles")
+        // Pressing a tile in the row takes it away.
+        let last = item(app, "listed-2")
+        // The row is at the head of the sheet, above the tiles there are to add.
+        for _ in 0..<3 { app.swipeDown() }
+        reveal(app, last, top: Self.underThePart)
+        last.tap()
+        XCTAssertFalse(item(app, "listed-2").exists, "Pressing a tile in the row takes it away")
+        save.tap()
+        XCTAssertTrue(item(app, "part-0-4").waitForExistence(timeout: 10), "The picked tiles join the hand")
+        XCTAssertTrue(words.exists == false)
     }
 
     @MainActor

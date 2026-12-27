@@ -12,11 +12,17 @@ struct HandEditorView: View {
     @State private var seed: UInt64 = 1
     @State private var editing: PartTarget?
 
+    /// Which ways of making the hand have their text showing.
+    @State private var textShown: Set<Int> = []
+    @Environment(\.horizontalSizeClass) private var sizeClass
+
     /// A part being added to, or changed in, one way of making the hand.
     struct PartTarget: Identifiable {
         var way: Int
         var index: Int?
-        var id: String { "\(way)-\(index ?? -1)" }
+        /// What a new part starts as.
+        var start: PartDraft?
+        var id: String { "\(way)-\(index ?? -1)-\(start?.shape.rawValue ?? "")" }
     }
 
     private var hand: SetHand? { app.handSets.set(setID)?.hands.first { $0.id == handID } }
@@ -88,8 +94,18 @@ struct HandEditorView: View {
         // Scrolling puts the keyboard away, so that the rest of the hand can be seen.
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle(hand.name.isEmpty ? "New Hand" : hand.name)
+        .onAppear {
+            // A launch option can open the screen on one of the hand's parts, or on a new one.
+            guard let part = app.demoOpenPart else { return }
+            app.demoOpenPart = nil
+            if let index = Int(part) {
+                editing = PartTarget(way: 0, index: index)
+            } else if let start = (PartStart.usual + PartStart.more).first(where: { $0.id == part }) {
+                editing = PartTarget(way: 0, index: nil, start: start.draft)
+            }
+        }
         .sheet(item: $editing) { target in
-            PartEditorView(item: item(hand, target)) { made in
+            PartEditorView(item: item(hand, target), start: target.start) { made in
                 change { h in
                     guard h.tiles.indices.contains(target.way) else { return }
                     var pattern = (try? HandPattern(h.tiles[target.way])) ?? HandPattern()
@@ -98,9 +114,10 @@ struct HandEditorView: View {
                     } else if let i = target.index, pattern.items.indices.contains(i) {
                         pattern.items.remove(at: i)
                     }
-                    h.tiles[target.way] = pattern.text
+                    h.tiles[target.way] = pattern.items.isEmpty ? "" : pattern.text
                 }
             }
+            .environment(app)
         }
     }
 
@@ -110,56 +127,109 @@ struct HandEditorView: View {
         return pattern.items[i]
     }
 
-    /// One way of making the hand: its parts, its text, and an example in tiles.
+    /// One way of making the hand: its parts drawn as tiles, the parts there are to add, an
+    /// example of the whole hand, and its text for those who would sooner type.
     @ViewBuilder private func tiles(_ hand: SetHand, way: Int, text: String) -> some View {
         let empty = text.trimmingCharacters(in: .whitespaces).isEmpty
         let read: Result<HandPattern, HandPattern.Problem> = {
-            if empty { return .failure(HandPattern.Problem("Add the parts of the hand, or type it as text.")) }
+            if empty { return .success(HandPattern()) }
             do {
                 let p = try HandPattern(text)
                 _ = try p.size()
                 return .success(p)
             } catch let p as HandPattern.Problem { return .failure(p) } catch { return .failure(HandPattern.Problem("The tiles cannot be read.")) }
         }()
+        let pattern: HandPattern? = { if case .success(let p) = read { p } else { nil } }()
+        let count = pattern.flatMap { $0.items.isEmpty ? 0 : try? $0.size() } ?? 0
+        let tile: CGFloat = sizeClass == .compact ? 22 : 27
         Section {
-            if case .success(let pattern) = read {
+            if let pattern {
                 let said = pattern.partWords
-                ForEach(Array(pattern.items.enumerated()), id: \.offset) { index, _ in
-                    Button {
-                        editing = PartTarget(way: way, index: index)
-                    } label: {
-                        HStack {
-                            Text(said.indices.contains(index) ? said[index].prefix(1).uppercased() + said[index].dropFirst() : "")
-                                .foregroundStyle(.primary)
-                                .multilineTextAlignment(.leading)
-                            Spacer()
-                            Image(systemName: "pencil").foregroundStyle(.secondary)
+                VStack(alignment: .leading, spacing: 8) {
+                    HStack {
+                        Text(count == 14 || count == 17 ? "\(count) tiles: a whole hand" : count == 0 ? "No tiles yet" : "\(count) of 14 tiles")
+                            .font(.footnote.weight(.medium))
+                            .foregroundStyle(count == 14 || count == 17 ? Color.green : count > 14 ? Color.orange : Color.secondary)
+                            .accessibilityIdentifier("tile-count-\(way)")
+                        Spacer()
+                    }
+                    if pattern.items.isEmpty {
+                        Text("Build the hand out of parts. Press a part below to add it, then say which tiles it may be.")
+                            .font(.footnote).foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    FlowRow(spacing: 8) {
+                        ForEach(Array(pattern.items.enumerated()), id: \.offset) { index, item in
+                            Button {
+                                editing = PartTarget(way: way, index: index)
+                            } label: {
+                                PartBlock(item: item, width: tile)
+                            }
+                            .buttonStyle(.plain)
+                            .contextMenu {
+                                Button("Change…") { editing = PartTarget(way: way, index: index) }
+                                Button("Move Earlier") { move(way, index, by: -1) }.disabled(index == 0)
+                                Button("Move Later") { move(way, index, by: 1) }.disabled(index == pattern.items.count - 1)
+                                Button("Take Out", role: .destructive) { move(way, index, by: 0) }
+                            }
+                            .accessibilityLabel(said.indices.contains(index) ? said[index] : PatternGlyphs.name(item))
+                            .accessibilityHint("Press to change this part")
+                            .accessibilityIdentifier("part-\(way)-\(index)")
                         }
-                        .contentShape(Rectangle())
                     }
-                    .buttonStyle(.plain)
-                    .accessibilityIdentifier("part-\(way)-\(index)")
-                }
-                .onDelete { offsets in
-                    change { h in
-                        guard var p = try? HandPattern(h.tiles[way]) else { return }
-                        p.items.remove(atOffsets: offsets)
-                        h.tiles[way] = p.items.isEmpty ? "" : p.text
+                    if !pattern.items.isEmpty {
+                        Text("Press a part to change it or take it out.").font(.caption).foregroundStyle(.tertiary)
                     }
                 }
-                .onMove { from, to in
-                    change { h in
-                        guard var p = try? HandPattern(h.tiles[way]) else { return }
-                        p.items.move(fromOffsets: from, toOffset: to)
-                        h.tiles[way] = p.text
+                VStack(alignment: .leading, spacing: 6) {
+                    Text("Add a part").font(.footnote).foregroundStyle(.secondary)
+                    FlowRow(spacing: 6) {
+                        ForEach(PartStart.usual) { start in
+                            Button {
+                                editing = PartTarget(way: way, index: nil, start: start.draft)
+                            } label: {
+                                VStack(spacing: 3) {
+                                    PartGlyphs(item: start.sample, width: 13)
+                                    Text(start.title).font(.caption2)
+                                }
+                                .frame(minWidth: 40)
+                            }
+                            .buttonStyle(.bordered)
+                            .accessibilityLabel("Add \(start.spoken)")
+                            .accessibilityIdentifier("add-\(way)-\(start.id)")
+                        }
+                        Menu {
+                            ForEach(PartStart.more) { start in
+                                Button(start.spoken.prefix(1).uppercased() + start.spoken.dropFirst()) { editing = PartTarget(way: way, index: nil, start: start.draft) }
+                            }
+                        } label: {
+                            Label("More", systemImage: "ellipsis.circle").font(.caption)
+                        }
+                        .menuStyle(.borderlessButton)
+                        .fixedSize()
+                        .accessibilityIdentifier("add-\(way)-more")
+                    }
+                }
+                .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                if !pattern.items.isEmpty {
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("For example:").font(.footnote).foregroundStyle(.secondary)
+                            Spacer()
+                            Button("Another") { seed &+= 1 }
+                                .font(.footnote)
+                                .buttonStyle(.borderless)
+                                .accessibilityIdentifier("another-example-\(way)")
+                        }
+                        HandExample(hand: SetHand(name: hand.name, tiles: [text]), seed: seed)
                     }
                 }
             }
-            Button("Add a Part") { editing = PartTarget(way: way, index: nil) }
-                .disabled({ if case .failure = read, !empty { true } else { false } }())
-                .accessibilityIdentifier("add-part-\(way)")
-            VStack(alignment: .leading, spacing: 4) {
-                Text("As text").font(.footnote).foregroundStyle(.secondary)
+            // The same hand as a line of text. It opens by itself when the text cannot be
+            // read, since that is where it is put right.
+            let unread: Bool = { if case .failure = read { true } else { false } }()
+            DisclosureGroup(isExpanded: Binding(get: { unread || textShown.contains(way) },
+                                                set: { on in if on { textShown.insert(way) } else { textShown.remove(way) } })) {
                 TextField("Tiles as text", text: Binding(get: { text }, set: { new in change { $0.tiles[way] = new } }),
                           prompt: Text("pung 1 A, pair wind …"), axis: .vertical)
                     .labelsHidden()
@@ -169,24 +239,13 @@ struct HandEditorView: View {
                     .textInputAutocapitalization(.never)
                     #endif
                     .accessibilityIdentifier("tiles-text-\(way)")
-            }
-            switch read {
-            case .failure(let problem):
-                if !empty { Text(problem.message).font(.footnote).foregroundStyle(.red) }
-            case .success(let pattern):
-                let count = (try? pattern.size()) ?? 0
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text("\(count) tile\(count == 1 ? "" : "s"). For example:")
-                            .font(.footnote).foregroundStyle(count == 14 || count == 17 ? Color.secondary : Color.orange)
-                        Spacer()
-                        Button("Another") { seed &+= 1 }
-                            .font(.footnote)
-                            .buttonStyle(.borderless)
-                            .accessibilityIdentifier("another-example-\(way)")
-                    }
-                    HandExample(hand: SetHand(name: hand.name, tiles: [text]), seed: seed)
+                if case .failure(let problem) = read {
+                    Text(problem.message).font(.footnote).foregroundStyle(.red)
+                        .fixedSize(horizontal: false, vertical: true)
                 }
+            } label: {
+                Text("As text").font(.footnote).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("as-text-\(way)")
             }
             if hand.tiles.count > 1 {
                 Button("Remove This Way", role: .destructive) { change { $0.tiles.remove(at: way) } }
@@ -195,6 +254,80 @@ struct HandEditorView: View {
             Text(hand.tiles.count > 1 ? "Tiles, way \(way + 1)" : "Tiles")
         }
     }
+
+    /// Moves a part of one way of making the hand one place earlier or later, or with no step
+    /// takes it out.
+    private func move(_ way: Int, _ index: Int, by step: Int) {
+        change { h in
+            guard h.tiles.indices.contains(way), var p = try? HandPattern(h.tiles[way]), p.items.indices.contains(index) else { return }
+            if step == 0 {
+                p.items.remove(at: index)
+            } else if p.items.indices.contains(index + step) {
+                p.items.swapAt(index, index + step)
+            }
+            h.tiles[way] = p.items.isEmpty ? "" : p.text
+        }
+    }
+}
+
+/// A part of a hand as a block: its tiles, and what it is called underneath.
+struct PartBlock: View {
+    var item: HandPattern.Item
+    var width: CGFloat
+
+    var body: some View {
+        let block = PatternGlyphs.block(item)
+        VStack(spacing: 3) {
+            PartGlyphs(item: item, width: width)
+            Text(PatternGlyphs.name(item) + (block.copies > 1 && block.different ? ", all different" : ""))
+                .font(.caption2)
+                .foregroundStyle(.secondary)
+        }
+        .padding(.horizontal, 6)
+        .padding(.vertical, 5)
+        .background(RoundedRectangle(cornerRadius: 8).fill(Color.secondary.opacity(0.12)))
+        .contentShape(RoundedRectangle(cornerRadius: 8))
+    }
+}
+
+/// What a new part starts as when it is added: one of the buttons under a hand.
+struct PartStart: Identifiable {
+    var id: String
+    var title: String
+    /// How it is said in a sentence: "a pung".
+    var spoken: String
+    var draft: PartDraft
+    /// A part like it, for the picture on its button.
+    var sample: HandPattern.Item
+
+    private static func choice(_ id: String, _ title: String, _ spoken: String, _ shape: PartDraft.Shape, _ kind: HandPattern.Kind) -> PartStart {
+        PartStart(id: id, title: title, spoken: spoken, draft: PartDraft(shape: shape, terms: TileChoice.anyNumbered.terms),
+                  sample: .choice(count: 1, different: false, kind: kind, of: [.any]))
+    }
+
+    /// The parts most hands are made of.
+    static let usual: [PartStart] = [
+        choice("pung", "Pung", "a pung", .pung, .pung),
+        choice("pair", "Pair", "a pair", .pair, .pair),
+        PartStart(id: "chow", title: "Chow", spoken: "a chow", draft: PartDraft(shape: .chow, suit: .any), sample: .chow(count: 1, ranks: [], suits: [])),
+        choice("kong", "Kong", "a kong", .kong, .kong),
+        choice("single", "One tile", "one tile", .single, .single),
+        PartStart(id: "nine", title: "1 to 9", spoken: "a run from 1 to 9 in one suit",
+                  draft: PartDraft(shape: .listed, terms: [.suited((1...9).map(HandPattern.Rank.number), .letter(0))]),
+                  sample: .tiles([.suited([.number(1), .number(2), .number(3)], .named(1))])),
+        PartStart(id: "listed", title: "These tiles", spoken: "tiles you pick one by one",
+                  draft: PartDraft(shape: .listed, terms: []), sample: .tiles([.wind(0), .wind(1), .dragon(0)])),
+    ]
+
+    /// The rarer ones, under More.
+    static let more: [PartStart] = [
+        choice("quint", "Five", "five of a tile", .quint, .quint),
+        PartStart(id: "run", title: "Run", spoken: "numbers in a row, any that follow one another", draft: PartDraft(shape: .run, suit: .a), sample: .run(length: 4, suits: [])),
+        PartStart(id: "mixedChow", title: "Mixed chow", spoken: "a mixed chow: three in a row, one from each suit", draft: PartDraft(shape: .mixedChow), sample: .mixedChow(count: 1)),
+        PartStart(id: "knittedPair", title: "Knitted pair", spoken: "a knitted pair: one number in two suits", draft: PartDraft(shape: .knittedPair, suit: .any), sample: .knittedPair(count: 1, suits: [])),
+        PartStart(id: "knittedTriple", title: "Knitted triple", spoken: "a knitted triple: one number in all three suits", draft: PartDraft(shape: .knittedTriple), sample: .knittedTriple(count: 1)),
+        PartStart(id: "mixedRun", title: "Mixed run", spoken: "a mixed run: numbers in order across the suits", draft: PartDraft(shape: .mixedRun), sample: .mixedRun([1, 2, 3])),
+    ]
 }
 
 /// One hand of a list the game comes with, to read: examples in tiles, its parts in words and
@@ -476,6 +609,14 @@ struct PartDraft: Equatable {
 
     init() {}
 
+    /// A new part of one kind, before anything is chosen for it.
+    init(shape: Shape, terms: [HandPattern.Term] = [], suit: SuitChoice = .a) {
+        self.shape = shape
+        self.terms = terms
+        self.suit = suit
+        if shape == .knittedPair { secondSuit = .any }
+    }
+
     init(_ item: HandPattern.Item) {
         switch item {
         case .tiles(let t):
@@ -541,200 +682,6 @@ struct PartDraft: Equatable {
             let numbers = ranks.compactMap { r -> Int? in if case .number(let n) = r { n } else { nil } }
             guard numbers.count == ranks.count, numbers.count >= 2 else { return fail("A mixed run is written with numbers, at least two.") }
             return .success(.mixedRun(numbers))
-        }
-    }
-}
-
-/// The form for one part of a hand. Calls back with the part made, or nil to take it out.
-struct PartEditorView: View {
-    @Environment(\.dismiss) private var dismiss
-    @State private var draft: PartDraft
-    @State private var numbers = ""
-    @State private var tileSuit = PartDraft.SuitChoice.a
-    @State private var numbersProblem: String?
-    var isNew: Bool
-    var done: (HandPattern.Item?) -> Void
-
-    init(item: HandPattern.Item?, done: @escaping (HandPattern.Item?) -> Void) {
-        _draft = State(initialValue: item.map(PartDraft.init) ?? PartDraft())
-        isNew = item == nil
-        self.done = done
-    }
-
-    /// The kinds of tile that can be added with one press.
-    private static let kinds: [(String, HandPattern.Term)] = [
-        ("Any wind", .winds), ("Any dragon", .dragons), ("Any wind or dragon", .honours), ("Any 1 or 9", .terminals),
-        ("Any numbered tile", .numbers), ("Any tile", .any), ("Your own wind", .ownWind), ("A flower (American)", .flowers),
-    ]
-    private static let single: [(String, HandPattern.Term)] = [
-        ("East", .wind(0)), ("South", .wind(1)), ("West", .wind(2)), ("North", .wind(3)),
-        ("Red Dragon", .dragon(0)), ("Green Dragon", .dragon(1)), ("White Dragon", .dragon(2)),
-    ]
-
-    var body: some View {
-        let listed = draft.shape == .listed
-        NavigationStack {
-            Form {
-                Section {
-                    Picker("This part is", selection: $draft.shape) {
-                        ForEach(PartDraft.Shape.allCases) { Text($0.title).tag($0) }
-                    }
-                    .accessibilityIdentifier("part-shape")
-                    if draft.shape.repeats {
-                        Stepper("How many: \(draft.count)", value: $draft.count, in: 1...7)
-                        if draft.count > 1, draft.shape == .single || draft.shape == .pair || draft.shape == .kong || draft.shape == .quint {
-                            Toggle("Each a different tile", isOn: $draft.different)
-                        }
-                    }
-                }
-                if draft.shape.takesTiles {
-                    Section {
-                        if draft.terms.isEmpty {
-                            Text(listed ? "No tiles yet." : "Nothing to choose from yet.").foregroundStyle(.secondary)
-                        }
-                        ForEach(Array(draft.terms.enumerated()), id: \.offset) { _, term in
-                            Text(HandPattern.text(of: [term], listed: listed)).font(.system(.body, design: .monospaced))
-                        }
-                        .onDelete { draft.terms.remove(atOffsets: $0) }
-                    } header: {
-                        Text(listed ? "The tiles" : "Chosen from")
-                    } footer: {
-                        Text(listed ? "Every tile listed is part of the hand, once for each time it is listed."
-                             : "The part is \(draft.shape == .single ? "one" : draft.shape == .pair ? "two" : draft.shape == .pung ? "three" : draft.shape == .kong ? "four" : "five") of any one tile of these.")
-                    }
-                    Section {
-                        HStack {
-                            TextField("Numbers", text: $numbers, prompt: Text(listed ? "1-9, or 2 4 4 6" : "all, or 2-8, or 1 9"))
-                                .autocorrectionDisabled()
-                                #if os(iOS)
-                                .textInputAutocapitalization(.never)
-                                .keyboardType(.numbersAndPunctuation)
-                                #endif
-                                .accessibilityIdentifier("part-numbers")
-                            Picker("Suit", selection: $tileSuit) {
-                                ForEach(PartDraft.SuitChoice.allCases.filter { $0 != .any }) { Text($0.title).tag($0) }
-                            }
-                            .labelsHidden()
-                            .accessibilityIdentifier("part-suit")
-                        }
-                        Button("Add These Numbers") {
-                            guard let ranks = HandPattern.ranks(from: numbers), let suit = tileSuit.ref else {
-                                numbersProblem = "Numbers are 1 to 9: all, 1-9, 2 4 6, odd, even, or x and x+1 for numbers that go together."
-                                return
-                            }
-                            numbersProblem = nil
-                            draft.terms.append(.suited(ranks, suit))
-                            numbers = ""
-                        }
-                        .accessibilityIdentifier("part-add-numbers")
-                        if let numbersProblem { Text(numbersProblem).font(.footnote).foregroundStyle(.red) }
-                    } header: {
-                        Text("Add numbers in a suit")
-                    } footer: {
-                        Text("A, B and C are suits of the player's choosing, different from each other and the same wherever the letter is used in the hand. x, y and z do the same for numbers.")
-                    }
-                    Section("Add winds and dragons") {
-                        tileButtons(Self.single)
-                        if !listed { tileButtons(Self.kinds) } else {
-                            tileButtons([("Each wind", .winds), ("Each dragon", .dragons), ("Each wind and dragon", .honours), ("Each 1 and 9", .terminals)])
-                        }
-                        Menu("The dragon that goes with a suit") {
-                            ForEach([PartDraft.SuitChoice.a, .b, .c, .characters, .dots, .bamboo]) { s in
-                                Button(s.title) { if let ref = s.ref { draft.terms.append(.dragonOf(ref)) } }
-                            }
-                        }
-                    }
-                } else {
-                    Section {
-                        switch draft.shape {
-                        case .chow:
-                            Picker("Suit", selection: $draft.suit) { ForEach(PartDraft.SuitChoice.allCases) { Text($0.title).tag($0) } }
-                            TextField("Numbers", text: $draft.chowNumbers, prompt: Text("any three, or 123"))
-                                .autocorrectionDisabled()
-                        case .run:
-                            Stepper("How long: \(draft.length)", value: $draft.length, in: 2...9)
-                            Picker("Suit", selection: $draft.suit) { ForEach(PartDraft.SuitChoice.allCases) { Text($0.title).tag($0) } }
-                        case .knittedPair:
-                            Picker("First suit", selection: $draft.suit) { ForEach(PartDraft.SuitChoice.allCases) { Text($0.title).tag($0) } }
-                            Picker("Second suit", selection: $draft.secondSuit) { ForEach(PartDraft.SuitChoice.allCases) { Text($0.title).tag($0) } }
-                        case .mixedRun:
-                            TextField("Numbers", text: $draft.runNumbers, prompt: Text("such as 1-7"))
-                                .autocorrectionDisabled()
-                        default:
-                            EmptyView()
-                        }
-                    } footer: {
-                        switch draft.shape {
-                        case .chow: Text("A chow is three in a row in one suit. It can be claimed where the hand allows any set to be.")
-                        case .run: Text("Any numbers in a row of that length, held as single tiles. For particular numbers, list them instead: 1-9 A.")
-                        case .knittedPair: Text("With any suit for both, each pair may use any two suits.")
-                        default: EmptyView()
-                        }
-                    }
-                }
-                Section {
-                    switch draft.item {
-                    case .success(let item):
-                        Text(HandPattern(items: [item]).words).accessibilityIdentifier("part-words")
-                        Text(HandPattern(items: [item]).text).font(.system(.footnote, design: .monospaced)).foregroundStyle(.secondary)
-                    case .failure(let problem):
-                        Text(problem.message).foregroundStyle(.secondary)
-                    }
-                    // Here as well as in the bar at the top, which on some screens scrolls
-                    // away with the form.
-                    Button(isNew ? "Add This Part" : "Keep These Changes") {
-                        if case .success(let item) = draft.item {
-                            done(item)
-                            dismiss()
-                        }
-                    }
-                    .disabled({ if case .failure = draft.item { true } else { false } }())
-                    .accessibilityIdentifier("part-save")
-                } header: {
-                    Text("This part")
-                }
-                if !isNew {
-                    Section {
-                        Button("Take This Part Out", role: .destructive) {
-                            done(nil)
-                            dismiss()
-                        }
-                    }
-                }
-            }
-            .formStyle(.grouped)
-            .scrollDismissesKeyboard(.immediately)
-            .navigationTitle(isNew ? "Add a Part" : "Change a Part")
-            #if os(iOS)
-            .navigationBarTitleDisplayMode(.inline)
-            #endif
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
-                ToolbarItem(placement: .confirmationAction) {
-                    Button(isNew ? "Add" : "Done") {
-                        if case .success(let item) = draft.item {
-                            done(item)
-                            dismiss()
-                        }
-                    }
-                    .disabled({ if case .failure = draft.item { true } else { false } }())
-                    .accessibilityIdentifier("part-done")
-                }
-            }
-        }
-        #if os(macOS)
-        .frame(minWidth: 480, minHeight: 560)
-        #endif
-    }
-
-    private func tileButtons(_ list: [(String, HandPattern.Term)]) -> some View {
-        // Wrapping rows of small buttons, one for each kind of tile.
-        FlowRow(spacing: 6) {
-            ForEach(Array(list.enumerated()), id: \.offset) { _, entry in
-                Button(entry.0) { draft.terms.append(entry.1) }
-                    .buttonStyle(.bordered)
-                    .controlSize(.small)
-            }
         }
     }
 }

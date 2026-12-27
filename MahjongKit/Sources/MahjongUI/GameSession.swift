@@ -1350,6 +1350,9 @@ public final class AppModel {
     /// in the editor. Each is used once.
     var demoOpenSet: String?
     var demoOpenHand: Int?
+    /// And a part of that hand to open: its place among the parts, or the name of a kind of
+    /// part to add (`pung`, `listed`, `chow`).
+    var demoOpenPart: String?
     /// On the Mac a sheet is given a size and keeps it. A page that would rather not scroll,
     /// as going back over a hand would not, says here how wide it is and how tall the sheet
     /// would have to be to show all of it, and the sheet takes what the window allows. Nil
@@ -1429,6 +1432,7 @@ public final class AppModel {
         // nth hand in the editor.
         demoOpenSet = value("--open-set").map { $0 == "sample" ? DemoScenes.sampleSet.id : $0 }
         demoOpenHand = value("--open-hand").flatMap(Int.init)
+        demoOpenPart = value("--open-part")
         demoReviewStep = value("--review").flatMap(Int.init)
         // `--rules <name>` opens New Game on that rule set (with `--sheet newGame`).
         demoNewGameRules = value("--rules").flatMap(RuleSet.init(rawValue:))

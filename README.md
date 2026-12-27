@@ -56,7 +56,8 @@ list is `thompson-maloney`), `--values <n>` scores an Australian demo's hands at
 with `n` for a hand that has none, `--fresh-sets` starts with no lists of the player's own and saves
 none (a `--demo` does the same), `--sample-set` adds a small one (`sample-set`), and with
 `--sheet handSets`, `--open-set <id>|sample` opens a list (`australian-sheet` and `american-card`
-are the games' own) and `--open-hand <n>` its nth hand.
+are the games' own), `--open-hand <n>` its nth hand, and `--open-part <n>|<kind>` the nth part of
+that hand or a new part of a kind (`pung`, `chow`, `listed`, …).
 
 On the Mac, give each option that takes a value its value straight after it and put the options
 that take none last (`--demo australian --seed 11 --hand nearest --mute`): AppKit reads a word left
@@ -196,6 +197,11 @@ hands, in `BuiltInSets.swift`).
   out with a player's tiles and the computer players' aim all work for an added hand as they do
   for one the game came with. For the American game the same pattern is listed as card variants
   (`HandPattern.cardVariants`) and joins the card.
+- **The editor draws a hand as its parts** (`PatternGlyphs`, `PartBlock`): a settled tile as
+  itself, an open one as a wildcard with its number and suit. A part is set by pressing
+  (`PartEditorView` in `PartBuilderView.swift`); `TileChoice` is which tile a pair, pung or kong
+  may be, as those pictures hold it, and turns into the language's own words and back. The text
+  of the hand stays the thing that is saved.
 - **A list is text too** (`HandSet.text`, `HandSet(text:)`): `Hand:`, `Tiles:`, `Play:`, `Score <rules>:`
   and `Note:` lines under a `Mahjong Atlas hand list` heading. That is how lists are passed
   between players; nothing is sent by the app.

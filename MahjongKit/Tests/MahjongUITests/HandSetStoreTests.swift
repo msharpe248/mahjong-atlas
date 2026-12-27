@@ -137,6 +137,86 @@ import Testing
         if case .success = draft.item { Issue.record("a chow of two numbers is not a part") }
     }
 
+    @Test func theUsualChoicesOfTileAreSaidInTheLanguagesOwnWords() {
+        #expect(TileChoice.anyTile.terms == [.any])
+        #expect(TileChoice.anyNumbered.terms == [.numbers])
+        #expect(TileChoice(numbers: [1, 9]).terms == [.terminals])
+        #expect(TileChoice(winds: TileChoice.everyWind).terms == [.winds])
+        #expect(TileChoice(dragons: TileChoice.everyDragon).terms == [.dragons])
+        #expect(TileChoice(winds: TileChoice.everyWind, dragons: TileChoice.everyDragon).terms == [.honours])
+        #expect(TileChoice(suit: .a, numbers: TileChoice.everyNumber).terms == [.suited((1...9).map(HandPattern.Rank.number), .letter(0))])
+        #expect(TileChoice(suit: .bamboo, numbers: [2, 3, 4, 6, 8], dragons: [1]).terms == [.suited([2, 3, 4, 6, 8].map(HandPattern.Rank.number), .named(2)), .dragon(1)])
+        // Some numbers in any suit are those numbers in each of the three.
+        #expect(TileChoice(numbers: [2, 5, 8]).terms.count == 3)
+        // Each comes back from its words as it went in.
+        let choices = [TileChoice.anyTile, .anyNumbered, TileChoice(numbers: [1, 9]), TileChoice(numbers: [2, 5, 8]), TileChoice(winds: [0, 2]),
+                       TileChoice(suit: .c, numbers: [1, 9], winds: TileChoice.everyWind), TileChoice(suit: .dots, numbers: [5])]
+        for choice in choices { #expect(TileChoice(terms: choice.terms) == choice, "\(choice.terms)") }
+        var linked = TileChoice(suit: .b)
+        linked.linked = 0
+        linked.plus = 2
+        #expect(linked.terms == [.suited([.letter(0, plus: 2)], .letter(1))] && TileChoice(terms: linked.terms) == linked)
+        var withDragon = TileChoice(suit: .a, numbers: TileChoice.everyNumber)
+        withDragon.suitDragon = true
+        #expect(withDragon.terms.last == .dragonOf(.letter(0)) && TileChoice(terms: withDragon.terms) == withDragon)
+        // What the pictures cannot say is left alone.
+        #expect(TileChoice(terms: [.suited([.number(1)], .letter(0)), .suited([.number(9)], .letter(1))]) == nil)
+        #expect(TileChoice(terms: [.suited([.number(1), .letter(0, plus: 0)], .letter(0))]) == nil)
+    }
+
+    @Test func everyChoiceInTheGamesOwnListsGoesThroughThePicturesUnchanged() throws {
+        var seen = 0
+        var unshown: [String] = []
+        for list in HandSet.builtIn + [HandSet.australianSheet] {
+            for hand in list.hands {
+                for text in hand.tiles {
+                    let pattern = try HandPattern(text)
+                    var rebuilt = pattern
+                    for (index, item) in pattern.items.enumerated() {
+                        guard case .choice(let count, let different, let kind, let terms) = item else { continue }
+                        seen += 1
+                        guard let choice = TileChoice(terms: terms) else { unshown.append("\(hand.name): \(HandPattern(items: [item]).text)"); continue }
+                        rebuilt.items[index] = .choice(count: count, different: different, kind: kind, of: choice.terms)
+                    }
+                    guard rebuilt != pattern else { continue }
+                    let before = try AustralianHand(SetHand(name: hand.name, tiles: [pattern.text]), value: nil, set: "", id: 2000, size: 14)
+                    let after = try AustralianHand(SetHand(name: hand.name, tiles: [rebuilt.text]), value: nil, set: "", id: 2001, size: 14)
+                    #expect(AustralianScorer.sameTiles(before, after), "\(hand.name): \(pattern.text) became \(rebuilt.text)")
+                }
+            }
+        }
+        print("PROBE \(seen) choices, \(unshown.count) the pictures cannot show: \(unshown)")
+        #expect(seen > 200 && unshown.count <= 2)
+    }
+
+    @Test func partsAreDrawnAsTheirTiles() throws {
+        func block(_ text: String) throws -> (tiles: [TileGlyph], copies: Int, different: Bool) {
+            PatternGlyphs.block(try #require(try HandPattern(text).items.first))
+        }
+        let east = TileGlyph.face(TileFace(index: 27))
+        #expect(try block("pung E").tiles == [east, east, east])
+        #expect(try block("pung wind").tiles == [TileGlyph](repeating: .wild(top: "?", bottom: "wind", tint: .none), count: 3))
+        #expect(try block("pair any").tiles == [TileGlyph](repeating: .wild(top: "?", bottom: "any", tint: .none), count: 2))
+        #expect(try block("kong 2-8 A").tiles.first == .wild(top: "2–8", bottom: "A", tint: .a))
+        #expect(try block("pung 1 5 7 9 bamboo").tiles.first == .wild(top: "…", bottom: "Bam", tint: .bamboo))
+        #expect(try block("pung x B").tiles.first == .wild(top: "x", bottom: "B", tint: .b))
+        let pungs = try block("4 pungs honour")
+        #expect(pungs.copies == 4 && pungs.tiles.count == 3)
+        #expect(try block("7 different pairs A").different)
+        #expect(try block("chow 123 dots").tiles == [9, 10, 11].map { .face(TileFace(index: $0)) })
+        #expect(try block("chow A").tiles.map(\.spoken) == ["n A", "n+1 A", "n+2 A"])
+        #expect(try block("1-9 A").tiles.count == 9 && (try block("1-9 A").tiles.last) == .wild(top: "9", bottom: "A", tint: .a))
+        #expect(try block("E S W N").tiles == (27...30).map { .face(TileFace(index: $0)) })
+        #expect(try block("each terminal").tiles.count == 6)
+        #expect(try block("run 4 A").tiles.count == 4 && (try block("mixed run 1-7").tiles.count) == 7)
+        #expect(try block("knitted triple").tiles.count == 3 && (try block("knitted pair A B").tiles.count) == 2)
+        // Every button under a hand starts a part that can be added as it is, but the one whose tiles are still to be picked.
+        for start in PartStart.usual + PartStart.more {
+            if case .failure = start.draft.item { #expect(start.id == "listed", "\(start.id)") }
+            #expect(!PatternGlyphs.block(start.sample).tiles.isEmpty)
+        }
+    }
+
     @Test func theSampleSetAndItsExamplesAreSound() {
         let set = DemoScenes.sampleSet
         for hand in set.hands {
