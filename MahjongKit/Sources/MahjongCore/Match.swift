@@ -195,6 +195,9 @@ public struct Match: Codable, Sendable {
         // Usually the deal passes on every hand. Under rules where the dealer can keep it,
         // it stays put after a dealer win or a drawn hand, and the round wind follows the deal.
         var passes = handNumber
+        // Australian, where the option says so: East deals again after a drawn hand, and only then.
+        let drawKeeps = config.rules == .australian && config.activeHouseRules.contains(.australianDrawKeepsDeal)
+        let passesBefore = config.rules.dealerRepeats || drawKeeps ? dealPasses ?? 0 : handNumber - 1
         if config.rules.dealerRepeats {
             // The hand itself says so where the rule is subtler than "won or drew" (riichi).
             let kept = game.result?.dealerKeeps ?? (game.result?.winner == nil || game.result?.winner == game.dealer)
@@ -204,6 +207,13 @@ public struct Match: Codable, Sendable {
                 dealerStreak = kept ? (dealerStreak ?? 0) + 1 : 0
             }
             dealPasses = passes
+        } else if drawKeeps {
+            passes = (dealPasses ?? 0) + (game.result?.winner == nil ? 0 : 1)
+            dealPasses = passes
+        }
+        // Australian, where the option says so: with a new round every sheet is clear again.
+        if config.rules == .australian, config.activeHouseRules.contains(.australianRoundSheets), passes / 4 != passesBefore / 4 {
+            crossedOff = nil
         }
         handNumber += 1
         aim = nil

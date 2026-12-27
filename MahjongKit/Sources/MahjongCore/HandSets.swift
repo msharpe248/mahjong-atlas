@@ -382,7 +382,15 @@ extension HandChoice {
                     // A hand the game never plays without stays the game's own, in this place.
                     if let kept = keep.first(where: { AustralianScorer.sameTiles($0, made) }) {
                         take(kept, from: "")
-                        out.leftOut.append((hand.name, set.name, "\(kept.name) is always the game's own."))
+                        // It takes its worth from the first list that gives it one, and is
+                        // known by that list's name for it too.
+                        if let at = out.hands.firstIndex(where: { $0.id == kept.id }), out.hands[at].value == nil, made.value != nil {
+                            out.hands[at].value = made.value
+                            if key(hand.name) != key(kept.name), !out.hands[at].alsoCalled.contains(hand.name) { out.hands[at].alsoCalled.append(hand.name) }
+                            out.leftOut.append((hand.name, set.name, "\(kept.name) is always the game's own. It takes this hand's worth."))
+                        } else {
+                            out.leftOut.append((hand.name, set.name, "\(kept.name) is always the game's own."))
+                        }
                         continue
                     }
                     nextID += 1

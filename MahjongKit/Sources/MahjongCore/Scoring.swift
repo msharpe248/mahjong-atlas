@@ -64,6 +64,12 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
     case australianGoulash
     /// Australian: a hand on the sheet may be won with more than once in a match.
     case australianRepeats
+    /// Australian: crossed-off hands come back when the round wind changes.
+    case australianRoundSheets
+    /// Australian: East deals again after a drawn hand.
+    case australianDrawKeepsDeal
+    /// Australian: fishing scores nothing in a hand nobody won.
+    case australianDrawScoresNoFishing
     /// Vietnamese, Classic game: seven pairs are a complete hand when self-drawn.
     case vietnameseSevenPairs
     /// Vietnamese: three flowers thrown safely, and no joker, win at once.
@@ -89,7 +95,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .goulash: .british
         case .jaiAlai, .doubleDice, .filipinoJoker: .filipino
         case .indianNoJokers: .indian
-        case .australianGoulash, .australianRepeats: .australian
+        case .australianGoulash, .australianRepeats, .australianRoundSheets, .australianDrawKeepsDeal, .australianDrawScoresNoFishing: .australian
         case .vietnameseSevenPairs, .vietnameseDiscardingFlowers, .vietnameseSixWins, .vietnameseBlessingOfMan,
              .vietnameseEightFlowers, .vietnameseNumberBouquet, .vietnameseRobBounce: .vietnamese
         }
@@ -109,6 +115,9 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .indianNoJokers: "Play without jokers"
         case .australianGoulash: "Goulash after a drawn hand"
         case .australianRepeats: "Hands can be won again"
+        case .australianRoundSheets: "Crossing off starts again each round"
+        case .australianDrawKeepsDeal: "East stays after a drawn hand"
+        case .australianDrawScoresNoFishing: "No fishing points in a drawn hand"
         case .vietnameseSevenPairs: "Seven pairs win"
         case .vietnameseDiscardingFlowers: "Discarding Flowers"
         case .vietnameseSixWins: "Six wins in a row"
@@ -130,6 +139,9 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .indianNoJokers: "The eight flowers and seasons are left out, which leaves 136 tiles and no jokers. Every set has to be made of real tiles."
         case .australianGoulash: "When nobody goes out, the next hand opens with a goulash: before play, everyone exchanges three tiles with the player opposite, then with the player on the right, then with the player on the left."
         case .australianRepeats: "Normally each hand on the sheet is crossed off once you have gone out with it, and you need a different one next time. With this on, nothing is crossed off."
+        case .australianRoundSheets: "A hand you have gone out with is crossed off for the rest of the round only. When the round wind changes, every player's sheet is clear again."
+        case .australianDrawKeepsDeal: "Normally East passes to the next player after every hand. With this on, the same player is East again when nobody went out."
+        case .australianDrawScoresNoFishing: "Normally a player one tile from a hand scores for fishing even when nobody goes out. With this on, fishing scores only in a hand somebody won."
         case .doubleDice: "Two dice are rolled for each hand. If they show the same number, every payment in that hand is doubled."
         case .goulash: "When nobody goes out, the next hand is a goulash: four jokers that stand for any tile join the set, everyone exchanges three tiles across, right and left before play, and no chows are allowed."
         case .vietnameseSevenPairs: "Classic game only: seven pairs count as a complete hand worth 1 mủn, when the last tile is drawn from the wall. It has no effect with more than one set of jokers."

@@ -840,6 +840,9 @@ struct HelpTopic: Identifiable, Hashable {
             Section(heading: "Options", bullets: [
                 "Goulash after a drawn hand: when nobody goes out, the next hand opens with three exchanges of three tiles, with the player opposite, then the player on your right, then the player on your left. Play then goes on as usual.",
                 "Hands can be won again: nothing is crossed off, so you may go out with the same hand as often as you can make it.",
+                "Crossing off starts again each round: a hand you have gone out with is crossed off for the rest of the round only. When the round wind changes, every sheet is clear again.",
+                "East stays after a drawn hand: the same player is East again when nobody went out. Otherwise East passes on after every hand.",
+                "No fishing points in a drawn hand: fishing scores only in a hand somebody won. Flowers still score.",
                 "Hand lists: New Game can add other hands to the sheet, such as the Thompson & Maloney list the game comes with, and can leave the sheet's own hands out. The Hand Lists topic says how.",
             ]),
             Section(heading: "How this game reads the rules", body: [
@@ -855,6 +858,9 @@ struct HelpTopic: Identifiable, Hashable {
                 "A tile added to a pung on the table may be taken by a player who goes out on it. A kong set down from the hand cannot be robbed.",
                 "Only one player goes out on a discard: the nearest in turn after the player who threw it. You may go out on a tile you discarded or let pass earlier.",
                 "A bouquet scores its 4 as well as the 1 for the flower in it that is your own.",
+                "A round is four deals, one with each player as East. Where East stays after a drawn hand, that hand is not one of the four, so a round lasts until East has passed four times.",
+                "Where crossing off starts again each round, every player's sheet is cleared together when the round wind changes, not each player's at their own turn as East.",
+                "Where fishing scores nothing in a drawn hand, neither do the kongs of a player who was fishing, which in the festival count score only with it.",
                 "Nothing is held back as a kong box: replacements come from the back of the wall, and the hand is drawn when the wall is gone.",
                 "The goulash here is the exchange of tiles alone. No tiles are added and no kitty is kept.",
                 "In advanced play, wrong calls cost nothing, since points here only ever go on a player's own score.",
@@ -976,6 +982,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "Flowers can be part of a hand only in the American game. A hand that asks for them is left out everywhere else.",
                 "In Sichuan an added hand cannot use the suit you gave up, and a hand that needs winds or dragons cannot be made.",
                 "The Australian game always keeps its Basic Hand, even with the rest of the sheet's own hands left out. A hand of a list that is the same tiles as the Basic Hand gives way to it wherever the list stands, so that it is still counted only when nothing else fits.",
+                "That list hand gives the Basic Hand its worth, though, where it has one. This is how a club gives an ordinary hand a value of its own: a hand in its list with the Basic Hand's tiles, worth say 1,000, or 500 with a set claimed. The first list to give one is the one used.",
                 "A copy of the Australian sheet or the American card, played with the game's own hands off and nothing changed, plays as the game does. The copy's hands are grouped under its name, not under the sheet's headings.",
                 "The game's own hands can be left out only in the Australian and American games. Elsewhere the game's rules are always in play.",
                 "Australian, each hand its own value: going out scores the hand's worth and nothing else. A hand no list gives a worth to, the Basic Hand among them, scores the amount chosen in New Game. A worth of 0 in a list counts as none. Fishing scores what the dearest hand you are one tile from gives for it.",

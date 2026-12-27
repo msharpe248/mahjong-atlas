@@ -491,7 +491,7 @@ public final class GameSession {
         }
         if rules == .australian {
             if let hand = game.australianHandHeld(by: seat, with: claimed), game.crossed(seat).contains(hand.id) {
-                return "That would be \(hand.name), which you have already gone out with in this match. It is crossed off your sheet."
+                return "That would be \(hand.name), which you have already gone out with. It is crossed off your sheet."
             }
             return claimed == nil ? "Your tiles do not make a hand on the sheet." : "\(with) a hand on the sheet."
         }
@@ -915,7 +915,7 @@ public final class GameSession {
             let claimed = mode == .claim ? game.claimWindow?.tile : nil
             let canWin = mode == .claim ? claimOptions.contains(.win) : turnOptions.canWin
             if !canWin, let hand = game.australianHandHeld(by: seat, with: claimed), game.crossed(seat).contains(hand.id) {
-                return "\(claimed.map { "The \($0.face.name()) would make" } ?? "Your tiles make") \(hand.name), but you have already gone out with it in this match, so it is crossed off your sheet."
+                return "\(claimed.map { "The \($0.face.name()) would make" } ?? "Your tiles make") \(hand.name), but you have already gone out with it, so it is crossed off your sheet."
             }
         }
         switch mode {

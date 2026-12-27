@@ -261,7 +261,8 @@ struct ResultView: View {
         if session.rules == .australian, let result {
             let notes: [String] = (0..<4).compactMap { s in
                 guard s != result.winner else { return nil }
-                var parts = result.readySeats?.contains(s) == true ? ["fishing \(AustralianScorer.fishing)"] : []
+                let fishing = result.readySeats?.contains(s) == true && session.game.australianFishingScores(drawn: result.winner == nil)
+                var parts = fishing ? ["fishing \(session.game.australianFishingLine(for: s).points)"] : []
                 parts += session.game.australianLines(for: s).map { "\($0.name.prefix(1).lowercased() + $0.name.dropFirst()) \($0.points)" }
                 return parts.isEmpty ? nil : "\(s == session.seat ? "You" : session.name(s)): \(parts.joined(separator: ", "))"
             }
@@ -272,7 +273,7 @@ struct ResultView: View {
                     .foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                 if let winner = result.winner, !session.config.activeHouseRules.contains(.australianRepeats) {
-                    Text("\(result.headline) is crossed off \(winner == session.seat ? "your" : session.name(winner) + "'s") sheet for the rest of the match.")
+                    Text("\(result.headline) is crossed off \(winner == session.seat ? "your" : session.name(winner) + "'s") sheet for the rest of the \(session.config.activeHouseRules.contains(.australianRoundSheets) ? "round" : "match").")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)

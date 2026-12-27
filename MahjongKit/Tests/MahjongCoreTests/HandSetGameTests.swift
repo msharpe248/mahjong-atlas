@@ -71,6 +71,97 @@ import Testing
         #expect(plain.points == 250 && plain.lines.first?.name == "Wriggly Snake")
     }
 
+    /// A club's own values for the Western game, as its scoring guide gives them: no payments,
+    /// the winner scores the hand and anyone fishing scores for that.
+    static let houseValues = """
+    Mahjong Atlas hand list
+    Name: House values
+
+    Hand: Ordinary Mahjong
+    Tiles: 4 pungs A honour, pair A honour
+    Tiles: 3 pungs A honour, chow A, pair A honour
+    Play: open
+    Score australian: 1000, fishing 400, exposed 500, exposed fishing 200
+
+    Hand: Purity, four pungs
+    Tiles: 4 pungs A, pair A
+    Play: pungs
+    Score australian: 2000, fishing 800, exposed 1000, exposed fishing 400
+
+    Hand: Purity, with a chow
+    Tiles: 3 pungs A, chow A, pair A
+    Play: open
+    Score australian: 1500, fishing 600, exposed 750, exposed fishing 300
+
+    Hand: Buried Treasure
+    Tiles: 4 pungs A honour, pair A honour
+    Tiles: 3 pungs A honour, chow A, pair A honour
+    Tiles: 2 pungs A honour, 2 chows A, pair A honour
+    Tiles: pung A honour, 3 chows A, pair A honour
+    Tiles: 4 chows A, pair A honour
+    Play: concealed, from the wall
+    Score australian: 2000, fishing 1000
+
+    Hand: All Winds and Dragons
+    Tiles: 4 pungs honour, pair honour
+    Play: pungs
+    Score australian: 2000, fishing 800
+
+    Hand: All Honour Hand
+    Tiles: 4 pungs terminal honour, pair terminal honour
+    Play: pungs
+    Score australian: 1500, fishing 600, exposed 750, exposed fishing 300
+
+    Hand: Imperial Jade
+    Tiles: 4 pungs 2 3 4 6 8 bamboo green, pair 2 3 4 6 8 bamboo green
+    Tiles: 3 pungs 2 3 4 6 8 bamboo green, chow 234 bamboo, pair 2 3 4 6 8 bamboo green
+    Play: open
+    Score australian: 2000, fishing 800
+
+    Hand: Three Great Scholars, four pungs
+    Tiles: pung red, pung green, pung white, pung number wind, pair any
+    Play: pungs
+    Score australian: 2000, fishing 800
+
+    Hand: Three Great Scholars, with a chow
+    Tiles: pung red, pung green, pung white, chow any, pair any
+    Play: open
+    Score australian: 1500, fishing 600
+
+    Hand: Four Blessings
+    Tiles: pung E, pung S, pung W, pung N, pair any
+    Play: pungs
+    Score australian: 1500, fishing 600
+    """
+
+    @Test func aClubsOwnValuesAreAListAboveTheOthers() throws {
+        let house = try HandSet(text: BuiltInSetTests.houseValues)
+        #expect(house.hands.count == 10 && house.hands.allSatisfy { $0.problem == nil })
+        let played = HandChoice(sets: [house, .thompsonMaloney], ownHandsAfter: nil)
+            .played(rules: .australian, own: AustralianScorer.hands, keep: [AustralianScorer.basic])
+        // The Basic Hand is still the game's own, and takes the worth the list gives an ordinary hand.
+        let basic = try #require(played.hands.first { $0.id == AustralianScorer.basic.id })
+        #expect(basic.exposure == .basic && basic.value == HandValue(value: 1000, fishing: 400, exposed: 500, exposedFishing: 200))
+        #expect(basic.alsoCalled == ["Ordinary Mahjong"])
+        #expect(!played.hands.contains { $0.name == "Ordinary Mahjong" })
+        // The club's values stand over the list below it, by name or by tiles.
+        #expect(played.hands.first { $0.name == "All Winds and Dragons" }?.value?.value == 2000)
+        #expect(played.hands.first { $0.name == "Three Great Scholars, four pungs" }?.alsoCalled == ["Three Great Scholars"])
+        #expect(played.hands.filter { $0.name.hasPrefix("Imperial Jade") }.count == 1)
+        // An ordinary hand: 1,000 kept concealed, 500 with a set claimed.
+        func score(_ concealed: String, _ melds: [ChineseMeld] = [], drawn: Bool = false) -> HandScore? {
+            let tiles = TileFace.parse(concealed)
+            return AustralianScorer.score(ChineseWin(concealed: tiles, melds: melds, winningTile: tiles[0], selfDrawn: drawn), sheet: played.hands, plain: 250)
+        }
+        #expect(score("111s 345s 777s EEE CC")?.points == 1000)
+        #expect(score("345s 777s EEE CC", [ChineseMeld(.pung, TileFace.parse("1s")[0])])?.points == 500)
+        // The same tiles with no winds or dragons are Purity, which is dearer; all chows drawn from the wall are Buried Treasure.
+        #expect(score("111s 345s 777s 999s 22s")?.lines.first?.name == "Purity, with a chow")
+        #expect(score("111s 333s 777s 999s 22s")?.points == 2000)
+        #expect(score("123s 345s 567s 789s EE", drawn: true)?.lines.first?.name == "Buried Treasure")
+        #expect(score("123s 345s 567s 789s EE") == nil)
+    }
+
     @Test func theAmericanCardIsAListOfItsOwnLines() throws {
         let list = HandSet.americanCard
         let lines = CardDefinition.standard.hands

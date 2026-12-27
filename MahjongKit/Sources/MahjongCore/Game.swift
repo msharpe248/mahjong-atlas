@@ -1420,7 +1420,7 @@ public struct Game: Codable, Sendable {
                 if rules == .australian {
                     let points = australianPoints(winner: nil, worth: 0)
                     let fishing = (0..<4).filter { calling?[$0] == true }
-                    for s in 0..<4 { notePayment(from: nil, to: s, points[s], "Flowers and fishing") }
+                    for s in 0..<4 { notePayment(from: nil, to: s, points[s], australianFishingScores(drawn: true) ? "Flowers and fishing" : "Flowers") }
                     result?.payments = points
                     result?.readySeats = fishing
                 }
@@ -2098,8 +2098,8 @@ public struct Game: Codable, Sendable {
             } else if let other = r.otherWinners?.first(where: { $0.seat == s }) {
                 noteSheet(s, won: true, lines: other.lines, value: other.points, headline: other.headline)
             } else if rules == .australian {
-                let fishing = calling?[s] == true
-                let lines = (fishing ? [australianFishingLine(for: s)] : []) + australianLines(for: s)
+                let fishing = calling?[s] == true && australianFishingScores(drawn: r.winner == nil)
+                let lines = (fishing ? [australianFishingLine(for: s)] : []) + australianLines(for: s, drawn: r.winner == nil)
                 noteSheet(s, won: false, lines: lines, value: lines.reduce(0) { $0 + $1.points })
             } else {
                 noteSheet(s, won: false, note: r.readySeats.map { $0.contains(s) ? "Ready" : "Not ready" })
@@ -2170,20 +2170,28 @@ public struct Game: Codable, Sendable {
     private func australianPoints(winner: Seat?, worth: Int) -> [Int] {
         (0..<4).map { s in
             if s == winner { return worth }
-            var total = australianLines(for: s).reduce(0) { $0 + $1.points }
-            if calling?[s] == true { total += australianFishingLine(for: s).points }
+            var total = australianLines(for: s, drawn: winner == nil).reduce(0) { $0 + $1.points }
+            if calling?[s] == true, australianFishingScores(drawn: winner == nil) { total += australianFishingLine(for: s).points }
             return total
         }
     }
 
     /// Australian: what a player who did not go out scores, line by line, without the fishing
     /// points themselves.
-    public func australianLines(for seat: Seat) -> [ScoreLine] {
+    /// `drawn` says whether nobody went out; left out, it is read from the hand's result.
+    public func australianLines(for seat: Seat, drawn: Bool? = nil) -> [ScoreLine] {
         // Where hands score their own values, nothing else is counted.
         guard plainHandValue == nil else { return [] }
         var lines = AustralianScorer.bonusLines(flowers: players[seat].flowers.map(\.face), seat: seatWind(seat))
-        if calling?[seat] == true { lines += AustralianScorer.kongLines(sets(of: seat)) }
+        let nobodyWon = drawn ?? (result != nil && result?.winner == nil)
+        if calling?[seat] == true, australianFishingScores(drawn: nobodyWon) { lines += AustralianScorer.kongLines(sets(of: seat)) }
         return lines
+    }
+
+    /// Australian: whether a player left one tile from a hand scores for it. Where the option
+    /// says so, not in a hand that nobody won.
+    public func australianFishingScores(drawn: Bool) -> Bool {
+        !(drawn && houseRules?.contains(.australianDrawScoresNoFishing) == true)
     }
 
     /// Australian: whether a claimed set of this kind, added to those `seat` has on the table,

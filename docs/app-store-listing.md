@@ -85,6 +85,7 @@ page should go on saying eleven.
 > • Copy the Australian sheet or the American card and change it: take hands off, add your own, and play from your version.
 > • Pass a list on as text: copy it, send it, and whoever has the game pastes it in.
 > • In the Australian game, play the sheet's own hands, a list's, or both, and choose whether every hand is worth the same or each has its own value.
+> • More choices for Australian clubs: crossing off that starts again each round, East staying after a drawn hand, and no fishing points when nobody goes out.
 >
 > The help lists every reading the game makes where adding hands leaves a question open.
 

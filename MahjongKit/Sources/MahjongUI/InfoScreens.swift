@@ -192,7 +192,7 @@ struct ReferenceView: View {
             }
             case .australian: ScoringTable(rows: ScoringRow.australian(crossed: crossedOff, sheet: game?.sheet ?? AustralianScorer.hands, plain: game?.plainHandValue), search: search, intro: "The game is played from a sheet. You go out with the Basic Hand or with one of the special hands, and nothing else counts. Points go on your own score: nobody pays anybody. Each hand is marked Concealed (every tile from the wall, though the last may be a discard), Pungs open (pungs and kongs may be claimed) or Open (pungs, kongs and one chow may be claimed).") {
                 Section("Crossing off") {
-                    Text("Once you have gone out with a hand it is crossed off your sheet for the rest of the match, and you need a different one next time. The option \"Hands can be won again\" turns this off.")
+                    Text("Once you have gone out with a hand it is crossed off your sheet for the rest of the \(game?.houseRules?.contains(.australianRoundSheets) == true ? "round" : "match"), and you need a different one next time. The option \"Hands can be won again\" turns this off.")
                     Text("A mixed chow is three numbers in a row with one tile from each suit. A knitted triple is the same number in all three suits, and a knitted pair the same number in two.")
                 }
                 .font(.subheadline)
@@ -273,7 +273,7 @@ struct ScoringRow: Identifiable {
                 var text = hand.text + " " + hand.exposure.note
                 if hand.selfDrawnOnly { text += " The last tile must be your own draw." }
                 if !hand.alsoCalled.isEmpty { text += " Also called \(hand.alsoCalled.joined(separator: ", "))." }
-                if done { text += " You have gone out with this hand in this match, so it is crossed off." }
+                if done { text += " You have gone out with this hand, so it is crossed off." }
                 rows.append(ScoringRow(hand.name, worth, group: hand.section, text))
             }
             return rows
@@ -297,7 +297,7 @@ struct ScoringRow: Identifiable {
             if hand.selfDrawnOnly { text += " The last tile must be your own draw." }
             if !hand.alsoCalled.isEmpty { text += " Also called \(hand.alsoCalled.joined(separator: ", "))." }
             rows.append(ScoringRow(hand.name, done ? "Crossed off" : worth, group: hand.section,
-                                   done ? text + " You have gone out with this hand in this match, so it is crossed off." : text))
+                                   done ? text + " You have gone out with this hand, so it is crossed off." : text))
         }
         return rows
     }

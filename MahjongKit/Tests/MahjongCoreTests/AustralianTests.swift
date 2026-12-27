@@ -196,13 +196,13 @@ import Testing
 
     /// East is fishing for a Wriggly Snake when West goes out on South's discard; North holds
     /// a flower of their own seat and one that is not.
-    private func fishingGame() throws -> Game {
+    private func fishingGame(houseRules: [HouseRule] = []) throws -> Game {
         var g = Game(rules: .australian, hands: [
             TileFace.parse("12345678m ESWN 1p"),
             TileFace.parse("2468s 2468p EE WW C"),
             TileFace.parse("1234567m 123456s"),
             TileFace.parse("13579s 13579p 9m 4h 1h"),
-        ], wall: TileFace.parse("2p 3p 5s 5s 5s 7s 9m"), dealer: 0)
+        ], wall: TileFace.parse("2p 3p 5s 5s 5s 7s 9m"), dealer: 0, houseRules: houseRules)
         #expect(g.players[3].flowers.count == 2 && g.players[3].hand.count == 13)
         #expect(g.calling == [false, false, false, false])
         try g.apply(.discard(try tile(g, 0, "1p").id), by: 0)
@@ -335,7 +335,8 @@ import Testing
 
     @Test func theMatchCrossesOffTheHandAndPassesTheDeal() throws {
         #expect(RuleSet.australian.handSize == 13 && RuleSet.australian.standardMinimum == 0 && !RuleSet.australian.dealerRepeats)
-        #expect(HouseRule.allCases.filter { $0.rules == .australian } == [.australianGoulash, .australianRepeats])
+        #expect(HouseRule.allCases.filter { $0.rules == .australian }
+                == [.australianGoulash, .australianRepeats, .australianRoundSheets, .australianDrawKeepsDeal, .australianDrawScoresNoFishing])
         for repeats in [false, true] {
             var match = Match(config: MatchConfig(rules: .australian, hands: 4, houseRules: repeats ? [.australianRepeats] : []), seed: 3)
             let dealer = match.game.dealer
@@ -384,6 +385,82 @@ import Testing
             }
             #expect(match.game.phase == .turn)
             #expect(match.game.players.map(\.hand.count).sorted() == [13, 13, 13, 14])
+        }
+    }
+
+    /// Plays the hand in progress until the wall runs out, everyone throwing what they draw.
+    private func playToADraw(_ match: inout Match) throws {
+        var steps = 0
+        while match.game.phase != .finished, steps < 400 {
+            steps += 1
+            if match.game.phase == .claims, let seat = match.game.seatsToAct.first { try match.game.apply(.claim(.pass), by: seat); continue }
+            let seat = match.game.current
+            let thrown = try #require(match.game.lastDrawnID ?? match.game.players[seat].hand.last?.id)
+            try match.game.apply(.discard(thrown), by: seat)
+        }
+    }
+
+    /// A hand the first seat goes out with at once: a Wriggly Snake.
+    private func snakeGame() -> Game {
+        Game(rules: .australian, hands: [
+            TileFace.parse("123456789m ESWN"), TileFace.parse("2468s 2468p EE WW C"),
+            TileFace.parse("1234567m 123456s"), TileFace.parse("13579s 13579p 99m 1p"),
+        ], wall: TileFace.parse("5s 5s 5s 7s N"), dealer: 0)
+    }
+
+    @Test func eastStaysAfterADrawnHandWhereThatIsPlayed() throws {
+        for stays in [false, true] {
+            var match = Match(config: MatchConfig(rules: .australian, hands: 8, houseRules: stays ? [.australianDrawKeepsDeal] : []), seed: 3)
+            let dealer = match.game.dealer
+            match.game = try fishingGame()
+            try playToADraw(&match)
+            match.recordResult()
+            #expect(match.game.result?.winner == nil)
+            match.startNextHand()
+            #expect(match.game.dealer == (stays ? dealer : (dealer + 1) % 4), "after a draw East \(stays ? "stays" : "passes")")
+            #expect(match.handNumber == 2)
+            // A hand somebody wins moves the deal on either way.
+            let before = match.game.dealer
+            match.game = snakeGame()
+            try match.game.apply(.declareWin, by: 0)
+            match.recordResult()
+            match.startNextHand()
+            #expect(match.game.dealer == (before + 1) % 4)
+        }
+    }
+
+    @Test func fishingScoresNothingInADrawnHandWhereThatIsPlayed() throws {
+        for none in [false, true] {
+            var match = Match(config: MatchConfig(rules: .australian, hands: 4, houseRules: none ? [.australianDrawScoresNoFishing] : []), seed: 3)
+            match.game = try fishingGame(houseRules: match.config.activeHouseRules)
+            try playToADraw(&match)
+            match.recordResult()
+            // With the option only the flower of a player's own seat is left: no fishing, no kongs.
+            #expect(match.scores == (none ? [0, 0, 0, 1] : [3, 0, 3, 1]))
+            #expect(match.game.australianFishingScores(drawn: true) == !none && match.game.australianFishingScores(drawn: false))
+        }
+    }
+
+    @Test func crossingOffStartsAgainWithEachRoundWhereThatIsPlayed() throws {
+        for perRound in [false, true] {
+            var match = Match(config: MatchConfig(rules: .australian, hands: 8, houseRules: perRound ? [.australianRoundSheets] : []), seed: 3)
+            let snake = try hand("Wriggly Snake").id
+            for number in 1...4 {
+                // The first seat goes out with a Wriggly Snake in the first hand, and after that nobody does.
+                if number == 1 {
+                    match.game = snakeGame()
+                    try match.game.apply(.declareWin, by: 0)
+                } else {
+                    try playToADraw(&match)
+                }
+                match.recordResult()
+                #expect(match.game.result?.winner == (number == 1 ? 0 : nil))
+                match.startNextHand()
+                // Four hands make a round: in the fifth the sheets are clear again, where that is played.
+                let crossed = match.game.crossed(0)
+                if number < 4 { #expect(crossed == [snake], "hand \(number + 1)") }
+                if number == 4 { #expect(crossed == (perRound ? [] : [snake]), "the fifth hand opens a new round") }
+            }
         }
     }
 
