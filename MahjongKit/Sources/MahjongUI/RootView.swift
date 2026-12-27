@@ -279,6 +279,16 @@ struct NewGameView: View {
         Binding(get: { config.plainHandValue != nil }, set: { config.plainHandValue = $0 ? 250 : nil })
     }
 
+    /// The sets last chosen for these rules. A launch that keeps no sets of the player's own
+    /// (a demo, a test) remembers no choice of them either.
+    private func remembered(for rules: RuleSet) -> HandPick {
+        app.handSets.saves ? app.settings.handPick(for: rules) : HandPick()
+    }
+
+    private func remember(_ pick: HandPick, for rules: RuleSet) {
+        if app.handSets.saves { app.settings.setHandPick(pick, for: rules) }
+    }
+
     @ViewBuilder private var australianScoring: some View {
         Picker("Scoring", selection: ownValues) {
             Text("Festival: every hand the same").tag(false)
@@ -422,7 +432,7 @@ struct NewGameView: View {
         // Kept outside the scrolling form so Deal is always in reach, however small the screen.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
-                app.settings.setHandPick(pick, for: config.rules)
+                remember(pick, for: config.rules)
                 var dealt = config
                 dealt.addedHands = pick.choice(from: app.handSets.all, rules: config.rules)
                 if config.rules != .australian { dealt.plainHandValue = nil }
@@ -451,15 +461,15 @@ struct NewGameView: View {
                         config.vietnamese = setup
                     }
                 }
-                pick = app.settings.handPick(for: config.rules)
+                pick = remembered(for: config.rules)
                 loaded = true
             }
         }
         .onChange(of: config.rules) { old, new in
             // Each set of rules keeps its own choice of hand sets.
             guard loaded else { return }
-            app.settings.setHandPick(pick, for: old)
-            pick = app.settings.handPick(for: new)
+            remember(pick, for: old)
+            pick = remembered(for: new)
         }
     }
 }
