@@ -367,3 +367,109 @@ import Testing
         #expect(slowest < 3.0, "\(rules): a decision took \(slowest) seconds")
     }
 }
+
+@Suite struct AmericanHandSetTests {
+    static func key(_ list: [CardVariant]) -> Set<[CardGroup]> {
+        Set(list.map { $0.groups.sorted { ($0.face, $0.count) < ($1.face, $1.count) } })
+    }
+
+    /// Every line of the card the game comes with, read as an added hand would be, allows
+    /// exactly the tiles the card's own reading of it does, and prints back as it was written.
+    @Test func aLineOfTheCardReadsTheSameAsAnAddedHand() throws {
+        for line in AmericanCard.standard.hands {
+            let text = line.pattern + (line.shift ? " run" : "")
+            let pattern = try HandPattern(text)
+            let mine = try pattern.cardVariants(handID: line.id)
+            #expect(Self.key(mine) == Self.key(AmericanCard.expand(line)), "\(line.pattern)")
+            // Lines with a suit of the reader's choosing have no one printed form.
+            if !line.pattern.contains("x") {
+                let printed = try #require(pattern.cardNotation, "\(line.pattern)")
+                #expect(printed.pattern == line.pattern && printed.slides == line.shift, "\(line.pattern) → \(printed.pattern)")
+            }
+            // And it survives being written in this game's own words and read again.
+            let again = try HandPattern(pattern.text)
+            #expect(Self.key(try again.cardVariants(handID: line.id)) == Self.key(mine), "\(line.pattern) → \(pattern.text)")
+        }
+    }
+
+    static func club(_ hands: [(String, String, Int)]) -> HandSet {
+        HandSet(name: "Club card", hands: hands.map { SetHand(name: $0.0, tiles: [$0.1], play: .open, scores: ["american": HandValue(value: $0.2)]) })
+    }
+
+    @Test func addedHandsAreLinesOfTheCard() throws {
+        let own = AmericanCard.standard
+        let set = Self.club([
+            ("Lucky Sevens", "FF 7777a 7777b 7777c", 60),
+            ("Like the card", "NNNN EEEE WWWW SS", 99),                        // the same tiles as a line of the card
+            ("In words", "kong flower, 2 A, 4 A, 6 A, 8 A, pung 2 B, pung 8 B", 40),   // and another, written in words
+            ("Too long", "FF 7777a 7777b 7777c 11a", 10),
+        ])
+        // Below the card: the card's own lines stand.
+        var card = HandChoice(sets: [set], ownHandsAfter: 0).playedCard()
+        #expect(card.listed.count == own.hands.count + 1)
+        #expect(card.listed.last?.name == "Lucky Sevens" && card.listed.last?.pattern == "FF 7777a 7777b 7777c")
+        #expect(card.leftOut.map(\.name) == ["Like the card", "In words", "Too long"])
+        #expect(card.leftOut[2].why.contains("16 tiles"))
+        // Above it: the added hands stand, and the card's two lines are out.
+        card = HandChoice(sets: [set], ownHandsAfter: 1).playedCard()
+        #expect(card.off.count == 2)
+        #expect(card.listed.count == own.hands.count + 1)
+        #expect(card.listed.contains { $0.name == "Like the card" && $0.value == 99 })
+        #expect(!card.listed.contains { $0.pattern == "NNNN EEEE WWWW SS" && $0.name == nil })
+        // The card left out: only the added hands.
+        card = HandChoice(sets: [set], ownHandsAfter: nil).playedCard()
+        #expect(card.listed.map(\.name) == ["Lucky Sevens", "Like the card", "In words"])
+        #expect(Set(card.variants.map(\.handID)) == Set(card.listed.map(\.id)))
+    }
+
+    @Test func anAddedHandGoesOutWithJokersInItsKongs() throws {
+        let set = Self.club([("Lucky Sevens", "FF 7777a 7777b 7777c", 60)])
+        let mine = TileFace.parse("12h 777m 7777p 7777s") + [.joker]
+        let filler = TileFace.parse("147m 258p 369s ESWN")
+        var game = Game(rules: .american, hands: [mine, filler, filler, filler], wall: TileFace.parse("1m 1m 1m 7s"),
+                        added: HandChoice(sets: [set], ownHandsAfter: 0))
+        #expect(game.card.listed.count == AmericanCard.standard.hands.count + 1)
+        let match = try #require(game.americanMatch(for: 0))
+        #expect(match.hand.name == "Lucky Sevens")
+        try game.apply(.declareWin, by: 0)
+        let result = try #require(game.result)
+        #expect(result.winner == 0 && result.points == 60)
+        #expect(result.lines.first?.name == "Lucky Sevens")
+        #expect(game.card.hand(result.cardHandID ?? 0).name == "Lucky Sevens")
+        // Without the set, the same tiles are the card's own line of like numbers, worth less:
+        // where tiles make two lines, the dearer one is counted.
+        let bare = Game(rules: .american, hands: [mine, filler, filler, filler], wall: TileFace.parse("1m 1m 1m 7s"))
+        #expect(bare.americanMatch(for: 0)?.hand.name == nil)
+        #expect(bare.americanMatch(for: 0)?.hand.value == 25)
+    }
+
+    @Test func computerPlayersPlayFromACardWithHandsAdded() throws {
+        let set = Self.club([
+            ("Lucky Sevens", "FF 7777a 7777b 7777c", 60),
+            ("Pungs all round", "pung 1 A, pung 1 B, pung 1 C, pung wind, pair dragon", 30),
+            ("Any run of pairs", "11a 22a 33a 44a 55a 66a 77a run", 50),
+        ])
+        for own in [0, nil] as [Int?] {
+            let choice = HandChoice(sets: [set], ownHandsAfter: own)
+            var slowest = 0.0, wins = 0
+            for seed in 1...6 {
+                var game = Game(rules: .american, dealer: seed % 4, seed: UInt64(seed), added: choice)
+                var rng = SeededRNG(seed: UInt64(seed) &* 13)
+                var steps = 0
+                while game.phase != .finished {
+                    steps += 1
+                    guard steps < 4000, let seat = game.seatsToAct.first else { Issue.record("stuck at step \(steps), seed \(seed)"); break }
+                    let t0 = Date()
+                    let action = Bot(level: [.expert, .intermediate, .beginner, .expert][seat]).decide(game, seat: seat, rng: &rng)
+                    slowest = max(slowest, Date().timeIntervalSince(t0))
+                    try game.apply(action, by: seat)
+                }
+                if let r = game.result, r.winner != nil {
+                    wins += 1
+                    if own == nil { #expect(game.card.hand(r.cardHandID ?? 0).name != nil) }
+                }
+            }
+            print("PROBE american, own card \(own == nil ? "out" : "in"): wins \(wins)/6, slowest decision \(Int(slowest * 1000)) ms, readings \(choice.playedCard().variants.count)")
+        }
+    }
+}

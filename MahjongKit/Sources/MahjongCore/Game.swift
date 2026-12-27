@@ -227,6 +227,8 @@ public struct Game: Codable, Sendable {
     var rng: SeededRNG
 
     public static var card: AmericanCard { .standard }
+    /// American: the card this game is played from: the game's own, with any added hands.
+    public var card: AmericanCard { rules == .american ? handChoice?.playedCard() ?? .standard : .standard }
 
     public init(rules: RuleSet, dealer: Seat = 0, prevalentWind: Wind = .east, seed: UInt64, charleston: Bool = true,
                 houseRules: [HouseRule] = [], goulash: Bool = false, vietnamese: VietnameseSetup? = nil,
@@ -446,7 +448,7 @@ public struct Game: Codable, Sendable {
         var faces = players[seat].hand.map(\.face)
         if let t = claimed { faces.append(t.face) }
         let (counts, jokers) = AmericanCard.tally(faces)
-        return Game.card.winningHand(counts: counts, jokers: jokers, exposures: exposures(of: seat))
+        return card.winningHand(counts: counts, jokers: jokers, exposures: exposures(of: seat))
     }
 
     // MARK: Riichi
@@ -962,7 +964,7 @@ public struct Game: Codable, Sendable {
                 let fromHand = size - 1
                 let n = min(naturals.count, fromHand)
                 guard fromHand - n <= jokers.count else { continue }
-                guard Game.card.allowsExposure(CardGroup(face: index!, count: size), with: existing) else { continue }
+                guard card.allowsExposure(CardGroup(face: index!, count: size), with: existing) else { continue }
                 out.append(.expose((naturals.prefix(n) + jokers.prefix(fromHand - n)).map(\.id)))
             }
         }
@@ -1770,10 +1772,10 @@ public struct Game: Codable, Sendable {
             let match = americanMatch(for: seat, claimed: claimed)!
             let jokerless = !players[seat].hand.contains { $0.face.isJoker }
                 && !players[seat].melds.contains { $0.hasJoker }
-                && match.hand.category != Game.card.definition.pairsCategory
+                && card.takesJokers(match)
             points = match.hand.value * (jokerless ? 2 : 1)
             cardHandID = match.hand.id
-            lines = [ScoreLine(name: match.hand.category, detail: match.hand.note, points: match.hand.value)]
+            lines = [ScoreLine(name: match.hand.title, detail: match.hand.note, points: match.hand.value)]
             if jokerless { lines.append(ScoreLine(name: "Jokerless", detail: "Hand value doubled", points: match.hand.value)) }
             for o in others {
                 let pay = points * (loser == nil || loser == o ? 2 : 1)

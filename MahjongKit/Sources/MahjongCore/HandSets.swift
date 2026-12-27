@@ -443,6 +443,86 @@ extension AustralianScorer {
     }
 }
 
+extension HandChoice {
+    /// American: the card a game with these sets is played from. The added hands are lines of
+    /// it like any other, numbered after the game's own. Two lines are the same hand when
+    /// they allow exactly the same fourteen tiles; the one in the higher set stands.
+    public func playedCard() -> AmericanCard { HandCache.shared.card(self) }
+
+    fileprivate func workCard() -> AmericanCard {
+        let own = AmericanCard.standard
+        var hands = own.hands
+        var variants: [CardVariant] = []
+        var off = Set<Int>()
+        var leftOut: [(name: String, set: String, why: String)] = []
+        var taken: [(title: String, key: Set<[CardGroup]>)] = []
+        var names = Set<String>()
+        let ownVariants = Dictionary(grouping: own.variants, by: \.handID)
+
+        func key(_ list: [CardVariant]) -> Set<[CardGroup]> {
+            Set(list.map { $0.groups.sorted { ($0.face, $0.count) < ($1.face, $1.count) } })
+        }
+        func fold(_ name: String) -> String {
+            name.folding(options: [.caseInsensitive, .diacriticInsensitive], locale: nil).filter { $0.isLetter || $0.isNumber }
+        }
+
+        for at in 0...sets.count {
+            if ownHandsAfter == at {
+                for line in own.hands {
+                    let list = ownVariants[line.id] ?? []
+                    let k = key(list)
+                    if let same = taken.first(where: { $0.key == k }) {
+                        off.insert(line.id)
+                        leftOut.append((line.category, "", "The same tiles as \(same.title), which is in a set above."))
+                        continue
+                    }
+                    taken.append((line.category, k))
+                    variants += list
+                }
+            }
+            guard at < sets.count else { break }
+            let set = sets[at]
+            for hand in set.hands {
+                guard let value = hand.value(for: .american) else { continue }
+                if names.contains(fold(hand.name)) {
+                    leftOut.append((hand.name, set.name, "A hand of this name is in a set above."))
+                    continue
+                }
+                do {
+                    let patterns = try hand.patterns()
+                    let id = hands.count
+                    var list: [CardVariant] = []
+                    for p in patterns { list += try p.cardVariants(handID: id) }
+                    guard let first = list.first else { throw HandPattern.Problem("No tiles can make this hand.") }
+                    let size = first.groups.reduce(0) { $0 + $1.count }
+                    guard size == 14, list.allSatisfy({ $0.groups.reduce(0) { $0 + $1.count } == 14 }) else {
+                        throw HandPattern.Problem("This hand is \(size) tiles, and these rules play with 14.")
+                    }
+                    let k = key(list)
+                    if let same = taken.first(where: { $0.key == k }) {
+                        leftOut.append((hand.name, set.name, "The same tiles as \(same.title), which is in a set above."))
+                        continue
+                    }
+                    let printed = patterns.count == 1 ? patterns[0].cardNotation : nil
+                    hands.append(CardHand(id: id, category: set.name, pattern: printed?.pattern ?? "", shift: printed?.slides ?? false,
+                                          concealed: hand.play == .concealed, value: value.value,
+                                          note: hand.note.isEmpty ? (printed == nil ? hand.words : "") : hand.note, name: hand.name))
+                    names.insert(fold(hand.name))
+                    taken.append((hand.name, k))
+                    variants += list
+                } catch let p as HandPattern.Problem {
+                    leftOut.append((hand.name, set.name, p.message))
+                } catch {
+                    leftOut.append((hand.name, set.name, "The tiles cannot be read."))
+                }
+            }
+        }
+        if ownHandsAfter == nil { off.formUnion(own.hands.map(\.id)) }
+        return AmericanCard(definition: CardDefinition(name: own.definition.name, hands: hands, pairsCategory: own.definition.pairsCategory),
+                            variants: variants, off: off, leftOut: leftOut, ownCount: own.hands.count)
+    }
+}
+
 /// Keeps the sheet worked out for each choice of sets, which is asked for at every turn.
 final class HandCache: @unchecked Sendable {
     static let shared = HandCache()
@@ -462,5 +542,22 @@ final class HandCache: @unchecked Sendable {
         if kept.count > 12 { kept.removeFirst() }
         lock.unlock()
         return played
+    }
+
+    private var cards: [(stamp: UUID, card: AmericanCard)] = []
+
+    func card(_ choice: HandChoice) -> AmericanCard {
+        lock.lock()
+        if let hit = cards.first(where: { $0.stamp == choice.stamp }) {
+            lock.unlock()
+            return hit.card
+        }
+        lock.unlock()
+        let card = choice.workCard()
+        lock.lock()
+        cards.append((choice.stamp, card))
+        if cards.count > 6 { cards.removeFirst() }
+        lock.unlock()
+        return card
     }
 }

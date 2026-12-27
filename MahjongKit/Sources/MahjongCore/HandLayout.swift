@@ -559,14 +559,15 @@ extension Game {
 
     /// American: a line of the card laid out with `seat`'s tiles, in the reading nearest to them.
     public func cardLayout(_ handID: Int, for seat: Seat) -> HandLayout? {
-        guard rules == .american, Game.card.hands.indices.contains(handID) else { return nil }
+        let card = self.card
+        guard rules == .american, card.hands.indices.contains(handID), !card.off.contains(handID) else { return nil }
         let faces = players[seat].hand.map(\.face)
         let tally = AmericanCard.tally(faces)
         let shown = exposures(of: seat)
-        let line = Game.card.hand(handID)
+        let line = card.hand(handID)
         if line.concealed && !shown.isEmpty { return nil }
         var best: (variant: CardVariant, away: Int)?
-        for v in Game.card.variants where v.handID == handID {
+        for v in card.variants where v.handID == handID {
             guard let d = v.distance(counts: tally.counts, jokers: tally.jokers, exposures: shown) else { continue }
             if let cur = best, cur.away <= d { continue }
             best = (v, d)

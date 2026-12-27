@@ -17,6 +17,11 @@ public struct CardHand: Codable, Sendable, Identifiable, Hashable {
     public var concealed: Bool
     public var value: Int
     public var note: String
+    /// An added hand's own name. The lines of the card the game comes with have none.
+    public var name: String?
+
+    /// What to call the line: its name if it has one, or the part of the card it is in.
+    public var title: String { name ?? category }
 
     public struct Segment: Hashable, Sendable {
         public var text: String
@@ -130,10 +135,37 @@ public final class AmericanCard: Sendable {
     public let definition: CardDefinition
     public let variants: [CardVariant]
     public var hands: [CardHand] { definition.hands }
+    /// Lines that are on the card but not in play: left out of the game, or the same tiles as
+    /// an added hand above them.
+    public let off: Set<Int>
+    /// Hands of the chosen sets that are not in play, with the reason.
+    public let leftOut: [(name: String, set: String, why: String)]
+    /// How many lines the game's own card has; the added hands are numbered after them.
+    public let ownCount: Int
+
+    /// The lines in play, in the order of the card.
+    public var listed: [CardHand] { definition.hands.filter { !off.contains($0.id) } }
 
     public init(definition: CardDefinition) {
         self.definition = definition
         self.variants = definition.hands.flatMap { AmericanCard.expand($0) }
+        self.off = []
+        self.leftOut = []
+        self.ownCount = definition.hands.count
+    }
+
+    init(definition: CardDefinition, variants: [CardVariant], off: Set<Int>, leftOut: [(name: String, set: String, why: String)], ownCount: Int) {
+        self.definition = definition
+        self.variants = variants
+        self.off = off
+        self.leftOut = leftOut
+        self.ownCount = ownCount
+    }
+
+    /// Whether a reading has a group of three or more, which is where jokers may go. A hand
+    /// of singles and pairs cannot hold one, so it earns nothing extra for having none.
+    public func takesJokers(_ match: Match) -> Bool {
+        match.hand.id < ownCount ? match.hand.category != definition.pairsCategory : match.variant.groups.contains { $0.count >= 3 }
     }
 
     public static let standard = AmericanCard(definition: .standard)

@@ -108,6 +108,11 @@ public struct HandPattern: Sendable, Hashable {
     static let fillers: Set<String> = ["of", "in", "and", "or", "+", "the", "is", "="]
 
     public init(_ text: String) throws {
+        // A line written as an American card writes it is read that way.
+        if HandPattern.looksLikeACard(text) {
+            self = try HandPattern(card: text)
+            return
+        }
         var body = text
         var limits = ""
         if let at = body.firstIndex(of: ";") {
@@ -817,5 +822,212 @@ public struct HandPattern: Sendable, Hashable {
         guard var first = parts.first else { return "" }
         first = first.prefix(1).uppercased() + first.dropFirst()
         return ([first] + parts.dropFirst()).joined(separator: "; ") + "."
+    }
+}
+
+// MARK: - The American card's notation
+
+extension HandPattern {
+    /// A line written the way an American card writes it: groups separated by spaces, each a run
+    /// of symbols with a suit letter after it (`FFFF 2468a 222b 888b`). `1` to `9` are
+    /// numbers, `0` the White Dragon as a zero, `F` a flower, `N E W S` the winds, and `D` the
+    /// dragon that goes with the group's suit. `a b c` are three different suits; `x` after a
+    /// group of one symbol is any suit, or any dragon. The word `run` after the line lets the
+    /// numbers all slide up or down together.
+    public init(card text: String) throws {
+        var tokens = text.split(whereSeparator: { $0 == " " || $0 == "\t" || $0 == "\u{00A0}" }).map(String.init)
+        var slides = false
+        while let last = tokens.last?.lowercased(), ["run", "shift", "slide", "sliding", "any"].contains(last) {
+            if last != "any" { slides = true }
+            tokens.removeLast()
+        }
+        guard !tokens.isEmpty else { throw Problem("No tiles are given.") }
+        let digits = tokens.flatMap { $0.compactMap(\.wholeNumberValue) }.filter { $0 > 0 }
+        let low = digits.min() ?? 1
+        func rank(_ n: Int) -> Rank { slides ? .letter(0, plus: n - low) : .number(n) }
+
+        var items: [Item] = []
+        for token in tokens {
+            var body = Array(token)
+            var suit: SuitRef?
+            var anySuit = false
+            if let last = body.last, let i = "abc".firstIndex(of: Character(last.lowercased())), body.count > 1 {
+                suit = .letter("abc".distance(from: "abc".startIndex, to: i))
+                body.removeLast()
+            } else if let last = body.last, "xyz".contains(Character(last.lowercased())), body.count > 1 {
+                anySuit = true
+                body.removeLast()
+            }
+            let symbols = body.map { Character($0.uppercased()) }
+            guard !symbols.isEmpty, symbols.allSatisfy({ "123456789FNEWSD0".contains($0) }) else {
+                throw Problem("“\(token)” is not a group of a card: use 1 to 9, 0, F, N E W S and D, with a suit letter a, b or c after it.")
+            }
+            func term(_ ch: Character) throws -> Term {
+                switch ch {
+                case "F": return .flowers
+                case "E": return .wind(0)
+                case "S": return .wind(1)
+                case "W": return .wind(2)
+                case "N": return .wind(3)
+                case "0": return .dragon(2)
+                case "D":
+                    guard let suit else { throw Problem("A dragon in “\(token)” needs a suit letter after the group: it is the dragon that goes with that suit.") }
+                    return .dragonOf(suit)
+                default:
+                    guard let suit else { throw Problem("The numbers in “\(token)” need a suit letter after them: a, b or c.") }
+                    return .suited([rank(ch.wholeNumberValue!)], suit)
+                }
+            }
+            if Set(symbols).count == 1, let kind = Kind(rawValue: symbols.count) {
+                let ch = symbols[0]
+                if anySuit {
+                    // Any suit, or any dragon.
+                    if ch == "D" {
+                        items.append(.choice(count: 1, different: false, kind: kind, of: [.dragons]))
+                    } else if let n = ch.wholeNumberValue, n > 0 {
+                        items.append(.choice(count: 1, different: false, kind: kind, of: (0..<3).map { .suited([rank(n)], .named($0)) }))
+                    } else {
+                        throw Problem("“\(token)”: only a number or a dragon can be of any suit.")
+                    }
+                } else if kind == .single {
+                    items.append(.tiles([try term(ch)]))
+                } else {
+                    items.append(.choice(count: 1, different: false, kind: kind, of: [try term(ch)]))
+                }
+            } else {
+                guard !anySuit else { throw Problem("“\(token)”: a group of different tiles needs one of the suit letters a, b or c.") }
+                guard Set(symbols).count > 1 || symbols.count <= 6 else { throw Problem("“\(token)” is more than six of one tile.") }
+                // Different symbols in a group are single tiles, one of each as written.
+                var terms: [Term] = []
+                var pending: [Rank] = []
+                for ch in symbols {
+                    if let n = ch.wholeNumberValue, n > 0 {
+                        pending.append(rank(n))
+                    } else {
+                        if !pending.isEmpty, let suit { terms.append(.suited(pending, suit)); pending = [] }
+                        terms.append(try term(ch))
+                    }
+                }
+                if !pending.isEmpty {
+                    guard let suit else { throw Problem("The numbers in “\(token)” need a suit letter after them: a, b or c.") }
+                    terms.append(.suited(pending, suit))
+                }
+                items.append(.tiles(terms))
+            }
+        }
+        self.items = items
+    }
+
+    /// Whether text looks like a line of an American card rather than this game's own way of
+    /// writing a hand: no commas, and every word a run of card symbols.
+    static func looksLikeACard(_ text: String) -> Bool {
+        guard !text.contains(",") && !text.contains(";") else { return false }
+        let tokens = text.split(separator: " ").map { $0.lowercased() }
+        guard !tokens.isEmpty else { return false }
+        var grouped = false
+        for t in tokens {
+            if ["run", "shift", "slide", "sliding"].contains(t) { continue }
+            guard t.allSatisfy({ "123456789fnewsd0abcxyz".contains($0) }) else { return false }
+            if t.count > 1 { grouped = true }
+        }
+        return grouped
+    }
+
+    /// The pattern as an American card would print it, where it can be: every part one given
+    /// tile, the suits by letter, and the numbers either fixed or all sliding together.
+    public var cardNotation: (pattern: String, slides: Bool)? {
+        guard numberLimits.isEmpty, suitLimits.isEmpty else { return nil }
+        var slides = false, fixed = false
+        func symbol(_ r: Rank) -> String? {
+            switch r {
+            case .number(let n): fixed = true; return "\(n)"
+            case .letter(let v, let plus):
+                guard v == 0, (0...8).contains(plus) else { return nil }
+                slides = true
+                return "\(1 + plus)"
+            }
+        }
+        func letter(_ s: SuitRef) -> String? { if case .letter(let v) = s { ["a", "b", "c"][v] } else { nil } }
+        /// The symbols of a term and the suit letter they take, if any.
+        func write(_ t: Term) -> (symbols: String, suit: String)? {
+            switch t {
+            case .suited(let ranks, let s):
+                guard let l = letter(s) else { return nil }
+                var out = ""
+                for r in ranks { guard let x = symbol(r) else { return nil }; out += x }
+                return (out, l)
+            case .wind(let n): return (["E", "S", "W", "N"][n], "")
+            case .dragon(2): return ("0", "")
+            case .flowers: return ("F", "")
+            case .dragonOf(let s): return letter(s).map { ("D", $0) }
+            default: return nil
+            }
+        }
+        var groups: [String] = []
+        for item in items {
+            switch item {
+            case .choice(let count, _, let kind, let of):
+                guard count == 1 else { return nil }
+                if of == [.dragons] { groups.append(String(repeating: "D", count: kind.rawValue) + "x"); continue }
+                guard of.count == 1, let w = write(of[0]), w.symbols.count == 1 else { return nil }
+                groups.append(String(repeating: w.symbols, count: kind.rawValue) + w.suit)
+            case .tiles(let terms):
+                var run = "", suit = ""
+                for t in terms {
+                    guard let w = write(t) else { return nil }
+                    if !w.suit.isEmpty, !suit.isEmpty, w.suit != suit { groups.append(run + suit); run = ""; suit = "" }
+                    run += w.symbols
+                    if !w.suit.isEmpty { suit = w.suit }
+                }
+                groups.append(run + suit)
+            default:
+                return nil
+            }
+        }
+        guard !(slides && fixed) else { return nil }
+        return (groups.joined(separator: " "), slides)
+    }
+
+    /// Every hand of fourteen exact tiles the pattern allows, as an American card counts them:
+    /// groups of one tile, where three or more alike may hold jokers. Throws when there are
+    /// too many to list.
+    func cardVariants(handID: Int, most: Int = 6000) throws -> [CardVariant] {
+        var out: [CardVariant] = []
+        var seen = Set<[CardGroup]>()
+        for reading in try readings() {
+            var mixed: [[Int]] = [[]]
+            for r in reading.run {
+                mixed = mixed.flatMap { sofar in (0..<3).filter { s in sofar.last.map { $0 / 9 != s } ?? true }.map { sofar + [$0 * 9 + r - 1] } }
+            }
+            func groups(_ tiles: [Int]) -> [CardGroup] {
+                Set(tiles).count == 1 ? [CardGroup(face: tiles[0], count: tiles.count)] : tiles.map { CardGroup(face: $0, count: 1) }
+            }
+            var chosen: [CardGroup] = []
+            func go(_ i: Int, _ last: Int) throws {
+                if i == reading.pieces.count {
+                    for run in mixed {
+                        let all = chosen + run.map { CardGroup(face: $0, count: 1) }
+                        let key = all.sorted { ($0.face, $0.count) < ($1.face, $1.count) }
+                        if seen.insert(key).inserted {
+                            out.append(CardVariant(handID: handID, groups: all))
+                            if out.count > most { throw Problem("This hand can be made in too many ways for the American game: name its suits and numbers more closely.") }
+                        }
+                    }
+                    return
+                }
+                let p = reading.pieces[i]
+                let grouped = i > 0 && p.group != 0 && reading.pieces[i - 1].group == p.group
+                let start = grouped ? (p.repeats ? last : last + 1) : 0
+                guard start < p.options.count else { return }
+                for j in start..<p.options.count {
+                    let g = groups(p.options[j])
+                    chosen += g
+                    try go(i + 1, j)
+                    chosen.removeLast(g.count)
+                }
+            }
+            try go(0, -1)
+        }
+        return out
     }
 }

@@ -50,7 +50,7 @@ public enum Coach {
     public static func cardProgress(_ game: Game, seat: Seat, limit: Int = 3) -> [AmericanCard.Progress] {
         guard game.rules == .american else { return [] }
         let t = AmericanCard.tally(game.players[seat].hand.map(\.face))
-        return Game.card.closest(counts: t.counts, jokers: t.jokers, exposures: game.exposures(of: seat), limit: limit)
+        return game.card.closest(counts: t.counts, jokers: t.jokers, exposures: game.exposures(of: seat), limit: limit)
     }
 
     /// How many tiles `seat` still needs for a complete hand of any kind, and the hands or

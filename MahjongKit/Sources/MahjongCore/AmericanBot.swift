@@ -10,7 +10,7 @@ struct AmericanBrain {
     let level: BotLevel
     let game: Game
     let seat: Seat
-    let card = Game.card
+    let card: AmericanCard
     /// The readings of the card being weighed: all of them, or those of the one line a player
     /// is aiming for.
     let variants: [CardVariant]
@@ -19,8 +19,10 @@ struct AmericanBrain {
     let jokersUnseen: Int
 
     init(level: BotLevel, game: Game, seat: Seat, only: Int? = nil) {
-        let chosen = only.map { id in Game.card.variants.filter { $0.handID == id } } ?? []
-        self.variants = chosen.isEmpty ? Game.card.variants : chosen
+        let card = game.card
+        self.card = card
+        let chosen = only.map { id in card.variants.filter { $0.handID == id } } ?? []
+        self.variants = chosen.isEmpty ? card.variants : chosen
         self.level = level
         self.game = game
         self.seat = seat
