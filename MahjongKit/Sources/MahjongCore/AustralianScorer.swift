@@ -11,12 +11,15 @@ public struct AustralianHand: Sendable, Identifiable {
         case pungs
         /// Pungs, kongs and the one chow may be claimed (the Basic Hand).
         case basic
+        /// Any set may be claimed (an added hand that says so).
+        case open
 
         public var label: String {
             switch self {
             case .concealed: "Concealed"
             case .pungs: "Pungs may be claimed"
             case .basic: "Pungs and one chow may be claimed"
+            case .open: "Sets may be claimed"
             }
         }
     }
@@ -29,6 +32,58 @@ public struct AustralianHand: Sendable, Identifiable {
     let variants: [AustralianScorer.Variant]
     /// Every tile that some reading of the hand can use, as bits.
     let mask: UInt64
+    /// How many tiles the hand has: fourteen, or seventeen where sixteen are held.
+    public let size: Int
+    /// The readings for each seat, East first, where the hand asks for the player's own wind.
+    let bySeat: [[AustralianScorer.Variant]]?
+    /// An added hand: what it is worth under the rules being played.
+    public var value: HandValue?
+    /// The last tile must be the player's own draw.
+    public var selfDrawnOnly = false
+    /// Other names the same tiles go by in the sets below the one this came from.
+    public var alsoCalled: [String] = []
+    /// The pattern an added hand was written as.
+    public var pattern: String?
+
+    init(id: Int, name: String, section: String, text: String, exposure: Exposure, variants: [AustralianScorer.Variant], mask: UInt64,
+         bySeat: [[AustralianScorer.Variant]]? = nil) {
+        self.id = id
+        self.name = name
+        self.section = section
+        self.text = text
+        self.exposure = exposure
+        self.variants = variants
+        self.mask = mask
+        self.size = variants.first?.size ?? 14
+        self.bySeat = bySeat
+    }
+
+    /// Whether this is one of the hands the game comes with.
+    public var isBuiltIn: Bool { id < AustralianHand.firstAddedID }
+    /// Added hands are numbered from here, so that the hands the game comes with keep theirs.
+    public static let firstAddedID = 1000
+
+    func readings(_ seat: Wind) -> [AustralianScorer.Variant] { bySeat?[seat.rawValue] ?? variants }
+}
+
+/// What an added hand is worth: for going out, for being left one tile from it, and for either
+/// when sets were claimed on the way.
+public struct HandValue: Codable, Hashable, Sendable {
+    public var value: Int
+    public var fishing: Int?
+    public var exposed: Int?
+    public var exposedFishing: Int?
+
+    public init(value: Int, fishing: Int? = nil, exposed: Int? = nil, exposedFishing: Int? = nil) {
+        self.value = value
+        self.fishing = fishing
+        self.exposed = exposed
+        self.exposedFishing = exposedFishing
+    }
+
+    /// The amount for going out, given whether any set was claimed.
+    public func won(exposed claimed: Bool) -> Int { claimed ? exposed ?? value : value }
+    public func fished(exposed claimed: Bool) -> Int? { claimed ? exposedFishing ?? fishing : fishing }
 }
 
 /// A hand on the sheet laid out with one player's tiles, for showing how far along it is.
@@ -111,10 +166,12 @@ public enum AustralianScorer {
         var mask: UInt64
         /// The most copies of each tile any reading could use.
         var most: [Int]
+        let size: Int
 
         init(_ parts: [Part], run: [Int] = []) {
             self.parts = parts
             self.run = run
+            self.size = parts.reduce(run.count) { $0 + $1.size }
             var most = [Int](repeating: 0, count: 34)
             for p in parts {
                 var here = [Int](repeating: 0, count: 34)
@@ -143,10 +200,8 @@ public enum AustralianScorer {
         func ceiling(_ counts: [Int]) -> Int {
             var n = 0
             for t in 0..<34 where counts[t] > 0 { n += min(counts[t], most[t]) }
-            return min(n, 14)
+            return min(n, size)
         }
-
-        var size: Int { parts.reduce(run.count) { $0 + $1.size } }
     }
 
     private struct Search {
@@ -381,7 +436,7 @@ public enum AustralianScorer {
         switch hand.exposure {
         case .concealed: melds.allSatisfy { $0.kind == .kong && $0.concealed }
         case .pungs: melds.allSatisfy { $0.kind != .chow }
-        case .basic: true
+        case .basic, .open: true
         }
     }
 
@@ -399,16 +454,16 @@ public enum AustralianScorer {
 
     /// Whether these concealed tiles, with the sets on the table, are exactly `hand`. Returns
     /// the concealed tiles part by part if so.
-    public static func reading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld]) -> [[Int]]? {
-        guard counts.reduce(0, +) + 3 * melds.count == 14 else { return nil }
-        return reading(hand, counts: counts, melds: melds, have: bits(counts, melds))
+    public static func reading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], seat: Wind = .east) -> [[Int]]? {
+        guard counts.reduce(0, +) + 3 * melds.count == hand.size else { return nil }
+        return reading(hand, counts: counts, melds: melds, have: bits(counts, melds), seat: seat)
     }
 
-    private static func reading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], have: UInt64) -> [[Int]]? {
+    private static func reading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], have: UInt64, seat: Wind) -> [[Int]]? {
         guard have & ~hand.mask == 0, allows(hand, melds) else { return nil }
-        for v in hand.variants where have & ~v.mask == 0 {
+        for v in hand.readings(seat) where have & ~v.mask == 0 {
             var found = Found()
-            if matched(v, counts: counts, melds: melds, exact: true, budget: 200_000, record: true, found: &found) == 14 {
+            if matched(v, counts: counts, melds: melds, exact: true, budget: 200_000, record: true, found: &found) == hand.size {
                 // Whatever the parts did not take is the run across the suits.
                 let path = found.steps.map(\.option)
                 var rest = counts
@@ -423,30 +478,43 @@ public enum AustralianScorer {
     /// The hand on the sheet that these tiles make. `crossed` are the hands this player has
     /// already won with, which cannot be used again. When the tiles make more than one hand,
     /// a special hand is counted before the Basic Hand, which is the easiest to make again.
-    public static func made(_ counts: [Int], melds: [ChineseMeld], crossed: Set<Int> = []) -> AustralianHand? {
-        guard counts.reduce(0, +) + 3 * melds.count == 14 else { return nil }
+    ///
+    /// `sheet` is the hands in play, in the order that settles a tie. With `valued`, the hand
+    /// worth most is the one counted. `selfDrawn` says how the last tile came, where that is
+    /// known: some added hands must be finished from the wall.
+    public static func made(_ counts: [Int], melds: [ChineseMeld], crossed: Set<Int> = [], sheet: [AustralianHand] = hands,
+                            seat: Wind = .east, selfDrawn: Bool? = nil, valued: Bool = false) -> AustralianHand? {
+        let total = counts.reduce(0, +) + 3 * melds.count
         var basic: AustralianHand?
+        var best: AustralianHand?
         let have = bits(counts, melds)
-        for hand in hands where have & ~hand.mask == 0 && !crossed.contains(hand.id) {
-            guard reading(hand, counts: counts, melds: melds, have: have) != nil else { continue }
-            if hand.exposure == .basic { basic = hand } else { return hand }
+        let claimed = melds.contains { !($0.kind == .kong && $0.concealed) }
+        for hand in sheet where hand.size == total && have & ~hand.mask == 0 && !crossed.contains(hand.id) {
+            if hand.selfDrawnOnly, selfDrawn == false { continue }
+            guard reading(hand, counts: counts, melds: melds, have: have, seat: seat) != nil else { continue }
+            if hand.exposure == .basic { basic = basic ?? hand; continue }
+            guard valued else { return hand }
+            if let b = best, (b.value?.won(exposed: claimed) ?? 0) >= (hand.value?.won(exposed: claimed) ?? 0) { continue }
+            best = hand
         }
-        return basic
+        return best ?? basic
     }
 
-    public static func isWinningShape(_ counts: [Int], melds: [ChineseMeld], crossed: Set<Int> = []) -> Bool {
-        made(counts, melds: melds, crossed: crossed) != nil
+    public static func isWinningShape(_ counts: [Int], melds: [ChineseMeld], crossed: Set<Int> = [], sheet: [AustralianHand] = hands,
+                                      seat: Wind = .east, selfDrawn: Bool? = nil) -> Bool {
+        made(counts, melds: melds, crossed: crossed, sheet: sheet, seat: seat, selfDrawn: selfDrawn) != nil
     }
 
     /// Tiles `hand` still needs, or nil if the sets on the table have ruled it out.
-    public static func distance(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld]) -> Int? {
-        return nearestReading(hand, counts: counts, melds: melds, record: false)?.away
+    public static func distance(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], seat: Wind = .east) -> Int? {
+        return nearestReading(hand, counts: counts, melds: melds, record: false, seat: seat)?.away
     }
 
     /// The reading of `hand` that uses most of these tiles, found the same way whether or not
     /// the reading itself is kept, so that a hand laid out for the player is never a different
     /// distance away from the one the helper strip gave.
-    private static func nearestReading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], record: Bool) -> (away: Int, found: Found, run: [Int])? {
+    private static func nearestReading(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], record: Bool, seat: Wind = .east) -> (away: Int, found: Found, run: [Int])? {
+        let variants = hand.readings(seat)
         guard allows(hand, melds) else { return nil }
         let have = bits(counts, melds)
         guard have & hand.mask != 0 || melds.isEmpty else { return nil }
@@ -455,27 +523,27 @@ public enum AustralianScorer {
         var run: [Int] = []
         // The readings that could use most of the hand first; the rest are then ruled out
         // without being searched.
-        let order = hand.variants.indices.map { (ceiling: hand.variants[$0].ceiling(counts) + 3 * melds.count, index: $0) }
+        let order = variants.indices.map { (ceiling: variants[$0].ceiling(counts) + 3 * melds.count, index: $0) }
             .sorted { $0.ceiling > $1.ceiling }
         for (ceiling, index) in order {
             if let b = best, ceiling <= b { break }
             var found = Found()
-            if let got = matched(hand.variants[index], counts: counts, melds: melds, exact: false, budget: 250, floor: best ?? -1,
+            if let got = matched(variants[index], counts: counts, melds: melds, exact: false, budget: 250, floor: best ?? -1,
                                  record: record, found: &found),
                got > (best ?? -1) {
                 best = got
                 kept = found
-                run = hand.variants[index].run
+                run = variants[index].run
             }
         }
-        return best.map { (14 - $0, kept, run) }
+        return best.map { (hand.size - $0, kept, run) }
     }
 
     /// `hand` laid out with these tiles: each part of it with the tiles already in place and the
     /// ones still to come, and the tiles the hand has no use for. It is the same reading that
     /// `distance` counts. Nil if the sets on the table have ruled the hand out.
-    public static func layout(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld]) -> AustralianLayout? {
-        guard let (away, found, run) = nearestReading(hand, counts: counts, melds: melds, record: true) else { return nil }
+    public static func layout(_ hand: AustralianHand, counts: [Int], melds: [ChineseMeld], seat: Wind = .east) -> AustralianLayout? {
+        guard let (away, found, run) = nearestReading(hand, counts: counts, melds: melds, record: true, seat: seat) else { return nil }
         var groups: [AustralianLayout.Group] = []
         var spare = counts
         // Every tile the reading has spoken for, in hand or not: no more than four of a tile.
@@ -571,17 +639,19 @@ public enum AustralianScorer {
     }
 
     /// Whether any hand not yet crossed off could still be made with these sets on the table.
-    public static func canStillMake(_ melds: [ChineseMeld], crossed: Set<Int> = []) -> Bool {
+    public static func canStillMake(_ melds: [ChineseMeld], crossed: Set<Int> = [], sheet: [AustralianHand] = hands, seat: Wind = .east) -> Bool {
         let none = [Int](repeating: 0, count: 34)
-        return hands.contains { !crossed.contains($0.id) && distance($0, counts: none, melds: melds) != nil }
+        return sheet.contains { !crossed.contains($0.id) && distance($0, counts: none, melds: melds, seat: seat) != nil }
     }
 
-    /// The hands nearest to these tiles, nearest first.
-    public static func nearest(_ counts: [Int], melds: [ChineseMeld], crossed: Set<Int> = [], limit: Int = 5) -> [(hand: AustralianHand, away: Int)] {
-        hands.filter { !crossed.contains($0.id) }
-            .compactMap { hand in distance(hand, counts: counts, melds: melds).map { (hand: hand, away: $0) } }
-            .sorted { ($0.away, $0.hand.id) < ($1.away, $1.hand.id) }
-            .prefix(limit).map { $0 }
+    /// The hands nearest to these tiles, nearest first. Hands as near as each other keep the
+    /// order of the sheet.
+    public static func nearest(_ counts: [Int], melds: [ChineseMeld], crossed: Set<Int> = [], limit: Int = 5, sheet: [AustralianHand] = hands,
+                               seat: Wind = .east) -> [(hand: AustralianHand, away: Int)] {
+        sheet.enumerated().filter { !crossed.contains($0.element.id) }
+            .compactMap { at, hand in distance(hand, counts: counts, melds: melds, seat: seat).map { (hand: hand, away: $0, at: at) } }
+            .sorted { ($0.away, $0.at) < ($1.away, $1.at) }
+            .prefix(limit).map { (hand: $0.hand, away: $0.away) }
     }
 
     // MARK: Points

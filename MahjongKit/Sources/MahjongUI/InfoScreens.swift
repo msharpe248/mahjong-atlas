@@ -250,7 +250,7 @@ struct ScoringRow: Identifiable {
             let worth = switch hand.exposure {
             case .concealed: "Concealed"
             case .pungs: "Pungs open"
-            case .basic: "Open"
+            case .basic, .open: "Open"
             }
             let done = crossed.contains(hand.id)
             rows.append(ScoringRow(hand.name, done ? "Crossed off" : worth, group: hand.section,

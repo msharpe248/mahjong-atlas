@@ -80,6 +80,7 @@ extension AustralianHand.Exposure {
         case .concealed: "Concealed: every tile comes from the wall, though the last may be a discard."
         case .pungs: "Pungs and kongs may be claimed."
         case .basic: "Pungs, kongs and one chow may be claimed."
+        case .open: "Any set may be claimed."
         }
     }
 }
