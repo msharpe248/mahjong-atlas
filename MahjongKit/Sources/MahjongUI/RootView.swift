@@ -37,6 +37,7 @@ public struct RootView: View {
                 case .breakdown: LatestBreakdown()
                 case .statistics: StatisticsView()
                 case .settings: SettingsView()
+                case .handSets: HandSetsView()
                 }
             }
             .environment(app)
@@ -206,6 +207,9 @@ struct HomeView: View {
                         HomeButton(title: "Winning Hands", subtitle: "Every scoring pattern and the American card", icon: "list.star") {
                             app.sheet = .reference
                         }
+                        HomeButton(title: "Hand Sets", subtitle: "Add hands to a game, or make your own", icon: "square.stack.3d.up.fill") {
+                            app.sheet = .handSets
+                        }
                         HomeButton(title: "Tile Guide", subtitle: "What every tile is called", icon: "character.book.closed.fill") {
                             app.sheet = .tiles
                         }
@@ -267,6 +271,31 @@ struct NewGameView: View {
     @Environment(AppModel.self) private var app
     @State private var config = MatchConfig(rules: .chinese)
     @State private var loaded = false
+    /// The hand sets chosen for the rules showing. Each set of rules remembers its own.
+    @State private var pick = HandPick()
+
+    /// Australian: whether hands score their own values, and what a hand with none scores.
+    private var ownValues: Binding<Bool> {
+        Binding(get: { config.plainHandValue != nil }, set: { config.plainHandValue = $0 ? 250 : nil })
+    }
+
+    @ViewBuilder private var australianScoring: some View {
+        Picker("Scoring", selection: ownValues) {
+            Text("Festival: every hand the same").tag(false)
+            Text("Each hand its own value").tag(true)
+        }
+        .accessibilityIdentifier("australian-scoring")
+        if config.plainHandValue != nil {
+            Picker("A hand with no value of its own", selection: Binding(get: { config.plainHandValue ?? 250 }, set: { config.plainHandValue = $0 })) {
+                ForEach([100, 200, 250, 500], id: \.self) { Text("\($0) points").tag($0) }
+            }
+            Text("Going out scores what the hand is worth in its set, and a player left one tile from a hand scores what that hand gives for fishing. The Basic Hand, and any hand no set gives a value to, scores the amount chosen here. Nothing is added for kongs, flowers or picking the last tile from the wall.")
+                .font(.footnote).foregroundStyle(.secondary)
+        } else {
+            Text("Going out is worth \(AustralianScorer.mahjong) whatever the hand, with points for fishing, kongs and your own flowers.")
+                .font(.footnote).foregroundStyle(.secondary)
+        }
+    }
 
     /// The Vietnamese set-up as it stands, or the usual one. Setting it back to the usual
     /// one stores nothing.
@@ -327,6 +356,7 @@ struct NewGameView: View {
                     Toggle("Play the Charleston", isOn: $config.charleston)
                 }
                 if config.rules == .vietnamese { vietnameseSetup }
+                if config.rules == .australian { australianScoring }
                 // Rules that some tables play and others do not.
                 ForEach(HouseRule.allCases.filter { $0.rules == config.rules }) { rule in
                     Toggle(rule.title, isOn: $config[rule])
@@ -341,6 +371,15 @@ struct NewGameView: View {
                          : "A hand needs \(config.rules.amount(config.rules.standardMinimum)) to go out, as in the standard rules.")
                         .font(.footnote).foregroundStyle(.secondary)
                 }
+            }
+            Section {
+                NewGameHands(pick: $pick, rules: config.rules)
+            } header: {
+                Text("Hand sets")
+            } footer: {
+                Text(config.rules.playsFromASheet
+                     ? "A hand set adds hands to the game. Where two hands have the same name or the same tiles, the one higher in this list is used."
+                     : "A hand set adds hands to the game: each is a complete hand worth a fixed amount. Where two sets have the same hand, the higher one's is used.")
             }
             Section {
                 Picker("Hands", selection: $config.hands) {
@@ -383,7 +422,11 @@ struct NewGameView: View {
         // Kept outside the scrolling form so Deal is always in reach, however small the screen.
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
-                app.startMatch(config)
+                app.settings.setHandPick(pick, for: config.rules)
+                var dealt = config
+                dealt.addedHands = pick.choice(from: app.handSets.all, rules: config.rules)
+                if config.rules != .australian { dealt.plainHandValue = nil }
+                app.startMatch(dealt)
             } label: {
                 Text("Deal").font(.headline).frame(maxWidth: 420)
             }
@@ -408,8 +451,15 @@ struct NewGameView: View {
                         config.vietnamese = setup
                     }
                 }
+                pick = app.settings.handPick(for: config.rules)
                 loaded = true
             }
+        }
+        .onChange(of: config.rules) { old, new in
+            // Each set of rules keeps its own choice of hand sets.
+            guard loaded else { return }
+            app.settings.setHandPick(pick, for: old)
+            pick = app.settings.handPick(for: new)
         }
     }
 }

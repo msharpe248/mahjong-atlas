@@ -60,13 +60,13 @@ struct ResultView: View {
                 winningHand(session.game.players[winner], result: result)
                 if let id = result.cardHandID, session.rules == .australian {
                     // What the sheet asks for, under the tiles that made it.
-                    Text(AustralianScorer.hands[id].text)
+                    Text(session.game.sheetHand(id)?.text ?? "")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)
                         .fixedSize(horizontal: false, vertical: true)
                 } else if let id = result.cardHandID {
-                    CardPatternText(hand: Game.card.hand(id), size: 16)
+                    CardPatternText(hand: session.game.card.hand(id), size: 16)
                 }
                 scoreLines(result)
                 // Riichi: anyone else who won on the same discard, with what their hand scored.

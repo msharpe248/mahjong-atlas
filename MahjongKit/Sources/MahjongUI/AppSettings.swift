@@ -83,6 +83,9 @@ public struct BestHand: Codable, Sendable, Identifiable, Equatable {
     public var sheet: HandSheet
     /// Who threw the winning tile, if anyone did.
     public var from: String?
+    /// The game had hand sets added, or scored hands at values of the player's choosing: such
+    /// hands are kept apart from the rest.
+    public var withSets: Bool?
 
     public init(date: Date, rules: RuleSet, points: Int, collected: Int, headline: String, sheet: HandSheet, from: String?) {
         self.date = date
@@ -135,6 +138,8 @@ public final class AppSettings {
         var config = MatchConfig(rules: .chinese)
         var stats: [String: RuleStats] = [:]
         var best: [String: [BestHand]] = [:]
+        /// The hand sets chosen for each set of rules, by `RuleSet.rawValue`.
+        var handPicks: [String: HandPick] = [:]
 
         init() {}
 
@@ -164,6 +169,7 @@ public final class AppSettings {
             config = read(.config, config)
             stats = read(.stats, stats)
             best = read(.best, best)
+            handPicks = read(.handPicks, handPicks)
         }
     }
 
@@ -216,25 +222,38 @@ public final class AppSettings {
     /// The set-up used for the most recent match, offered again next time.
     public var config: MatchConfig { get { stored.config } set { stored.config = newValue; save() } }
 
-    public func stats(for rules: RuleSet) -> RuleStats { stored.stats[rules.rawValue] ?? RuleStats() }
+    /// The hand sets last chosen for `rules`.
+    public func handPick(for rules: RuleSet) -> HandPick { stored.handPicks[rules.rawValue] ?? HandPick() }
 
-    public func updateStats(for rules: RuleSet, _ change: (inout RuleStats) -> Void) {
-        var s = stats(for: rules)
+    public func setHandPick(_ pick: HandPick, for rules: RuleSet) {
+        stored.handPicks[rules.rawValue] = pick.isUsual ? nil : pick
+        save()
+    }
+
+    /// Games with hand sets added are counted apart from the rest, under their own heading:
+    /// their hands are worth whatever the sets say, which would swamp the others.
+    private static func key(_ rules: RuleSet, _ withSets: Bool) -> String { rules.rawValue + (withSets ? "+sets" : "") }
+
+    public func stats(for rules: RuleSet, withSets: Bool = false) -> RuleStats { stored.stats[Self.key(rules, withSets)] ?? RuleStats() }
+
+    public func updateStats(for rules: RuleSet, withSets: Bool = false, _ change: (inout RuleStats) -> Void) {
+        var s = stats(for: rules, withSets: withSets)
         change(&s)
-        stored.stats[rules.rawValue] = s
+        stored.stats[Self.key(rules, withSets)] = s
         save()
     }
 
     /// The player's best winning hands under `rules`, best first.
-    public func bestHands(for rules: RuleSet) -> [BestHand] { stored.best[rules.rawValue] ?? [] }
+    public func bestHands(for rules: RuleSet, withSets: Bool = false) -> [BestHand] { stored.best[Self.key(rules, withSets)] ?? [] }
 
     /// Puts a winning hand among the best if it belongs there, and drops whatever falls off the end.
     public func recordBest(_ hand: BestHand) {
-        var list = bestHands(for: hand.rules)
+        let apart = hand.withSets == true
+        var list = bestHands(for: hand.rules, withSets: apart)
         let place = list.firstIndex { hand.ranksAbove($0) } ?? list.count
         guard place < BestHand.kept else { return }
         list.insert(hand, at: place)
-        stored.best[hand.rules.rawValue] = Array(list.prefix(BestHand.kept))
+        stored.best[Self.key(hand.rules, apart)] = Array(list.prefix(BestHand.kept))
         save()
     }
 

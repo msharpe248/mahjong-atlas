@@ -88,6 +88,13 @@ struct ReferenceView: View {
         return Set(session.match.crossedOff?[session.seat] ?? [])
     }
 
+    /// The game at the table, when it is played under the rules showing: its sheet, its card
+    /// and its added hands are the ones to show.
+    private var game: Game? {
+        guard let session = app.session, session.rules == rules else { return nil }
+        return session.game
+    }
+
     var body: some View {
         VStack(spacing: 0) {
             Picker("Rules", selection: $rules) {
@@ -96,6 +103,7 @@ struct ReferenceView: View {
             .pickerStyle(.menu)
             .padding(.horizontal)
             .padding(.vertical, 4)
+            Group {
             switch rules {
             case .chinese: FanList(search: search)
             case .hongKong: ScoringTable(rows: HongKongFaan.allCases.map(ScoringRow.init), search: search, intro: "Add up the faan for everything that applies. A hand needs \(HongKongScorer.minimumFaan) faan to go out, unless the match uses relaxed scoring, and none counts for more than \(HongKongScorer.limit). A limit hand scores its own faan and those for how it was won, but nothing for winds, dragons or flowers.") {
@@ -182,7 +190,7 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
-            case .australian: ScoringTable(rows: ScoringRow.australian(crossed: crossedOff), search: search, intro: "The game is played from a sheet. You go out with the Basic Hand or with one of the special hands, and nothing else counts. Points go on your own score: nobody pays anybody. Each hand is marked Concealed (every tile from the wall, though the last may be a discard), Pungs open (pungs and kongs may be claimed) or Open (pungs, kongs and one chow may be claimed).") {
+            case .australian: ScoringTable(rows: ScoringRow.australian(crossed: crossedOff, sheet: game?.sheet ?? AustralianScorer.hands, plain: game?.plainHandValue), search: search, intro: "The game is played from a sheet. You go out with the Basic Hand or with one of the special hands, and nothing else counts. Points go on your own score: nobody pays anybody. Each hand is marked Concealed (every tile from the wall, though the last may be a discard), Pungs open (pungs and kongs may be claimed) or Open (pungs, kongs and one chow may be claimed).") {
                 Section("Crossing off") {
                     Text("Once you have gone out with a hand it is crossed off your sheet for the rest of the match, and you need a different one next time. The option \"Hands can be won again\" turns this off.")
                     Text("A mixed chow is three numbers in a row with one tile from each suit. A knitted triple is the same number in all three suits, and a knitted pair the same number in two.")
@@ -211,6 +219,9 @@ struct ReferenceView: View {
             }
             case .american: CardList(search: search)
             }
+            }
+            // The hands added to the game at the table, where it has no sheet of its own.
+            .environment(\.addedRows, game.map { ScoringRow.added($0.addedHands, rules: rules) } ?? [])
         }
         .searchable(text: $search, prompt: rules == .american ? "Search the card" : "Search patterns")
         .navigationTitle("Winning Hands")
@@ -235,9 +246,38 @@ struct ScoringRow: Identifiable {
         (id, self.name, localName, value, self.group, self.summary, valueText) = (group + name, name, "", 0, group, summary, worth)
     }
 
-    /// The Australian sheet: what scores, and then every hand.
-    static func australian(crossed: Set<Int>) -> [ScoringRow] {
+    /// The hands added to a game that has no sheet of its own, each with what it is worth.
+    static func added(_ hands: [AustralianHand], rules: RuleSet) -> [ScoringRow] {
+        hands.map { hand in
+            var text = hand.text + " " + hand.exposure.note
+            if hand.selfDrawnOnly { text += " The last tile must be your own draw." }
+            if !hand.alsoCalled.isEmpty { text += " Also called \(hand.alsoCalled.joined(separator: ", "))." }
+            return ScoringRow(hand.name, hand.value.map { rules.amount($0.value) } ?? "", group: "Added: \(hand.section)", text)
+        }
+    }
+
+    /// The Australian sheet: what scores, and then every hand. With `plain`, hands score
+    /// their own values and a hand with none scores that.
+    static func australian(crossed: Set<Int>, sheet: [AustralianHand] = AustralianScorer.hands, plain: Int? = nil) -> [ScoringRow] {
         let points = "Points"
+        if let plain {
+            var rows = [
+                ScoringRow("Mahjong", "its value", group: points, "Going out scores what the hand is worth: the amount its set gives, shown beside each hand below. A hand no set gives a value to, the Basic Hand among them, scores \(plain)."),
+                ScoringRow("Fishing", "its value", group: points, "For being one tile from a hand on the sheet when the hand ends: what that hand gives for fishing, or two fifths of its value if its set does not say. One tile from several, you score for the dearest."),
+                ScoringRow("With sets claimed", "less", group: points, "Some hands are worth less when a set was taken from a discard on the way: the smaller amount is shown after the larger."),
+            ]
+            for hand in sheet {
+                let done = crossed.contains(hand.id)
+                var worth = hand.value.map { v in v.exposed.map { "\(v.value) / \($0)" } ?? "\(v.value)" } ?? "\(plain)"
+                if done { worth = "Crossed off" }
+                var text = hand.text + " " + hand.exposure.note
+                if hand.selfDrawnOnly { text += " The last tile must be your own draw." }
+                if !hand.alsoCalled.isEmpty { text += " Also called \(hand.alsoCalled.joined(separator: ", "))." }
+                if done { text += " You have gone out with this hand in this match, so it is crossed off." }
+                rows.append(ScoringRow(hand.name, worth, group: hand.section, text))
+            }
+            return rows
+        }
         var rows = [
             ScoringRow("Mahjong", "\(AustralianScorer.mahjong)", group: points, "Going out with any hand on the sheet. Every hand is worth the same."),
             ScoringRow("Picked from the wall", "\(AustralianScorer.selfPicked)", group: points, "Added when you drew the last tile yourself."),
@@ -246,15 +286,18 @@ struct ScoringRow: Identifiable {
             ScoringRow("Own flower", "\(AustralianScorer.ownFlower)", group: points, "For each flower or season with your seat's number: 1 East, 2 South, 3 West, 4 North. Scored whatever else happens."),
             ScoringRow("Bouquet", "\(AustralianScorer.bouquet)", group: points, "All four flowers, or all four seasons. Scored whatever else happens, on top of the point for your own."),
         ]
-        for hand in AustralianScorer.hands {
+        for hand in sheet {
             let worth = switch hand.exposure {
             case .concealed: "Concealed"
             case .pungs: "Pungs open"
             case .basic, .open: "Open"
             }
             let done = crossed.contains(hand.id)
+            var text = hand.text
+            if hand.selfDrawnOnly { text += " The last tile must be your own draw." }
+            if !hand.alsoCalled.isEmpty { text += " Also called \(hand.alsoCalled.joined(separator: ", "))." }
             rows.append(ScoringRow(hand.name, done ? "Crossed off" : worth, group: hand.section,
-                                   done ? hand.text + " You have gone out with this hand in this match, so it is crossed off." : hand.text))
+                                   done ? text + " You have gone out with this hand in this match, so it is crossed off." : text))
         }
         return rows
     }
@@ -325,12 +368,14 @@ struct ScoringRow: Identifiable {
 /// A scoring table in groups, with an introduction above and whatever the rule set wants to
 /// add (how hands are paid) below.
 private struct ScoringTable<Footer: View>: View {
+    @Environment(\.addedRows) private var addedRows
     var rows: [ScoringRow]
     var search: String
     var intro: String
     @ViewBuilder var footer: Footer
 
     var body: some View {
+        let rows = rows + addedRows
         let shown = rows.filter {
             search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.summary.localizedCaseInsensitiveContains(search)
                 || $0.localName.contains(search)
@@ -375,6 +420,7 @@ private struct ScoringTable<Footer: View>: View {
 
 private struct FanList: View {
     @Environment(AppModel.self) private var app
+    @Environment(\.addedRows) private var addedRows
     var search: String
 
     var body: some View {
@@ -388,6 +434,25 @@ private struct FanList: View {
                 Text("A winning hand needs 8 points, unless the match uses relaxed scoring. Add up every pattern the hand contains; patterns that are part of a bigger one are not counted twice.")
                     .font(.subheadline)
                     .foregroundStyle(.secondary)
+            }
+            if !addedRows.isEmpty {
+                Section("Added hands") {
+                    ForEach(addedRows.filter { search.isEmpty || $0.name.localizedCaseInsensitiveContains(search) || $0.summary.localizedCaseInsensitiveContains(search) }) { row in
+                        VStack(alignment: .leading, spacing: 5) {
+                            HStack(alignment: .firstTextBaseline) {
+                                Text(row.name).font(.headline)
+                                Spacer()
+                                Text(row.valueText ?? "\(row.value)")
+                                    .font(.subheadline.bold().monospacedDigit())
+                                    .padding(.horizontal, 8).padding(.vertical, 2)
+                                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                            }
+                            Text(row.summary).font(.subheadline).foregroundStyle(.secondary)
+                        }
+                        .padding(.vertical, 3)
+                        .accessibilityElement(children: .combine)
+                    }
+                }
             }
             ForEach(values, id: \.self) { value in
                 let group = fans.filter { $0.points == value }
@@ -422,13 +487,16 @@ private struct FanList: View {
 }
 
 private struct CardList: View {
+    @Environment(AppModel.self) private var app
     var search: String
 
     var body: some View {
-        let card = Game.card
-        let hands = card.hands.filter {
+        // The card of the game at the table, with any hands added to it; otherwise the card
+        // the game comes with.
+        let card = app.session.flatMap { $0.rules == .american ? $0.game.card : nil } ?? .standard
+        let hands = card.listed.filter {
             search.isEmpty || $0.category.localizedCaseInsensitiveContains(search) || $0.pattern.localizedCaseInsensitiveContains(search)
-                || $0.note.localizedCaseInsensitiveContains(search)
+                || $0.note.localizedCaseInsensitiveContains(search) || ($0.name ?? "").localizedCaseInsensitiveContains(search)
         }
         var categories: [String] = []
         for h in hands where !categories.contains(h.category) { categories.append(h.category) }
@@ -453,6 +521,7 @@ private struct CardList: View {
                 Section(category) {
                     ForEach(hands.filter { $0.category == category }) { hand in
                         VStack(alignment: .leading, spacing: 3) {
+                            if let name = hand.name, !hand.pattern.isEmpty { Text(name).font(.subheadline.weight(.semibold)) }
                             HStack(alignment: .firstTextBaseline) {
                                 CardPatternText(hand: hand, size: 16)
                                 Spacer()
@@ -611,5 +680,18 @@ public struct SettingsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")
+    }
+}
+
+
+/// The hands added to the game at the table, as rows for whichever table of scores is showing.
+private struct AddedRowsKey: EnvironmentKey {
+    static let defaultValue: [ScoringRow] = []
+}
+
+extension EnvironmentValues {
+    var addedRows: [ScoringRow] {
+        get { self[AddedRowsKey.self] }
+        set { self[AddedRowsKey.self] = newValue }
     }
 }

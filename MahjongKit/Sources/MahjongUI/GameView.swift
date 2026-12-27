@@ -992,7 +992,7 @@ private struct HelperStrip: View {
             name = plan
             layout = session.game.handLayout(named: plan, for: session.seat)
         case .card(let id):
-            name = Game.card.hand(id).category
+            name = session.game.card.hand(id).title
             layout = session.game.cardLayout(id, for: session.seat)
         }
         // Ticking the box aims for this hand, and so stops aiming for any other.

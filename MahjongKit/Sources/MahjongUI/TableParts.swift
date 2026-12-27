@@ -611,10 +611,17 @@ struct CardPatternText: View {
 
     var body: some View {
         let dark = onDark || scheme == .dark
-        hand.segments.reduce(Text("")) { text, seg in
-            text + Text(seg.text + " ").foregroundColor(Self.color(seg.color, dark: dark))
+        if hand.pattern.isEmpty {
+            // An added hand that cannot be printed as a card prints it goes by its name.
+            Text(hand.title)
+                .font(.system(size: size, weight: .bold))
+                .foregroundColor(dark ? .white : .primary)
+        } else {
+            hand.segments.reduce(Text("")) { text, seg in
+                text + Text(seg.text + " ").foregroundColor(Self.color(seg.color, dark: dark))
+            }
+            .font(.system(size: size, weight: .bold, design: .monospaced))
+            .accessibilityLabel(hand.pattern)
         }
-        .font(.system(size: size, weight: .bold, design: .monospaced))
-        .accessibilityLabel(hand.pattern)
     }
 }

@@ -444,6 +444,27 @@ public struct HandPattern: Sendable, Hashable {
         return out
     }
 
+    // MARK: For an editor
+
+    /// The numbers a few typed words stand for (`1-9`, `2 4 6`, `odd`, `x x+1`), or nil if any
+    /// of them is not a number. Nothing typed is every number, 1 to 9.
+    public static func ranks(from text: String) -> [Rank]? {
+        let all = words(text.replacingOccurrences(of: ",", with: " "))
+        guard !all.isEmpty else { return (1...9).map(Rank.number) }
+        var out: [Rank] = []
+        for w in all {
+            guard let some = ranks(w) else { return nil }
+            out += some
+        }
+        return out
+    }
+
+    /// A set of tiles as it is written in a pattern: `1-9 A`, `wind`, `E S W N`.
+    public static func text(of terms: [Term], listed: Bool) -> String { write(terms, listed: listed) }
+
+    /// Numbers as they are written in a pattern.
+    public static func text(of ranks: [Rank]) -> String { write(ranks) }
+
     // MARK: What it uses
 
     private func each(_ body: (Term) -> Void) {

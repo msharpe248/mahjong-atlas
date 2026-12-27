@@ -697,6 +697,15 @@ public struct TileRow: View {
         self.american = american
     }
 
+    /// Tiles in groups, with a gap between one group and the next.
+    public init(faces: [[TileFace]], width: CGFloat, style: TileStyle, showIndex: Bool = false, american: Bool = false) {
+        self.faces = faces
+        self.width = width
+        self.style = style
+        self.showIndex = showIndex
+        self.american = american
+    }
+
     public var body: some View {
         HStack(spacing: width * 0.3) {
             ForEach(Array(faces.enumerated()), id: \.offset) { _, group in

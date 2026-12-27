@@ -353,6 +353,7 @@ struct ReviewView: View {
 /// "Closest to Half Flush (3 away) and All Pungs (4 away)." For the American game, the lines
 /// of the card as they are printed.
 struct NearLine: View {
+    @Environment(AppModel.self) private var app
     var hands: [NearHand]
     var rules: RuleSet
 
@@ -369,8 +370,9 @@ struct NearLine: View {
             VStack(alignment: .leading, spacing: 2) {
                 ForEach(hands, id: \.self) { hand in
                     HStack(spacing: 6) {
-                        if let id = hand.card, Game.card.hands.indices.contains(id) {
-                            CardPatternText(hand: Game.card.hands[id], size: 12)
+                        // The card of the match at the table, which may have hands added to it.
+                        if let id = hand.card, let card = Optional(app.session?.game.card ?? .standard), card.hands.indices.contains(id) {
+                            CardPatternText(hand: card.hands[id], size: 12)
                         } else {
                             Text(hand.name)
                         }

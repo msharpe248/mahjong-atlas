@@ -1220,7 +1220,9 @@ public final class GameSession {
             let first = match.standings.first == seat
             let score = match.scores[seat]
             if over { playMatchJingle(won: first, after: result.winner == nil ? .wallGame : won ? .win : .winOpponent) }
-            if persists { settings.updateStats(for: config.rules) { s in
+            // Hand sets, or values of the player's choosing, put the game under its own heading.
+            let apart = config.addedHands != nil || config.plainHandValue != nil
+            if persists { settings.updateStats(for: config.rules, withSets: apart) { s in
                 s.handsPlayed += 1
                 if won { s.handsWon += 1 }
                 if result.winner == nil { s.wallGames += 1 }
@@ -1235,7 +1237,8 @@ public final class GameSession {
                 }
             } }
             // A hand the player won goes among their best, if it is good enough.
-            if persists, let hand = BestHand(winning: result, seat: seat, rules: config.rules, names: config.names) {
+            if persists, var hand = BestHand(winning: result, seat: seat, rules: config.rules, names: config.names) {
+                if apart { hand.withSets = true }
                 settings.recordBest(hand)
             }
         }
@@ -1309,12 +1312,14 @@ struct SheetWish: Equatable {
 public final class AppModel {
     public enum Sheet: String, Identifiable {
         /// `hands` is the match so far, hand by hand; `breakdown` is the hand just finished.
-        case newGame, help, reference, tiles, hands, breakdown, statistics, settings
+        case newGame, help, reference, tiles, hands, breakdown, statistics, settings, handSets
         public var id: String { rawValue }
     }
 
     public let settings: AppSettings
     public let themes: ThemeStore
+    /// The player's own hand sets, and the ones the game comes with.
+    public let handSets: HandSetLibrary
     public private(set) var session: GameSession?
     public var sheet: Sheet?
     /// For a demo: the breakdown opens straight into going back over the play, at this step
@@ -1334,6 +1339,9 @@ public final class AppModel {
     public init() {
         settings = AppSettings()
         themes = ThemeStore()
+        // A demo, or a test that asks for it, starts with no sets of the player's and saves none.
+        let args = ProcessInfo.processInfo.arguments
+        handSets = HandSetLibrary(saves: !args.contains("--demo") && !args.contains("--fresh-sets"))
         hasSavedMatch = MatchStore.load().map { !$0.isOver } ?? false
         applyLaunchOptions(ProcessInfo.processInfo.arguments)
     }
@@ -1363,7 +1371,18 @@ public final class AppModel {
                 modern.jokerSets = sets
                 setup = modern
             }
-            var match = Match(config: MatchConfig(rules: rules, hands: 2, houseRules: options.isEmpty ? nil : options, vietnamese: setup), seed: seed)
+            var config = MatchConfig(rules: rules, hands: 2, houseRules: options.isEmpty ? nil : options, vietnamese: setup)
+            // `--sets <id>,<id>` adds hand sets, highest first, with `own` for the game's own
+            // hands (left out if it is not named); `--values <n>` scores Australian hands at
+            // their own values, with `n` for a hand that has none.
+            if let named = value("--sets") {
+                var pick = HandPick()
+                pick.order = named.split(separator: ",").map(String.init)
+                pick.ownOn = pick.order.contains(HandPick.own)
+                config.addedHands = pick.choice(from: handSets.all, rules: rules)
+            }
+            if rules == .australian { config.plainHandValue = value("--values").flatMap(Int.init) }
+            var match = Match(config: config, seed: seed)
             // `--goulash` deals the British hand that follows a drawn one.
             if (rules == .british || rules == .australian) && args.contains("--goulash") {
                 match.game = Game(rules: rules, dealer: match.game.dealer, seed: seed, goulash: true)
@@ -1414,7 +1433,11 @@ public final class AppModel {
     public var tileStyle: TileStyle { themes.tileStyle(settings.tileStyleID) }
 
     public func startMatch(_ config: MatchConfig) {
-        settings.config = config
+        // The sets themselves are not part of what is remembered: only which were chosen,
+        // which New Game keeps for each set of rules.
+        var remembered = config
+        remembered.addedHands = nil
+        settings.config = remembered
         session?.stop()
         let match = Match(config: config, seed: UInt64.random(in: 1...UInt64.max / 4))
         MatchStore.save(match)

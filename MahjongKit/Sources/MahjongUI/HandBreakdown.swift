@@ -588,7 +588,13 @@ struct StatisticsView: View {
     @Environment(AppModel.self) private var app
 
     var body: some View {
-        let played = RuleSet.allCases.filter { app.settings.stats(for: $0).handsPlayed > 0 || !app.settings.bestHands(for: $0).isEmpty }
+        // Each set of rules as it comes, and then again for the games played with hand sets added.
+        let played: [Played] = RuleSet.allCases.flatMap { rules in
+            [false, true].compactMap { apart in
+                app.settings.stats(for: rules, withSets: apart).handsPlayed > 0 || !app.settings.bestHands(for: rules, withSets: apart).isEmpty
+                    ? Played(rules: rules, apart: apart) : nil
+            }
+        }
         List {
             if played.isEmpty {
                 Section {
@@ -596,9 +602,10 @@ struct StatisticsView: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            ForEach(played) { rules in
-                let s = app.settings.stats(for: rules)
-                let best = app.settings.bestHands(for: rules)
+            ForEach(played) { entry in
+                let rules = entry.rules
+                let s = app.settings.stats(for: rules, withSets: entry.apart)
+                let best = app.settings.bestHands(for: rules, withSets: entry.apart)
                 Section {
                     stat("Hands played", "\(s.handsPlayed)")
                     stat("Hands won", s.handsPlayed == 0 ? "0" : "\(s.handsWon) (\(s.handsWon * 100 / s.handsPlayed)%)")
@@ -611,7 +618,7 @@ struct StatisticsView: View {
                     if let top = best.first {
                         // The best of them with its tiles; the rest are a tap away.
                         NavigationLink {
-                            BestHandsView(rules: rules)
+                            BestHandsView(rules: rules, apart: entry.apart)
                         } label: {
                             VStack(alignment: .leading, spacing: 6) {
                                 HStack {
@@ -624,10 +631,10 @@ struct StatisticsView: View {
                             }
                             .padding(.vertical, 2)
                         }
-                        .accessibilityIdentifier("best-\(rules.rawValue)")
+                        .accessibilityIdentifier("best-\(rules.rawValue)\(entry.apart ? "-sets" : "")")
                     }
                 } header: {
-                    Text(rules.title).heading()
+                    Text(entry.apart ? "\(rules.title), with hand sets" : rules.title).heading()
                 }
             }
             if !played.isEmpty {
@@ -638,6 +645,13 @@ struct StatisticsView: View {
             }
         }
         .navigationTitle("Statistics")
+    }
+
+    /// One heading of the statistics: a set of rules, as it comes or with hand sets added.
+    private struct Played: Identifiable {
+        var rules: RuleSet
+        var apart: Bool
+        var id: String { rules.rawValue + (apart ? "+sets" : "") }
     }
 
     private func stat(_ name: String, _ value: String) -> some View {
@@ -653,9 +667,11 @@ struct StatisticsView: View {
 struct BestHandsView: View {
     @Environment(AppModel.self) private var app
     var rules: RuleSet
+    /// The hands won in games with hand sets added, which are kept apart.
+    var apart = false
 
     var body: some View {
-        let hands = app.settings.bestHands(for: rules)
+        let hands = app.settings.bestHands(for: rules, withSets: apart)
         List {
             Section {
                 ForEach(Array(hands.enumerated()), id: \.element.id) { i, hand in

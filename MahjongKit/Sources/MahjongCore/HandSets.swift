@@ -67,6 +67,34 @@ public struct SetHand: Codable, Hashable, Sendable, Identifiable {
         return nil
     }
 
+    /// A hand of tiles that makes this hand, for showing what it looks like: one of the many
+    /// there may be, a different one for each `seed`. The tiles come part by part.
+    public func example(seed: UInt64 = 0, seat: Wind = .east) -> [[TileFace]]? {
+        guard let patterns = try? patterns(), !patterns.isEmpty else { return nil }
+        let pattern = patterns[Int(seed % UInt64(patterns.count))]
+        var rng = SeededRNG(seed: seed &* 7919 &+ 11)
+        // A hand with flowers in it is laid out as an American card would count it.
+        if pattern.usesFlowers {
+            guard let all = try? pattern.cardVariants(handID: 0, most: 800), !all.isEmpty else { return nil }
+            let pick = all[Int(rng.next() % UInt64(all.count))]
+            var flower = 0
+            return pick.groups.map { g in
+                (0..<g.count).map { _ in
+                    guard g.face == HandPattern.flowerFace else { return TileFace(index: g.face) }
+                    flower += 1
+                    return TileFace(index: TileFace.flowerIndex + (flower - 1) % 8)
+                }
+            }
+        }
+        guard let size = try? pattern.size(),
+              let hand = try? AustralianHand(SetHand(name: name, tiles: [pattern.text]), value: nil, set: "", id: AustralianHand.firstAddedID, size: size),
+              let counts = AustralianScorer.sample(hand, seat: seat, using: &rng) else { return nil }
+        // Each suit on its own, then the winds, then the dragons.
+        return [0..<9, 9..<18, 18..<27, 27..<31, 31..<34].map { range in
+            range.flatMap { t in [TileFace](repeating: TileFace(index: t), count: counts[t]) }
+        }.filter { !$0.isEmpty }
+    }
+
     /// The hand in plain words.
     public var words: String {
         let said = tiles.compactMap { try? HandPattern($0).words }
@@ -332,7 +360,7 @@ extension HandChoice {
             for hand in set.hands {
                 guard let value = hand.value(for: rules) else { continue }
                 do {
-                    let made = try AustralianHand(hand, value: value, set: set.name, id: nextID, size: size, flowers: rules == .american)
+                    let made = try AustralianHand(hand, value: value, set: set.name, id: nextID, size: size)
                     nextID += 1
                     take(made, from: set.name)
                 } catch let p as HandPattern.Problem {
@@ -351,12 +379,12 @@ extension HandChoice {
 
 extension AustralianHand {
     /// A hand of a set, made ready to play. Throws if it is not `size` tiles, or cannot be made.
-    init(_ hand: SetHand, value: HandValue?, set: String, id: Int, size: Int, flowers: Bool = false) throws {
+    init(_ hand: SetHand, value: HandValue?, set: String, id: Int, size: Int) throws {
         let patterns = try hand.patterns()
         func variants(_ seat: Wind) throws -> [AustralianScorer.Variant] {
             var out: [AustralianScorer.Variant] = []
             for p in patterns {
-                if p.usesFlowers && !flowers { throw HandPattern.Problem("This hand uses flowers, which these rules set aside.") }
+                if p.usesFlowers { throw HandPattern.Problem("This hand uses flowers, which these rules set aside.") }
                 for reading in try p.readings(seat: seat) {
                     guard reading.size == size else {
                         throw HandPattern.Problem("This hand is \(reading.size) tiles, and these rules play with \(size).")
