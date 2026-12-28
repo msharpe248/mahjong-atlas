@@ -985,6 +985,9 @@ final class MahjongUITests: XCTestCase {
             let wall = app.descendants(matching: .any).matching(identifier: "wall").firstMatch
             XCTAssertTrue(wall.exists, "An iPad has room for the wall")
             XCTAssertGreaterThan(wall.frame.width, wall.frame.height * 1.3, "On its side the wall is a rectangle")
+            // A tile on its way from the wall to a player's hand is part of the wall until it
+            // lands, and can be at the very edge of the table: look again once it has.
+            for _ in 0..<20 where !window.contains(wall.frame) { usleep(250_000) }
             XCTAssertTrue(window.contains(wall.frame), "The wall should be inside the window: \(wall.frame) in \(window)")
             // The player at the top has room above the wall.
             XCTAssertGreaterThan(wall.frame.minY - window.minY, 100)
@@ -1104,7 +1107,7 @@ final class MahjongUITests: XCTestCase {
     @MainActor
     func testAHandIsWrittenShownAsTilesAndGivenAWorth() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
-        XCTAssertTrue(app.buttons["new-set"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Thompson & Maloney"].waitForExistence(timeout: 10), "Hand Lists should open")
         // Let the sheet finish coming up: a press while it is still moving can be lost.
         sleep(1)
         reveal(app, app.buttons["new-set"])
@@ -1204,7 +1207,7 @@ final class MahjongUITests: XCTestCase {
     @MainActor
     func testAHandIsBuiltByPressingParts() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
-        XCTAssertTrue(app.buttons["new-set"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Thompson & Maloney"].waitForExistence(timeout: 10), "Hand Lists should open")
         sleep(1)
         reveal(app, app.buttons["new-set"])
         app.buttons["new-set"].tap()
@@ -1270,7 +1273,7 @@ final class MahjongUITests: XCTestCase {
     @MainActor
     func testAHandCanBeTakenOutOfAList() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
-        XCTAssertTrue(app.buttons["new-set"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Thompson & Maloney"].waitForExistence(timeout: 10), "Hand Lists should open")
         sleep(1)
         reveal(app, app.buttons["new-set"])
         app.buttons["new-set"].tap()
@@ -1311,8 +1314,11 @@ final class MahjongUITests: XCTestCase {
     @MainActor
     func testAListPastedAsTextJoinsTheLibrary() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
-        XCTAssertTrue(app.buttons["paste-set"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.staticTexts["Thompson & Maloney"].waitForExistence(timeout: 10), "Hand Lists should open")
         sleep(1)
+        // The button is at the foot of the screen, below the lists the game comes with: on a
+        // short sheet it is not there until it is scrolled to.
+        reveal(app, app.buttons["paste-set"])
         app.buttons["paste-set"].tap()
         let text = item(app, "paste-text")
         XCTAssertTrue(text.waitForExistence(timeout: 10))
