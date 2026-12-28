@@ -1045,6 +1045,7 @@ final class MahjongUITests: XCTestCase {
         let app = launch("--sheet", "handSets", "--fresh-sets")
         let set = app.staticTexts["Thompson & Maloney"]
         XCTAssertTrue(set.waitForExistence(timeout: 10), "Hand Lists should show the list the game comes with")
+        XCTAssertTrue(app.staticTexts["U3A Social House Rules"].exists, "and the club's house rules that go on top of it")
         XCTAssertTrue(app.staticTexts["Australian Sheet"].exists && app.staticTexts["American Card"].exists, "and the hands two of the games are played from")
         reveal(app, app.buttons["paste-set"])
         XCTAssertTrue(app.buttons["new-set"].exists && app.buttons["paste-set"].exists)
@@ -1349,6 +1350,7 @@ final class MahjongUITests: XCTestCase {
         XCTAssertTrue(set.exists, "New Game shows the lists with hands for these rules")
         XCTAssertFalse(app.switches["hand-set-own"].exists, "The sheet's own hands are a row only once a list is added")
         XCTAssertFalse(app.switches["hand-set-australian-sheet"].exists, "The sheet as a list is not offered: the game plays it already")
+        XCTAssertTrue(app.switches["hand-set-u3a-social"].exists, "The club's house rules are offered beside it")
         attach(app, "new-game-hand-lists")
         set.switches.firstMatch.exists ? set.switches.firstMatch.tap() : set.tap()
         XCTAssertTrue(app.switches["hand-set-own"].waitForExistence(timeout: 5), "With a list on, the sheet's own hands can be ordered against it or left out")

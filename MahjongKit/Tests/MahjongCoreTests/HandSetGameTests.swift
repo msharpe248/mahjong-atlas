@@ -71,72 +71,21 @@ import Testing
         #expect(plain.points == 250 && plain.lines.first?.name == "Wriggly Snake")
     }
 
-    /// A club's own values for the Western game, as its scoring guide gives them: no payments,
-    /// the winner scores the hand and anyone fishing scores for that.
-    static let houseValues = """
-    Mahjong Atlas hand list
-    Name: House values
-
-    Hand: Ordinary Mahjong
-    Tiles: 4 pungs A honour, pair A honour
-    Tiles: 3 pungs A honour, chow A, pair A honour
-    Play: open
-    Score australian: 1000, fishing 400, exposed 500, exposed fishing 200
-
-    Hand: Purity, four pungs
-    Tiles: 4 pungs A, pair A
-    Play: pungs
-    Score australian: 2000, fishing 800, exposed 1000, exposed fishing 400
-
-    Hand: Purity, with a chow
-    Tiles: 3 pungs A, chow A, pair A
-    Play: open
-    Score australian: 1500, fishing 600, exposed 750, exposed fishing 300
-
-    Hand: Buried Treasure
-    Tiles: 4 pungs A honour, pair A honour
-    Tiles: 3 pungs A honour, chow A, pair A honour
-    Tiles: 2 pungs A honour, 2 chows A, pair A honour
-    Tiles: pung A honour, 3 chows A, pair A honour
-    Tiles: 4 chows A, pair A honour
-    Play: concealed, from the wall
-    Score australian: 2000, fishing 1000
-
-    Hand: All Winds and Dragons
-    Tiles: 4 pungs honour, pair honour
-    Play: pungs
-    Score australian: 2000, fishing 800
-
-    Hand: All Honour Hand
-    Tiles: 4 pungs terminal honour, pair terminal honour
-    Play: pungs
-    Score australian: 1500, fishing 600, exposed 750, exposed fishing 300
-
-    Hand: Imperial Jade
-    Tiles: 4 pungs 2 3 4 6 8 bamboo green, pair 2 3 4 6 8 bamboo green
-    Tiles: 3 pungs 2 3 4 6 8 bamboo green, chow 234 bamboo, pair 2 3 4 6 8 bamboo green
-    Play: open
-    Score australian: 2000, fishing 800
-
-    Hand: Three Great Scholars, four pungs
-    Tiles: pung red, pung green, pung white, pung number wind, pair any
-    Play: pungs
-    Score australian: 2000, fishing 800
-
-    Hand: Three Great Scholars, with a chow
-    Tiles: pung red, pung green, pung white, chow any, pair any
-    Play: open
-    Score australian: 1500, fishing 600
-
-    Hand: Four Blessings
-    Tiles: pung E, pung S, pung W, pung N, pair any
-    Play: pungs
-    Score australian: 1500, fishing 600
-    """
-
     @Test func aClubsOwnValuesAreAListAboveTheOthers() throws {
-        let house = try HandSet(text: BuiltInSetTests.houseValues)
-        #expect(house.hands.count == 10 && house.hands.allSatisfy { $0.problem == nil })
+        let house = HandSet.u3aSocial
+        #expect(house.isBuiltIn && !house.isGamesOwn && HandSet.builtIn.map(\.id) == ["thompson-maloney", "u3a-social"])
+        #expect(house.hands.count == 10 && house.hands.allSatisfy { $0.problem == nil } && house.rules == [.australian])
+        #expect(Set(house.hands.map(\.id)).count == 10 && Set(house.hands.map(\.id)).isDisjoint(with: Set(HandSet.thompsonMaloney.hands.map(\.id))))
+        // Every worth is the guide's: fishing two fifths but for Buried Treasure, and half of each where a set was claimed.
+        for hand in house.hands {
+            let v = try #require(hand.value(for: .australian))
+            #expect(v.fishing == (hand.name == "Buried Treasure" ? 1000 : v.value * 2 / 5), "\(hand.name)")
+            if let exposed = v.exposed { #expect(exposed == v.value / 2 && v.exposedFishing == (v.fishing ?? 0) / 2, "\(hand.name)") }
+        }
+        // It survives being written out and read back.
+        let again = try HandSet(text: house.text)
+        #expect(again.hands.map(\.tiles) == house.hands.map(\.tiles) && again.hands.map(\.scores) == house.hands.map(\.scores))
+        #expect(again.hands.map(\.fromTheWall) == house.hands.map(\.fromTheWall) && again.hands.map(\.play) == house.hands.map(\.play))
         let played = HandChoice(sets: [house, .thompsonMaloney], ownHandsAfter: nil)
             .played(rules: .australian, own: AustralianScorer.hands, keep: [AustralianScorer.basic])
         // The Basic Hand is still the game's own, and takes the worth the list gives an ordinary hand.

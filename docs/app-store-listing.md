@@ -80,6 +80,7 @@ page should go on saying eleven.
 > Add hands to any game. A hand list is a list of special hands with their tiles and what each is worth, and New Game can add one or several to the rules you are playing. Where two lists have the same hand, the one you put higher is the one used.
 >
 > • Comes with the Thompson & Maloney list: 81 special hands of the Western game for the Australian and British rules, with their values.
+> • And with one club's house rules to go on top of it: the U3A Social House Rules, where the winner scores the hand, nobody pays, and an ordinary hand has a value of its own.
 > • Every hand is shown with an example in tiles, so you can see what it looks like.
 > • Make your own. Build a hand part by part, or type it, and see it in tiles as you go.
 > • Copy the Australian sheet or the American card and change it: take hands off, add your own, and play from your version.

@@ -11,7 +11,7 @@ private func row(_ name: String, _ value: Int, wall: Bool = false, _ tiles: Stri
 /// The hand lists the game comes with. They can be copied, but not changed.
 extension HandSet {
     /// The lists that can be added to a game like any of the player's own.
-    public static let builtIn: [HandSet] = [thompsonMaloney]
+    public static let builtIn: [HandSet] = [thompsonMaloney, u3aSocial]
 
     /// The hands two of the games are played from, as lists: the Australian sheet and the
     /// American card. They are there to be read and copied. A game already has its own, so
@@ -144,6 +144,42 @@ extension HandSet {
         }
         return HandSet(id: "thompson-maloney", name: "Thompson & Maloney",
                        about: "The special hands of the Western game as Patricia Thompson and Betty Maloney list them, with the values they give: 500, 1,000, 1,500 and 2,000. Written for this game from a public summary of the list; the help says how each open point was read.",
+                       hands: hands)
+    }()
+
+    /// The house values of a U3A social group for the Western game: the hands its scoring
+    /// guide gives values of its own, with no payments between players. It is meant to sit
+    /// above the Thompson & Maloney list, whose other hands the group plays as they are, and
+    /// it gives an ordinary hand (the Basic Hand of the Australian game) a worth.
+    public static let u3aSocial: HandSet = {
+        let green = "2 3 4 6 8 bamboo green"
+        let suited = "A honour"
+        /// What going out and fishing are worth, concealed and with a set claimed.
+        func worth(_ value: Int, fishing: Int? = nil, halved: Bool = false) -> HandValue {
+            let fished = fishing ?? value * 2 / 5
+            return HandValue(value: value, fishing: fished, exposed: halved ? value / 2 : nil, exposedFishing: halved ? fished / 2 : nil)
+        }
+        let rows: [(name: String, tiles: [String], play: SetHand.Play, wall: Bool, worth: HandValue)] = [
+            ("Ordinary Mahjong", ["4 pungs \(suited), pair \(suited)", "3 pungs \(suited), chow A, pair \(suited)"], .open, false, worth(1000, halved: true)),
+            ("Purity, four pungs", ["4 pungs A, pair A"], .pungs, false, worth(2000, halved: true)),
+            ("Purity, with a chow", ["3 pungs A, chow A, pair A"], .open, false, worth(1500, halved: true)),
+            ("Buried Treasure", ["4 pungs \(suited), pair \(suited)", "3 pungs \(suited), chow A, pair \(suited)",
+                                 "2 pungs \(suited), 2 chows A, pair \(suited)", "pung \(suited), 3 chows A, pair \(suited)",
+                                 "4 chows A, pair \(suited)"], .concealed, true, worth(2000, fishing: 1000)),
+            ("All Winds and Dragons", ["4 pungs honour, pair honour"], .pungs, false, worth(2000)),
+            ("All Honour Hand", ["4 pungs terminal honour, pair terminal honour"], .pungs, false, worth(1500, halved: true)),
+            ("Imperial Jade", ["4 pungs \(green), pair \(green)", "3 pungs \(green), chow 234 bamboo, pair \(green)"], .open, false, worth(2000)),
+            ("Three Great Scholars, four pungs", ["pung red, pung green, pung white, pung number wind, pair any"], .pungs, false, worth(2000)),
+            ("Three Great Scholars, with a chow", ["pung red, pung green, pung white, chow any, pair any"], .open, false, worth(1500)),
+            ("Four Blessings", ["pung E, pung S, pung W, pung N, pair any"], .pungs, false, worth(1500)),
+        ]
+        let hands = rows.enumerated().map { index, r -> SetHand in
+            var hand = SetHand(name: r.name, tiles: r.tiles, play: r.play, fromTheWall: r.wall, scores: [RuleSet.australian.rawValue: r.worth])
+            hand.id = HandSet.fixedID(3, index)
+            return hand
+        }
+        return HandSet(id: "u3a-social", name: "U3A Social House Rules",
+                       about: "The house values of a U3A social group for the Western game, after Thompson and Maloney: the winner scores the hand and anyone fishing scores for that, with no payments. Put it above the Thompson & Maloney list and choose Each hand its own value. The help says how each open point was read.",
                        hands: hands)
     }()
 

@@ -15,7 +15,7 @@ import Testing
     @Test func theLibraryHoldsThePlayersSetsBesideTheGames() throws {
         let library = HandSetLibrary(saves: false)
         #expect(library.mine.isEmpty)
-        #expect(library.all.map(\.id) == ["thompson-maloney"])
+        #expect(library.all.map(\.id) == ["thompson-maloney", "u3a-social"])
         // A new set, and a copy of the game's, each with a name of its own.
         let made = library.new()
         #expect(made.name == "My hands" && library.new().name == "My hands 2")
@@ -200,6 +200,12 @@ import Testing
         #expect(try block("kong 2-8 A").tiles.first == .wild(top: "2–8", bottom: "A", tint: .a))
         #expect(try block("pung 1 5 7 9 bamboo").tiles.first == .wild(top: "…", bottom: "Bam", tint: .bamboo))
         #expect(try block("pung x B").tiles.first == .wild(top: "x", bottom: "B", tint: .b))
+        // A given number in a named suit is that tile and no other: the 5 of Bamboo.
+        let five = TileGlyph.face(TileFace(index: 22))
+        #expect(TileFace(index: 22).name().contains("5") && TileFace(index: 22).name().lowercased().contains("bamboo"))
+        #expect(try block("pung 5 bamboo").tiles == [five, five, five])
+        #expect(TileChoice(suit: .bamboo, numbers: [5]).onlyFace == TileFace(index: 22))
+        #expect(SetHand(name: "Fives", tiles: ["pung 5 bamboo, 1-9 A, pair wind"]).example(seed: 1)?.joined().filter { $0 == TileFace(index: 22) }.count ?? 0 >= 3)
         let pungs = try block("4 pungs honour")
         #expect(pungs.copies == 4 && pungs.tiles.count == 3)
         #expect(try block("7 different pairs A").different)
