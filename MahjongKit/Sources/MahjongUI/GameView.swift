@@ -631,8 +631,8 @@ private struct WallStrip: View {
     var body: some View {
         let game = session.game
         HStack(spacing: 8) {
-            Text(session.isAmerican || session.rules == .sichuan ? session.roundLabel
-                 : "\(session.roundLabel) · hand \(session.match.handNumber)/\(session.config.hands)")
+            Text(session.isAmerican || session.rules == .sichuan ? "\(session.roundLabel) of \(session.config.hands)"
+                 : "\(session.roundLabel) · hand \(session.match.handNumber) of \(session.config.hands)")
             Text("·")
             Text("\(game.tilesToDraw) tiles left").monospacedDigit()
             JokerMark(session: session, tile: 15)

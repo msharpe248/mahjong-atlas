@@ -1980,6 +1980,12 @@ public struct Game: Codable, Sendable {
                        value: made.indices.contains(i) ? made[i].value : nil)
         }
         var inHand = won ? readGroups(seat) ?? [] : []
+        // A hand added to a game with no sheet of its own, where that is what was gone out
+        // with: its tiles part by part, as the added hand reads them.
+        if won, inHand.isEmpty, (score?.lines ?? lines)?.first?.detail.hasPrefix("an added hand") == true,
+           let parts = arrangement(of: seat, sheet: addedHands) {
+            inHand = parts.map { sheetGroup(of: $0) }
+        }
         var rest = inHand.isEmpty ? pool : []
         if inHand.isEmpty, let reading = score?.reading?.filter({ !$0.melded }) {
             var fits = true
@@ -2070,21 +2076,70 @@ public struct Game: Codable, Sendable {
                 return SheetGroup(kind: shape, tiles: tiles(ids), melded: false, concealed: true, name: kind.name)
             }
         case .australian:
-            return australianArrangement(of: seat)?.map { ids in
-                let part = tiles(ids)
-                let faces = part.map(\.face)
-                var kind = SheetGroup.Kind.loose
-                if Set(faces).count == 1 {
-                    kind = [2: .pair, 3: .pung, 4: .kong][part.count] ?? .loose
-                } else if part.count == 3, let suit = faces[0].suit, faces.allSatisfy({ $0.suit == suit }),
-                          faces.map(\.index).sorted() == Array(faces.map(\.index).min()!...faces.map(\.index).min()! + 2) {
-                    kind = .chow
+            return australianArrangement(of: seat)?.map { sheetGroup(of: tiles($0)) }
+        case .american:
+            // The line of the card that was made, group by group in the order the card writes
+            // it, with the jokers where they stand in.
+            let hand = players[seat].hand
+            let tally = AmericanCard.tally(hand.map(\.face))
+            guard let match = card.winningHand(counts: tally.counts, jokers: tally.jokers, exposures: exposures(of: seat)),
+                  let made = match.variant.layout(hand: hand.map(\.face), melds: players[seat].melds) else { return nil }
+            var pool = hand
+            var out: [SheetGroup] = []
+            var lastWasSingle = false
+            for group in made.groups where !group.onTable {
+                var part: [Tile] = []
+                for slot in group.slots {
+                    guard case .held(let face) = slot, let i = pool.firstIndex(where: { $0.face == face }) else { return nil }
+                    part.append(pool.remove(at: i))
                 }
-                return SheetGroup(kind: kind, tiles: part, melded: false, concealed: true)
+                // Single tiles that follow one another stand together, as the card prints them.
+                if part.count == 1, lastWasSingle {
+                    out[out.count - 1].tiles += part
+                } else {
+                    let kind: SheetGroup.Kind = [2: .pair, 3: .pung, 4: .kong, 5: .quint, 6: .sextet][part.count] ?? .loose
+                    out.append(SheetGroup(kind: kind, tiles: part, melded: false, concealed: true))
+                }
+                lastWasSingle = part.count == 1
             }
+            return pool.isEmpty ? out : nil
         default:
             return nil
         }
+    }
+
+    /// Tiles that make one part of a hand, as a group of the breakdown: a pair, a pung, a
+    /// kong or a chow where that is what they are, and otherwise tiles that go together.
+    private func sheetGroup(of part: [Tile]) -> SheetGroup {
+        let faces = part.map(\.face)
+        var kind = SheetGroup.Kind.loose
+        if Set(faces).count == 1 {
+            kind = [2: .pair, 3: .pung, 4: .kong][part.count] ?? .loose
+        } else if part.count == 3, let suit = faces[0].suit, faces.allSatisfy({ $0.suit == suit }),
+                  faces.map(\.index).sorted() == Array(faces.map(\.index).min()!...faces.map(\.index).min()! + 2) {
+            kind = .chow
+        }
+        return SheetGroup(kind: kind, tiles: part, melded: false, concealed: true)
+    }
+
+    /// The winner's concealed tiles part by part, as the first hand of `sheet` they make
+    /// reads them.
+    private func arrangement(of seat: Seat, sheet: [AustralianHand]) -> [[Tile]]? {
+        var pool = players[seat].hand
+        let counts = pool.map(\.face).counts34
+        guard !pool.contains(where: { $0.face.index >= TileFace.playableCount }),
+              let hand = AustralianScorer.made(counts, melds: sets(of: seat), sheet: sheet, seat: seatWind(seat), valued: true),
+              let groups = AustralianScorer.reading(hand, counts: counts, melds: sets(of: seat), seat: seatWind(seat)) else { return nil }
+        var out: [[Tile]] = []
+        for group in groups {
+            var part: [Tile] = []
+            for face in group {
+                guard let i = pool.firstIndex(where: { $0.face.index == face }) else { return nil }
+                part.append(pool.remove(at: i))
+            }
+            out.append(part)
+        }
+        return pool.isEmpty ? out : nil
     }
 
     /// Once the hand is over, completes the record of it: a sheet for every player, and the

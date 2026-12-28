@@ -1109,6 +1109,7 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
             Section(heading: "After a hand", bullets: [
                 "The result shows the winning tiles, what they scored and what each player won or lost.",
+                "When a hand ends, the result says which hand of the match it was, such as hand 10 of 16, and shows the winner's tiles in the order of the hand that was made: the sets on the table first, then the tiles in the hand set by set, or part by part for a hand from a sheet, a card or a hand list. The centre of the table says which hand it is while you play.",
                 "Breakdown shows every player's tiles set by set, what each hand scored line by line, and every payment with what it was for. Where the rules give a set a value of its own (points in British play, fu in riichi) the value is under the set. Under the other rules a set scores nothing by itself, and the patterns the hand holds are listed instead.",
                 "The tiles are grouped the way the hand was counted. When the same tiles can be read in more than one way, the game uses the reading worth the most.",
                 "Under Chinese Official, Hong Kong, Taiwanese, Singaporean, Vietnamese, riichi, Sichuan and Filipino rules, only the hand that goes out is scored, but the breakdown also counts each of the other hands as it stood. This partial count is not a score: nobody is paid for it, and it changes nothing in the match. It is there to show how far along a hand was.",

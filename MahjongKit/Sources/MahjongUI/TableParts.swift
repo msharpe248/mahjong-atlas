@@ -539,6 +539,12 @@ struct Compass: View {
                 // Tight on space: one line.
                 HStack(spacing: 6) {
                     Text(round).font(.system(size: max(9, size * 0.3), weight: .semibold))
+                    // Which hand of the match this is, so that it is plain how long there is to go.
+                    Text(session.isAmerican || session.rules == .sichuan ? "of \(session.config.hands)" : "hand \(session.match.handNumber) of \(session.config.hands)")
+                        .font(.system(size: max(9, size * 0.28)))
+                        .foregroundStyle(look.theme.secondaryText.color)
+                        .accessibilityIdentifier("hand-of")
+                    Text("·").font(.system(size: max(9, size * 0.28))).foregroundStyle(look.theme.secondaryText.color)
                     Text("\(game.tilesToDraw)")
                         .font(.system(size: max(11, size * 0.44), weight: .heavy, design: .rounded).monospacedDigit())
                         .contentTransition(.numericText())
@@ -554,7 +560,7 @@ struct Compass: View {
                     Text("\(game.tilesToDraw)")
                         .font(.system(size: size * 0.36, weight: .heavy, design: .rounded).monospacedDigit())
                         .contentTransition(.numericText())
-                    Text(session.isAmerican ? "tiles left" : "hand \(session.match.handNumber) of \(session.config.hands) · wall")
+                    Text(session.isAmerican || session.rules == .sichuan ? "of \(session.config.hands) · tiles left" : "hand \(session.match.handNumber) of \(session.config.hands) · wall")
                         .font(.system(size: size * 0.14))
                         .foregroundStyle(look.theme.secondaryText.color)
                 }
@@ -567,7 +573,7 @@ struct Compass: View {
         .foregroundStyle(look.theme.text.color)
         .panel(radius: min(22, size * 0.3))
         .accessibilityElement(children: .combine)
-        .accessibilityLabel("\(round), \(game.tilesToDraw) tiles left in the wall\(game.wildFace.map { ". The joker is the \($0.name())" } ?? "")")
+        .accessibilityLabel("\(round), hand \(session.match.handNumber) of \(session.config.hands), \(game.tilesToDraw) tiles left in the wall\(game.wildFace.map { ". The joker is the \($0.name())" } ?? "")")
     }
 }
 

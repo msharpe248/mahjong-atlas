@@ -90,6 +90,11 @@ struct ResultView: View {
 
     @ViewBuilder private func header(_ result: HandResult?) -> some View {
         VStack(spacing: 4) {
+            // Where the match stands: which hand this was, of how many.
+            Text("Hand \(session.match.handNumber) of \(session.config.hands)")
+                .font(.caption.weight(.semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityIdentifier("result-hand-number")
             if let winner = result?.winner {
                 let others = result?.otherWinners ?? []
                 let names = ([winner] + others.map(\.seat)).map { $0 == session.seat ? "You" : session.name($0) }
@@ -177,12 +182,12 @@ struct ResultView: View {
     }
 
     private func winningHand(_ p: PlayerState, result: HandResult) -> some View {
-        let tiles = p.hand.sorted { ($0.face, $0.id) < ($1.face, $1.id) }
+        let groups = Self.winningGroups(p, result: result)
         return VStack(spacing: 6) {
             ViewThatFits(in: .horizontal) {
-                handRow(p, tiles, result, width: 30)
-                handRow(p, tiles, result, width: 22)
-                handRow(p, tiles, result, width: 16)
+                handRow(groups, result, width: 30)
+                handRow(groups, result, width: 22)
+                handRow(groups, result, width: 16)
             }
             if !p.flowers.isEmpty {
                 HStack(spacing: 1) {
@@ -192,16 +197,26 @@ struct ResultView: View {
         }
     }
 
-    private func handRow(_ p: PlayerState, _ tiles: [Tile], _ result: HandResult, width: CGFloat) -> some View {
+    /// The winner's tiles in the order of the hand that was made: the sets on the table,
+    /// then the tiles in the hand set by set or part by part, as the hand was read when it
+    /// was scored. Where no reading was kept, the tiles in the hand follow in order.
+    nonisolated static func winningGroups(_ p: PlayerState, result: HandResult) -> [[Tile]] {
+        let all = Set(p.melds.flatMap { $0.tiles.map(\.id) } + p.hand.map(\.id))
+        if let sheet = result.sheets?.first(where: { $0.seat == result.winner && $0.won }) {
+            let read = sheet.groups.map(\.tiles).filter { !$0.isEmpty }
+            // Only a reading that accounts for every tile, each once.
+            let ids = read.flatMap { $0.map(\.id) }
+            if ids.count == all.count, Set(ids) == all { return read }
+        }
+        let tiles = p.hand.sorted { ($0.face, $0.id) < ($1.face, $1.id) }
+        let byID = Dictionary(uniqueKeysWithValues: tiles.map { ($0.id, $0) })
+        // Indian: the concealed tiles set by set, so that a mixed chow or a crochet shows.
+        let inHand = result.arrangement.map { $0.map { $0.compactMap { byID[$0] } } } ?? [tiles]
+        return p.melds.map(\.tiles) + inHand
+    }
+
+    private func handRow(_ groups: [[Tile]], _ result: HandResult, width: CGFloat) -> some View {
         HStack(spacing: width * 0.3) {
-            ForEach(p.melds) { meld in
-                HStack(spacing: 1) {
-                    ForEach(meld.tiles) { TileView(face: $0.face, width: width, style: look.tiles, showIndex: look.showIndex, american: look.american, red: $0.isRed, frame: $0.frame) }
-                }
-            }
-            // Indian: the concealed tiles set by set, so that a mixed chow or a crochet shows.
-            let byID = Dictionary(uniqueKeysWithValues: tiles.map { ($0.id, $0) })
-            let groups = result.arrangement.map { $0.map { $0.compactMap { byID[$0] } } } ?? [tiles]
             ForEach(Array(groups.enumerated()), id: \.offset) { _, group in
                 HStack(spacing: 1) {
                     ForEach(group) { t in
@@ -215,6 +230,7 @@ struct ResultView: View {
                 }
             }
         }
+        .accessibilityIdentifier("winning-hand")
     }
 
     private func scoreLines(_ result: HandResult) -> some View {
