@@ -74,7 +74,7 @@ line in 1.1, under LEARN AS YOU PLAY, and gains the Vietnamese line in 1.2. The 
 promotional text and the description say "twelve" from 1.2 on: until 1.2 is released, the product
 page should go on saying eleven.
 
-**1.3** (on the `hand-sets` branch; not merged or built)
+**1.3**
 
 > HAND LISTS
 > Add hands to any game. A hand list is a list of special hands with their tiles and what each is worth, and New Game can add one or several to the rules you are playing. Where two lists have the same hand, the one you put higher is the one used.
