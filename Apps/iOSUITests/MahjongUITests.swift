@@ -1112,17 +1112,18 @@ final class MahjongUITests: XCTestCase {
         app.buttons["add-hand"].tap()
         var name = app.textFields["hand-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10), "Adding a hand opens it")
+        XCTAssertTrue(item(app, "hand-problem").exists, "A hand with nothing in it says what it lacks")
+        name.tap()
+        name.typeText("Windy Ones")
         // Back in the list, the hand is a row that opens it again.
+        sleep(1)
         back(app)
-        let row = item(app, "list-hand-")
+        let row = item(app, "list-hand-Windy Ones")
         XCTAssertTrue(row.waitForExistence(timeout: 10), "The new hand is in the list")
         sleep(1)
         row.tap()
         name = app.textFields["hand-name"]
         XCTAssertTrue(name.waitForExistence(timeout: 10), "Pressing a hand in a list that was just made opens it")
-        XCTAssertTrue(item(app, "hand-problem").exists, "A hand with nothing in it says what it lacks")
-        name.tap()
-        name.typeText("Windy Ones")
         // The hand can be typed: its text is kept folded away under the parts.
         let asText = item(app, "as-text-0")
         reveal(app, asText)
