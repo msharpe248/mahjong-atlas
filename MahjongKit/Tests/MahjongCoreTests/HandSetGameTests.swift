@@ -5,7 +5,7 @@ import Testing
 @Suite struct BuiltInSetTests {
     @Test func everyHandOfTheSetCanBePlayed() throws {
         let set = HandSet.thompsonMaloney
-        #expect(set.hands.count == 81)
+        #expect(set.hands.count == 84)
         #expect(Set(set.hands.map(\.name)).count == set.hands.count)
         #expect(Set(set.hands.map(\.id)).count == set.hands.count)
         for hand in set.hands {
@@ -181,6 +181,33 @@ import Testing
         ("Moon at Bottom of Well", "123p 345p 456p 789p 55p", true),
         ("Moon at Bottom of Well", "123p 345p 456p 678p 55p", false),
         ("Dragonette", "ESWN CC F P 2244 66s", true),
+        ("Dragonette", "ESWN N C F P 2244 66s", true),
+        ("Dragonette", "ESWN CC F P 1144 66s", false),
+        ("Grand Sequence", "123456789s 3s 7s EEE", true),
+        ("Grand Sequence", "123456789s 33s CCC", false),
+        ("Grand Sequence", "123456789s CCC EE", false),
+        ("Sunset", "222s 555p 888m WWW CC", true),
+        ("Sunset", "222s 555p 888m PPP CC", false),
+        ("Sunrise", "222s 555p 888m EEE PP", true),
+        ("Robin", "123s 234p 567p 789m 55m", true),
+        ("Robin", "123s 234p 567p 789m EE", false),
+        ("Robin", "123s 234p 567p 789m 55p", false),
+        ("Three Great Scholars", "CCC FFF PPP 444s 99s", true),
+        ("Three Great Scholars", "CCC FFF PPP 444s 99p", false),
+        ("Three Great Scholars", "CCC FFF PPP EEE 99p", false),
+        ("Three Great Scholars, with a chow", "CCC FFF PPP 456s 99s", true),
+        ("Three Great Scholars, with a chow", "CCC FFF PPP 456s 99p", false),
+        ("Numbers in Parallel", "444s 444p 444m EEE SS", true),
+        ("Numbers in Parallel", "444s 444p 444m CCC FF", true),
+        ("Numbers in Parallel", "444s 444p 444m EEE CC", false),
+        ("Numbers in Parallel", "111s 111p 111m EEE SS", false),
+        ("Chinese Odds", "111s 333s 555s 777s 99s", true),
+        ("Odds & Evens", "13579s 13579p 2468m", true),
+        ("Odds & Evens", "13579s 13579p 2468p", false),
+        ("Mixed Pung", "CCC 111s 999p 111m 11p", true),
+        ("Mixed Pung", "CCC 111s 999p 123m 11p", false),
+        ("All Pair Jade", "FF FF 22 33 44 66 88s", true),
+        ("All Pair Jade", "22 22 33 44 66 88 88s", false),
         ("Dragon's Teeth", "CCC PPP 1234567m 4m", true),
         ("Dragon's Teeth", "CCC PPP 1234567s 4s", false),
         ("Crazy Chows", "1m2p3s 2s3m4p 5p6s7m 7m8p9s 9s9p", true),

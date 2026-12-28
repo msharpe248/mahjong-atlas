@@ -20,13 +20,13 @@ import Testing
         let made = library.new()
         #expect(made.name == "My hands" && library.new().name == "My hands 2")
         let copy = library.copy(.thompsonMaloney)
-        #expect(copy.name == "Thompson & Maloney copy" && copy.hands.count == 81 && !copy.isBuiltIn)
+        #expect(copy.name == "Thompson & Maloney copy" && copy.hands.count == 84 && !copy.isBuiltIn)
         #expect(Set(copy.hands.map(\.id)).isDisjoint(with: Set(HandSet.thompsonMaloney.hands.map(\.id))))
         // The game's own set cannot be changed or removed by saving over it.
         var changed = HandSet.thompsonMaloney
         changed.hands = []
         library.save(changed)
-        #expect(library.set("thompson-maloney")?.hands.count == 81)
+        #expect(library.set("thompson-maloney")?.hands.count == 84)
         // Pasted text joins the library; text that cannot be read does not.
         let pasted = try library.add(text: "Mahjong Atlas hand list\nName: My hands\nHand: Knitting\nTiles: 7 knitted pairs A B\nScore hongkong: 6\n")
         #expect(pasted.name == "My hands 3" && library.mine.count == 4)

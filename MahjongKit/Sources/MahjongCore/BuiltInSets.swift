@@ -27,9 +27,10 @@ extension HandSet {
     }
 
     /// The special hands of the Western game as Thompson and Maloney list them, written in
-    /// this game's own hand language from a public summary of that list. Each is given the
-    /// value the list gives it: 500, 1,000, 1,500 or 2,000, with two fifths of that for being
-    /// left one tile away, and half where the list halves it for sets that were claimed.
+    /// this game's own hand language from the synopsis of special hands in their book. Each is
+    /// given the value the book gives it: 500, 1,000, 1,500 or 2,000, with two fifths of that
+    /// for being left one tile away, and half where the book halves it for sets that were
+    /// claimed. The hands the book scores by counting are not in it.
     ///
     /// In the British game the same hands are worth the limit of 1,000 at most.
     public static let thompsonMaloney: HandSet = {
@@ -38,7 +39,9 @@ extension HandSet {
             // Winds and dragons
             row("Unique Wonder", 2000, "each terminal, each honour, single terminal honour"),
             row("Four Blessings", 1500, .pungs, "pung E, pung S, pung W, pung N, pair any"),
-            row("Three Great Scholars", 1500, .pungs, "pung red, pung green, pung white, pung number wind, pair any"),
+            row("Three Great Scholars", 1500, .pungs, "pung red, pung green, pung white, pung A, pair A"),
+            row("Three Great Scholars, with a chow", 1500, .open, "pung red, pung green, pung white, chow A, pair A"),
+            row("Mixed Pung", 1000, "4 pungs any, pair any"),
             row("All Winds and Dragons", 1000, .pungs, "4 pungs honour, pair honour"),
             row("Windy Dragons", 1000, .pungs, "E E S S W W N N, 2 pungs dragon"),
             row("Heads and Tails", 1000, .pungs, "4 pungs terminal, pair terminal"),
@@ -49,7 +52,7 @@ extension HandSet {
             row("Dragon's Run", 1500, "1-9 A, red green white, pair wind"),
             row("Five Odd Honours", 500, "1-9 A, 5 different singles honour"),
             row("Run, Pung & Pair", 1000, "1-9 A, pung A, pair A"),
-            row("Grand Sequence", 1000, "1-9 A, pung honour, pair any"),
+            row("Grand Sequence", 1000, "1-9 A, 2 different singles A, pung honour"),
             row("Guardian Winds", 1000, "1-9 A, pung wind, pair wind"),
             row("Guardian Dragons", 1000, "1-9 A, pung dragon, pair dragon"),
             row("Dragon's Tail", 1000, .pungs, halved: true, "1-9 A, pung wind, pair dragon", "1-9 A, pung dragon, pair wind"),
@@ -78,12 +81,12 @@ extension HandSet {
             row("Heavenly Twins", 1000, "7 different pairs A"),
             row("All Pair", 500, "7 different pairs A honour"),
             row("Seven Twins", 500, wall: true, "7 different pairs any"),
-            row("All Pair Jade", 1000, "7 pairs \(green) green"),
+            row("All Pair Jade", 1000, "pair green, 6 pairs \(green) green"),
             row("All Pair Ruby Jade", 1000, "pair green, pair red, 5 different pairs bamboo"),
             row("Sparrow's Sanctuary", 1500, "1 1 1 1 2 2 3 3 4 4 6 6 8 8 bamboo"),
             row("Windfall", 1000, "E S W N, 5 different pairs A"),
             row("Dragon's Breath", 1000, "red green white, single dragon, 5 different pairs A"),
-            row("Dragonette", 1000, "E S W N, red green white, single dragon, 3 different pairs 2-8 A"),
+            row("Dragonette", 1000, "E S W N, red green white, single honour, 3 different pairs 2-8 A"),
             row("Knitting", 500, "7 knitted pairs A B"),
             row("Triple Knitting", 500, "4 knitted triples, knitted pair"),
 
@@ -93,7 +96,7 @@ extension HandSet {
             row("Chow Mein", 1000, "chow 789 A, chow 789 B, chow 789 C, E S W N, single wind"),
             row("Hovering Angel", 1000, "chow A, chow B, chow C, pung own, pair dragon"),
             row("Little Robert", 500, "chow A, chow B, chow C, pung number, pair number"),
-            row("Robin", 500, "2 chows A, chow B, chow C, pair any"),
+            row("Robin", 500, "chow A, 2 chows B, chow C, pair C"),
             row("Little Brother", 500, "2 chows A, chow B, chow C, pair own"),
             row("Moon at Bottom of Well", 1000, "chow 123 dots, chow 456 dots, chow 789 dots, chow dots, pair dots"),
             row("Chow Chow", 500, wall: true, "4 chows A, pair A"),
@@ -110,10 +113,12 @@ extension HandSet {
             row("Windvane", 1000, "pung A, pung B, pung C, E S W N, single wind"),
             row("Dragonfly", 1000, .pungs, halved: true, "red green white, pung A, pung B, pung C, pair number"),
             row("Sunrise", 1000, .pungs, halved: true, "pung 2-8 A, pung 2-8 B, pung 2-8 C, pung E, pair white"),
-            row("Sunset", 1000, .pungs, halved: true, "pung 2-8 A, pung 2-8 B, pung 2-8 C, pung white, pair red"),
-            row("Numbers in Parallel", 1500, .pungs, "pung x A, pung x B, pung x C, pung honour, pair any; x 2-8"),
+            row("Sunset", 1000, .pungs, halved: true, "pung 2-8 A, pung 2-8 B, pung 2-8 C, pung W, pair red"),
+            row("Numbers in Parallel", 1500, .pungs, "pung x A, pung x B, pung x C, pung wind, pair wind; x 2-8",
+                "pung x A, pung x B, pung x C, pung dragon, pair dragon; x 2-8"),
             row("Numbers Doubled", 1500, .pungs, "pung x A, pung y A, pung x B, pung y B, pair honour; x 2-8, y 2-8"),
-            row("Chinese Odds", 500, .pungs, "4 pungs odd A, pair odd A"),
+            row("Chinese Odds", 1500, .pungs, "4 pungs odd A, pair odd A"),
+            row("Odds & Evens", 1500, "1 3 5 7 9 A, 1 3 5 7 9 B, 2 4 6 8 C"),
 
             // A dragon and its suit
             row("Imperial Jade", 2000, .open, "pung green, 3 pungs \(green), pair \(green)", "pung green, chow 234 bamboo, 2 pungs \(green), pair \(green)"),
@@ -143,7 +148,7 @@ extension HandSet {
             return hand
         }
         return HandSet(id: "thompson-maloney", name: "Thompson & Maloney",
-                       about: "The special hands of the Western game as Patricia Thompson and Betty Maloney list them, with the values they give: 500, 1,000, 1,500 and 2,000. Written for this game from a public summary of the list; the help says how each open point was read.",
+                       about: "The special hands of the Western game as Patricia Thompson and Betty Maloney list them in The Mah Jong Player's Companion, with the values they give: 500, 1,000, 1,500 and 2,000. Written for this game from the book's synopsis of special hands; the help says how each open point was read.",
                        hands: hands)
     }()
 
@@ -168,9 +173,9 @@ extension HandSet {
                                  "4 chows A, pair \(suited)"], .concealed, true, worth(2000, fishing: 1000)),
             ("All Winds and Dragons", ["4 pungs honour, pair honour"], .pungs, false, worth(2000)),
             ("All Honour Hand", ["4 pungs terminal honour, pair terminal honour"], .pungs, false, worth(1500, halved: true)),
-            ("Imperial Jade", ["4 pungs \(green), pair \(green)", "3 pungs \(green), chow 234 bamboo, pair \(green)"], .open, false, worth(2000)),
-            ("Three Great Scholars, four pungs", ["pung red, pung green, pung white, pung number wind, pair any"], .pungs, false, worth(2000)),
-            ("Three Great Scholars, with a chow", ["pung red, pung green, pung white, chow any, pair any"], .open, false, worth(1500)),
+            ("Imperial Jade", ["pung green, 3 pungs \(green), pair \(green)", "pung green, chow 234 bamboo, 2 pungs \(green), pair \(green)"], .open, false, worth(2000)),
+            ("Three Great Scholars, four pungs", ["pung red, pung green, pung white, pung A, pair A"], .pungs, false, worth(2000)),
+            ("Three Great Scholars, with a chow", ["pung red, pung green, pung white, chow A, pair A"], .open, false, worth(1500)),
             ("Four Blessings", ["pung E, pung S, pung W, pung N, pair any"], .pungs, false, worth(1500)),
         ]
         let hands = rows.enumerated().map { index, r -> SetHand in

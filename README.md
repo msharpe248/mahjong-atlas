@@ -184,7 +184,7 @@ American cards but does not reproduce any published card.
 
 A hand list is a named list of hands that can be added to any game in New Game. The player's own
 are kept on the device (`HandSetLibrary`); two come with the game, in `BuiltInSets.swift`:
-`HandSet.thompsonMaloney` (81 hands) and `HandSet.u3aSocial` (a club's house values for ten hands,
+`HandSet.thompsonMaloney` (84 hands) and `HandSet.u3aSocial` (a club's house values for ten hands,
 meant to sit above it).
 
 - **A hand's tiles are text** (`HandPattern`): `1-9 A, E S W N, single wind`, or as an American
