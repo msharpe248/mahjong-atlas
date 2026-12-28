@@ -336,7 +336,7 @@ import Testing
     @Test func theMatchCrossesOffTheHandAndPassesTheDeal() throws {
         #expect(RuleSet.australian.handSize == 13 && RuleSet.australian.standardMinimum == 0 && !RuleSet.australian.dealerRepeats)
         #expect(HouseRule.allCases.filter { $0.rules == .australian }
-                == [.australianGoulash, .australianRepeats, .australianRoundSheets, .australianDrawKeepsDeal, .australianDrawScoresNoFishing])
+                == [.australianGoulash, .australianGoulashPairs, .australianRepeats, .australianRoundSheets, .australianDrawKeepsDeal, .australianDrawScoresNoFishing])
         for repeats in [false, true] {
             var match = Match(config: MatchConfig(rules: .australian, hands: 4, houseRules: repeats ? [.australianRepeats] : []), seed: 3)
             let dealer = match.game.dealer
@@ -462,6 +462,43 @@ import Testing
                 if number == 4 { #expect(crossed == (perRound ? [] : [snake]), "the fifth hand opens a new round") }
             }
         }
+    }
+
+    @Test(arguments: [false, true])
+    func aGoulashGoesRoundTheTableOrBetweenPairs(inPairs: Bool) throws {
+        let options: [HouseRule] = inPairs ? [.australianGoulash, .australianGoulashPairs] : [.australianGoulash]
+        var match = Match(config: MatchConfig(rules: .australian, hands: 4, houseRules: options), seed: 3)
+        match.game = try fishingGame()
+        try playToADraw(&match)
+        match.recordResult()
+        match.startNextHand()
+        var g = match.game
+        #expect(g.phase == .charleston && g.isGoulash && g.exchangesInPairs == inPairs)
+        let east = g.dealer
+        func seat(_ wind: Int) -> Seat { (east + wind) % 4 }
+        // Who each player's tiles go to, by wind (0 East, 1 South, 2 West, 3 North), exchange
+        // by exchange: round the table as the game comes, or between pairs where that is played.
+        let targets: [[Int]] = inPairs ? [[2, 3, 0, 1], [1, 0, 3, 2], [3, 2, 1, 0]] : [[2, 3, 0, 1], [1, 2, 3, 0], [3, 0, 1, 2]]
+        for (round, to) in targets.enumerated() {
+            #expect(g.phase == .charleston, "exchange \(round + 1)")
+            var given: [Seat: [Int]] = [:]
+            for wind in 0..<4 {
+                #expect(g.passTarget(of: seat(wind)) == seat(to[wind]), "exchange \(round + 1), wind \(wind)")
+                given[seat(wind)] = g.players[seat(wind)].hand.prefix(3).map(\.id)
+            }
+            for s in 0..<4 { try g.apply(.charlestonPass(given[s] ?? []), by: s) }
+            // Each player's three tiles are now with the player they were for.
+            for wind in 0..<4 {
+                let got = Set(g.players[seat(to[wind])].hand.map(\.id))
+                #expect(Set(given[seat(wind)] ?? []).isSubset(of: got), "exchange \(round + 1), wind \(wind)")
+            }
+        }
+        #expect(g.phase == .turn && g.current == east)
+        #expect(g.players.map(\.hand.count).sorted() == [13, 13, 13, 14])
+        // A British goulash goes round the table whatever the Australian game is set to.
+        let british = Game(rules: .british, dealer: 1, seed: 5, goulash: true)
+        #expect(british.phase == .charleston && !british.exchangesInPairs)
+        #expect((0..<4).map { british.passTarget(of: $0) } == [2, 3, 0, 1])
     }
 
     // MARK: Computer players

@@ -3180,6 +3180,31 @@ public struct Game: Codable, Sendable {
         charleston = c
     }
 
+    /// Who `seat`'s tiles go to in the exchange under way, or nil when there is none.
+    public func passTarget(of seat: Seat) -> Seat? {
+        charleston.map { passTarget(of: seat, step: $0.step, goulash: $0.goulash == true) }
+    }
+
+    /// Whether the exchange under way is between pairs of players, each getting tiles back
+    /// from the player they gave to, not passed on round the table: an Australian goulash
+    /// where that is played.
+    public var exchangesInPairs: Bool {
+        charleston?.goulash == true && rules == .australian && houseRules?.contains(.australianGoulashPairs) == true
+    }
+
+    /// Tiles usually go round the table: across, or one seat on, or one seat back. Where an
+    /// Australian goulash is exchanged between pairs, it is everyone with the player
+    /// opposite, then East with South and West with North, then East with North and South
+    /// with West.
+    private func passTarget(of seat: Seat, step: Charleston.Step, goulash: Bool) -> Seat {
+        let d = step.offset
+        guard goulash, rules == .australian, houseRules?.contains(.australianGoulashPairs) == true, d != 2 else { return (seat + d) % 4 }
+        // Counted from East: 0 East, 1 South, 2 West, 3 North.
+        let place = (seat - dealer + 4) % 4
+        let partner = d == 1 ? place ^ 1 : 3 - place
+        return (partner + dealer) % 4
+    }
+
     private mutating func performPass(_ ev: inout [GameEvent]) {
         guard var c = charleston else { return }
         let step = c.step
@@ -3213,7 +3238,7 @@ public struct Game: Codable, Sendable {
                 s = t
             }
         } else {
-            for s in 0..<4 { received[(s + d) % 4] = own[s] }
+            for s in 0..<4 { received[passTarget(of: s, step: step, goulash: c.goulash == true)] = own[s] }
         }
         for s in 0..<4 { players[s].hand += received[s] }
         ev.append(.charlestonPassed(step))

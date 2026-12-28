@@ -291,8 +291,8 @@ struct NewGameView: View {
 
     @ViewBuilder private var australianScoring: some View {
         Picker("Scoring", selection: ownValues) {
-            Text("Festival: every hand the same").tag(false)
-            Text("Each hand its own value").tag(true)
+            Text("Flat: every hand the same").tag(false)
+            Text("By value: each hand its own").tag(true)
         }
         .accessibilityIdentifier("australian-scoring")
         if config.plainHandValue != nil {

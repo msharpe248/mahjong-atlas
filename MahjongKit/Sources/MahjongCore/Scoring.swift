@@ -62,6 +62,8 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
     case indianNoJokers
     /// Australian: a drawn hand is followed by a goulash, an exchange of tiles before play.
     case australianGoulash
+    /// Australian: the exchanges of a goulash are swaps between pairs of players.
+    case australianGoulashPairs
     /// Australian: a hand on the sheet may be won with more than once in a match.
     case australianRepeats
     /// Australian: crossed-off hands come back when the round wind changes.
@@ -95,7 +97,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .goulash: .british
         case .jaiAlai, .doubleDice, .filipinoJoker: .filipino
         case .indianNoJokers: .indian
-        case .australianGoulash, .australianRepeats, .australianRoundSheets, .australianDrawKeepsDeal, .australianDrawScoresNoFishing: .australian
+        case .australianGoulash, .australianGoulashPairs, .australianRepeats, .australianRoundSheets, .australianDrawKeepsDeal, .australianDrawScoresNoFishing: .australian
         case .vietnameseSevenPairs, .vietnameseDiscardingFlowers, .vietnameseSixWins, .vietnameseBlessingOfMan,
              .vietnameseEightFlowers, .vietnameseNumberBouquet, .vietnameseRobBounce: .vietnamese
         }
@@ -114,6 +116,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .filipinoJoker: "Joker"
         case .indianNoJokers: "Play without jokers"
         case .australianGoulash: "Goulash after a drawn hand"
+        case .australianGoulashPairs: "Goulash exchanges are between pairs"
         case .australianRepeats: "Hands can be won again"
         case .australianRoundSheets: "Crossing off starts again each round"
         case .australianDrawKeepsDeal: "East stays after a drawn hand"
@@ -138,6 +141,7 @@ public enum HouseRule: String, Codable, CaseIterable, Sendable, Identifiable {
         case .filipinoJoker: "After the deal a tile is turned up from the back of the wall. For that hand, every tile like it is a joker and can stand for any suit tile. Holding all four wins at once."
         case .indianNoJokers: "The eight flowers and seasons are left out, which leaves 136 tiles and no jokers. Every set has to be made of real tiles."
         case .australianGoulash: "When nobody goes out, the next hand opens with a goulash: before play, everyone exchanges three tiles with the player opposite, then with the player on the right, then with the player on the left."
+        case .australianGoulashPairs: "In a goulash the second and third exchanges usually go round the table: everyone passes three tiles to the right, then three to the left. With this on they are swaps between two players, as the first is: East with South and West with North, then East with North and South with West."
         case .australianRepeats: "Normally each hand on the sheet is crossed off once you have gone out with it, and you need a different one next time. With this on, nothing is crossed off."
         case .australianRoundSheets: "A hand you have gone out with is crossed off for the rest of the round only. When the round wind changes, every player's sheet is clear again."
         case .australianDrawKeepsDeal: "Normally East passes to the next player after every hand. With this on, the same player is East again when nobody went out."

@@ -179,7 +179,7 @@ extension HandSet {
             return hand
         }
         return HandSet(id: "u3a-social", name: "U3A Social House Rules",
-                       about: "The house values of a U3A social group for the Western game, after Thompson and Maloney: the winner scores the hand and anyone fishing scores for that, with no payments. Put it above the Thompson & Maloney list and choose Each hand its own value. The help says how each open point was read.",
+                       about: "The house values of a U3A social group for the Western game, after Thompson and Maloney: the winner scores the hand and anyone fishing scores for that, with no payments. Put it above the Thompson & Maloney list and choose By value for the scoring. The help says how each open point was read.",
                        hands: hands)
     }()
 

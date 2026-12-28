@@ -1410,7 +1410,8 @@ public final class AppModel {
             var match = Match(config: config, seed: seed)
             // `--goulash` deals the British hand that follows a drawn one.
             if (rules == .british || rules == .australian) && args.contains("--goulash") {
-                match.game = Game(rules: rules, dealer: match.game.dealer, seed: seed, goulash: true)
+                match.game = Game(rules: rules, dealer: match.game.dealer, seed: seed, houseRules: config.activeHouseRules, goulash: true,
+                                  added: config.addedHands, plainHandValue: config.plainHandValue)
             }
             // `--joker-on-table` opens an Indian hand at a turn where a joker can be taken back.
             if rules == .indian && args.contains("--joker-on-table"), let scene = DemoScenes.indianJoker() {

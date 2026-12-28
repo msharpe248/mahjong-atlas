@@ -825,8 +825,8 @@ struct HelpTopic: Identifiable, Hashable {
                 "A bouquet, all four flowers or all four seasons: \(AustralianScorer.bouquet), whatever else happens.",
                 "East passes to the next player after every hand, whoever won, and scores nothing extra.",
             ]),
-            Section(heading: "Each hand its own value", body: [
-                "The points above are the festival count, in which every hand is worth the same. New Game offers another: each hand its own value. It is for playing with a hand list whose hands are worth different amounts, as the books most clubs use have them.",
+            Section(heading: "Scoring by value", body: [
+                "The points above are the flat count, in which every hand is worth the same. New Game calls it Flat, and offers another, By value, in which each hand scores its own. That is for playing with a hand list whose hands are worth different amounts, as the books most clubs use have them.",
             ], bullets: [
                 "Going out scores what the hand is worth in its list. Some hands are worth less when a pung or chow was claimed on the way.",
                 "Fishing scores what the dearest hand you are one tile from gives for it.",
@@ -839,6 +839,7 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
             Section(heading: "Options", bullets: [
                 "Goulash after a drawn hand: when nobody goes out, the next hand opens with three exchanges of three tiles, with the player opposite, then the player on your right, then the player on your left. Play then goes on as usual.",
+                "Goulash exchanges are between pairs: the second and third exchanges of a goulash are swaps between two players, as the first is. East swaps with South and West with North, then East with North and South with West.",
                 "Hands can be won again: nothing is crossed off, so you may go out with the same hand as often as you can make it.",
                 "Crossing off starts again each round: a hand you have gone out with is crossed off for the rest of the round only. When the round wind changes, every sheet is clear again.",
                 "East stays after a drawn hand: the same player is East again when nobody went out. Otherwise East passes on after every hand.",
@@ -848,7 +849,7 @@ struct HelpTopic: Identifiable, Hashable {
             Section(heading: "How this game reads the rules", body: [
                 "There is no one rule book for this game. Clubs agree on a book or write their own sheet of hands, and the sheets differ. The play and the points here follow the published rules of Mahjong WA for the Perth Mahjong Festival. The sheet is this game's own, in its own words: 48 hands gathered from Australian club lists and from the long-standing hands of the Western game.",
             ], bullets: [
-                "In the festival count every hand scores the same for Mahjong. Hands are ranked as limit, half limit and so on only when you choose each hand its own value, and then by the values of the hand lists in play.",
+                "In the flat count every hand scores the same for Mahjong. Hands are ranked as limit, half limit and so on only when you choose By value, and then by the values of the hand lists in play.",
                 "Whether a hand is Concealed or Pungs open follows the list it came from where that list says, and otherwise the usual custom: hands of pungs may be claimed, hands of runs, chows and pairs may not.",
                 "The game marks fishing for you. Clubs make you declare it and show a fish token, and a player who forgets scores nothing; here you cannot forget.",
                 "If your tiles make more than one hand, the first of them on the sheet is counted and crossed off, except that the Basic Hand is counted only when nothing else fits. Where each hand has its own value, the dearest is counted.",
@@ -860,9 +861,10 @@ struct HelpTopic: Identifiable, Hashable {
                 "A bouquet scores its 4 as well as the 1 for the flower in it that is your own.",
                 "A round is four deals, one with each player as East. Where East stays after a drawn hand, that hand is not one of the four, so a round lasts until East has passed four times.",
                 "Where crossing off starts again each round, every player's sheet is cleared together when the round wind changes, not each player's at their own turn as East.",
-                "Where fishing scores nothing in a drawn hand, neither do the kongs of a player who was fishing, which in the festival count score only with it.",
+                "Where fishing scores nothing in a drawn hand, neither do the kongs of a player who was fishing, which in the flat count score only with it.",
                 "Nothing is held back as a kong box: replacements come from the back of the wall, and the hand is drawn when the wall is gone.",
                 "The goulash here is the exchange of tiles alone. No tiles are added and no kitty is kept.",
+                "In a goulash the exchange with the player opposite is a swap. The other two go round the table: three tiles to the player on your right while three come from your left, then the other way. Where the exchanges are between pairs, each is a swap instead, and the pairs go by the seats of the hand about to be played. Either way, tiles you were given in one exchange may be given away in the next.",
                 "In advanced play, wrong calls cost nothing, since points here only ever go on a player's own score.",
                 "Not included: the count of points and doubles that the books clubs use give an ordinary hand (the British rules in this game score that way; here such a hand scores a fixed amount of your choosing); jokers, which some clubs add and on which they differ; a kitty; hands tied to a date or named for a person or a club; and timed sessions.",
             ]),
@@ -903,7 +905,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "Two games are played from a list of their own: the Australian game from its sheet, and the American game from its card. Both are in Hand Lists, under “The games' own hands”, to read and to copy.",
                 "They cannot be changed, and they are not offered in New Game, because those games already play them. A copy is yours: change a hand, take one off, add your own. Then in New Game switch your copy on and switch the sheet's own hands, or the card's own lines, off.",
             ], bullets: [
-                "The Australian sheet gives no hand a value of its own, so each hand of the list is marked as having none. It scores what every hand scores in the festival count, and the amount chosen in New Game where each hand has its own value. Give a hand of your copy a worth and it scores that.",
+                "The Australian sheet gives no hand a value of its own, so each hand of the list is marked as having none. It scores what every hand scores in the flat count, and the amount chosen in New Game where each hand has its own value. Give a hand of your copy a worth and it scores that.",
                 "The lines of the American card have no names. In the list each is called by its part of the card and its place in it: Evens 3.",
                 "The other games count patterns in a hand and have no list of whole hands to show.",
             ]),
@@ -962,17 +964,17 @@ struct HelpTopic: Identifiable, Hashable {
                 "Where the source halves a hand that has a pung or chow claimed, so does the list.",
                 "In the British game the same hands are worth 1,000 at most, the limit there.",
                 "With the list above the sheet's own hands in the Australian game, 25 of the sheet's hands give way to the list's, by name or because they are the same tiles.",
-                "Under the festival count the values do nothing: every hand is worth the same. Choose “Each hand its own value” in New Game to play for them.",
+                "Under the flat count the values do nothing: every hand is worth the same. Choose By value for the scoring in New Game to play for them.",
             ]),
             Section(heading: "The U3A Social House Rules list", body: [
                 "The second list the game comes with is one club's own: the house values of a U3A social group that plays the Western game from Thompson and Maloney's book, as its scoring guide of December 2026 gives them. It is for the Australian game.",
                 "It holds the ten hands the guide gives values of its own. The group plays the other hands as the book has them, so the list is meant to sit above the Thompson & Maloney list: switch both on in New Game, with this one higher.",
             ], bullets: [
-                "Nobody pays anybody. The winner scores the hand and anyone fishing scores for that, which is Each hand its own value in New Game.",
+                "Nobody pays anybody. The winner scores the hand and anyone fishing scores for that, which is By value for the scoring in New Game.",
                 "Ordinary Mahjong, four sets and a pair in one suit with winds and dragons, is worth 1,000 kept concealed and 500 with a set claimed. It is the Basic Hand of this game, which takes that worth.",
                 "Purity is two hands, 2,000 with four pungs and 1,500 with a chow, each halved with a set claimed. Three Great Scholars is two hands the same way, 2,000 and 1,500.",
                 "Fishing is two fifths of a hand's worth, but for Buried Treasure, where the guide gives 1,000.",
-                "The guide's other rules are options of the Australian game: Crossing off starts again each round, East stays after a drawn hand, No fishing points in a drawn hand, and Goulash after a drawn hand.",
+                "The guide's other rules are options of the Australian game: Crossing off starts again each round, East stays after a drawn hand, No fishing points in a drawn hand, Goulash after a drawn hand, and Goulash exchanges are between pairs.",
             ]),
             Section(heading: "How this game reads the rules", body: [
                 "Adding hands to a game raises questions no rule book answers, and the source of the list that comes with the game leaves some things open. These are the readings the game uses.",
@@ -981,7 +983,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "Two names are the same if they differ only in capitals, accents, spaces and punctuation.",
                 "When a lower hand gives way because it is the same tiles, its name is kept as “also called” on the hand that stands.",
                 "Within one list, the order of the hands settles a tie between two of them.",
-                "When your tiles make more than one hand: in the Australian festival count, the first on the sheet is counted, and the Basic Hand only when nothing else fits. Where hands score their own values, the dearest is counted. On the American card, the dearest line.",
+                "When your tiles make more than one hand: in the Australian flat count, the first on the sheet is counted, and the Basic Hand only when nothing else fits. Where hands score their own values, the dearest is counted. On the American card, the dearest line.",
                 "In the games with no sheet of their own, the game's usual count of the tiles and the added hand's worth are compared, and the larger is paid. The order of the lists settles clashes between lists only.",
                 "That includes the British game: its own special hands stand unless an added hand of the same tiles is worth more.",
                 "An added hand's worth counts toward the minimum a game asks for before a hand may go out. In Riichi it is a yaku in itself, counted at thirty fu, and thirteen han or more is a yakuman.",
@@ -995,7 +997,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "That list hand gives the Basic Hand its worth, though, where it has one. This is how a club gives an ordinary hand a value of its own: a hand in its list with the Basic Hand's tiles, worth say 1,000, or 500 with a set claimed. The first list to give one is the one used.",
                 "A copy of the Australian sheet or the American card, played with the game's own hands off and nothing changed, plays as the game does. The copy's hands are grouped under its name, not under the sheet's headings.",
                 "The game's own hands can be left out only in the Australian and American games. Elsewhere the game's rules are always in play.",
-                "Australian, each hand its own value: going out scores the hand's worth and nothing else. A hand no list gives a worth to, the Basic Hand among them, scores the amount chosen in New Game. A worth of 0 in a list counts as none. Fishing scores what the dearest hand you are one tile from gives for it.",
+                "Australian, scored by value: going out scores the hand's worth and nothing else. A hand no list gives a worth to, the Basic Hand among them, scores the amount chosen in New Game. A worth of 0 in a list counts as none. Fishing scores what the dearest hand you are one tile from gives for it.",
                 "Where a list gives no amount for fishing, it is two fifths of the hand's worth.",
                 "British: a loser one tile from an added hand scores its fishing amount, if that is more than their tiles score otherwise.",
                 "Computer players aim for added hands. In the games with no sheet of their own, beginners do not.",

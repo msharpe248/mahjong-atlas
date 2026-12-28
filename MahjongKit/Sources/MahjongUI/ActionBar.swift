@@ -102,7 +102,9 @@ struct ActionBar: View {
         case .charlestonPass(let count, let blind):
             guard let c = game.charleston else { return nil }
             if c.step == .courtesyPass { return "Courtesy pass: choose \(count) for \(session.name((session.seat + 2) % 4))" }
-            let target = session.name((session.seat + c.step.offset) % 4)
+            let target = session.name(game.passTarget(of: session.seat) ?? (session.seat + c.step.offset) % 4)
+            // An exchange between two players, each giving and getting, is said as one.
+            if game.exchangesInPairs { return "Goulash: exchange 3 with \(target)" }
             return "\(c.title) (to \(target))" + (blind ? " — fewer is a blind pass" : "")
         case .voidSuit: return "Choose a suit to give up for this hand"
         case .vote: return "Do a second Charleston?"
