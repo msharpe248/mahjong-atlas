@@ -171,9 +171,12 @@ struct HandEditorView: View {
                 let said = pattern.partWords
                 VStack(alignment: .leading, spacing: 8) {
                     HStack {
-                        Text(count == 14 || count == 17 ? "\(count) tiles: a whole hand" : count == 0 ? "No tiles yet" : "\(count) of 14 tiles")
+                        // Tiles that no hand can hold are not a hand, however many they come to.
+                        let one = SetHand(name: hand.name, tiles: [text])
+                        let impossible = !pattern.items.isEmpty && one.cannotBeMade != nil
+                        Text(impossible ? "\(count) tiles, which no hand can hold" : count == 14 || count == 17 ? "\(count) tiles: a whole hand" : count == 0 ? "No tiles yet" : "\(count) of 14 tiles")
                             .font(.footnote.weight(.medium))
-                            .foregroundStyle(count == 14 || count == 17 ? Color.green : count > 14 ? Color.orange : Color.secondary)
+                            .foregroundStyle(impossible || count > 14 && count != 17 ? Color.orange : count == 14 || count == 17 ? Color.green : Color.secondary)
                             .accessibilityIdentifier("tile-count-\(way)")
                         Spacer()
                     }
@@ -246,6 +249,12 @@ struct HandEditorView: View {
                                 .accessibilityIdentifier("another-example-\(way)")
                         }
                         HandExample(hand: SetHand(name: hand.name, tiles: [text]), seed: seed)
+                        // An example with jokers in it is of a hand the tiles alone cannot make.
+                        if let jokers = SetHand(name: hand.name, tiles: [text]).needsJokers {
+                            Label(jokers, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                                .fixedSize(horizontal: false, vertical: true)
+                                .accessibilityIdentifier("hand-needs-jokers")
+                        }
                     }
                 }
             }
@@ -469,7 +478,14 @@ struct HandExample: View {
             .accessibilityLabel("Example: " + groups.map { $0.map { $0.name() }.joined(separator: ", ") }.joined(separator: "; "))
             .accessibilityIdentifier("hand-example")
         } else {
-            Text("No example can be shown.").font(.footnote).foregroundStyle(.secondary)
+            // A hand with no example is nearly always one that cannot be made: say why.
+            if let why = hand.cannotBeMade {
+                Label(why, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityIdentifier("hand-impossible")
+            } else {
+                Text("No example can be shown.").font(.footnote).foregroundStyle(.secondary)
+            }
         }
     }
 }
@@ -482,7 +498,10 @@ private struct HandWorthRow: View {
 
     private var size: Int? { try? hand.size() }
     /// The hand has the wrong number of tiles for this game.
-    private var misfit: Bool { size.map { $0 != rules.handSize + 1 } ?? false }
+    private var wrongSize: Bool { size.map { $0 != rules.handSize + 1 } ?? false }
+    /// The hand can be made only with jokers, and this is not the game that has them.
+    private var lacksJokers: Bool { rules != .american && hand.needsJokers != nil }
+    private var misfit: Bool { wrongSize || lacksJokers }
 
     var body: some View {
         let value = hand.value(for: rules)
@@ -490,8 +509,11 @@ private struct HandWorthRow: View {
             Toggle(rules.title, isOn: Binding(get: { value != nil }, set: { on in set(on ? HandValue(value: usual) : nil) }))
                 .disabled(misfit && value == nil)
                 .accessibilityIdentifier("worth-\(rules.rawValue)")
-            if misfit {
+            if wrongSize {
                 Text("\(rules.title) is played with \(rules.handSize + 1) tiles, and this hand has \(size ?? 0).")
+                    .font(.footnote).foregroundStyle(.secondary)
+            } else if lacksJokers {
+                Text("This hand can be made only with jokers, which \(rules.title) does not have.")
                     .font(.footnote).foregroundStyle(.secondary)
             }
             if let value {

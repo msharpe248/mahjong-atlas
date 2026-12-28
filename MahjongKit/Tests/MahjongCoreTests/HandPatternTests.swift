@@ -43,6 +43,56 @@ import Testing
         #expect(try HandPattern("chow 123 dots, chow x x+1 x+2 A").text == "chow 123 dots, chow xx+1x+2 A" || true)
     }
 
+    @Test func aHandTheTilesCannotMakeSaysSo() throws {
+        func hand(_ tiles: String...) -> SetHand { SetHand(name: "Test", tiles: tiles) }
+        // There are three dragons, and the pungs of one part are different tiles, so four
+        // pungs of dragons can never be made. Three can.
+        let dragons = hand("4 pungs dragon, pair any")
+        let never = try #require(dragons.problem)
+        #expect(never.hasPrefix("No hand of tiles can make this.") && never.contains("3 different tiles") && never.contains("not enough for 4"), "\(never)")
+        #expect(dragons.example(seed: 1) == nil && dragons.needsJokers == nil)
+        #expect(hand("3 pungs dragon, pung wind, pair any").problem == nil)
+        #expect(hand("4 pungs 5 characters 5 dots 5 bamboo, pair any").problem?.contains("3 different tiles") == true)
+        #expect(hand("4 pungs wind, pair dragon").problem == nil)
+        // Two pungs of East, written as two parts, ask for six of a tile there are four of.
+        // Jokers can make that up, so it is a hand for the American game alone.
+        let twice = hand("pung E, pung E, pung S, pung W, pair N")
+        let why = try #require(twice.needsJokers)
+        #expect(why.hasPrefix("Without jokers no hand of tiles can make this") && why.contains("Between them"), "\(why)")
+        #expect(twice.problem == nil && twice.cannotBeMade == nil)
+        // Its example has jokers in it for the tiles past the fourth.
+        let shown = try #require(twice.example(seed: 1)).joined()
+        #expect(shown.count == 14 && shown.filter { $0 == .joker }.count == 2)
+        #expect(hand("pung E, pung S, pung W, pung N, pair N").needsJokers?.contains("Between them") == true)
+        #expect(hand("pung E, pung S, pung W, pung N, pair red").needsJokers == nil)
+        #expect(hand("pung E, pung S, pung W, pung N, pair red").example(seed: 1)?.joined().contains(.joker) == false)
+        // Jokers do not stand in a pair or for a single tile, so these can never be made.
+        let fivePairs = hand("5 pairs E S, 1 1 1 1 dots")
+        let pairs = try #require(fivePairs.problem)
+        #expect(pairs.hasPrefix("No hand of tiles can make this.") && pairs.contains("2 different tiles"), "\(pairs)")
+        #expect(fivePairs.example(seed: 1) == nil && fivePairs.needsJokers == nil)
+        // Five of one tile listed together is a group of five, which jokers can make up.
+        #expect(hand("E E E E E, 1-9 dots").problem == nil && hand("E E E E E, 1-9 dots").needsJokers != nil)
+        // Of several ways, the one that cannot be made is named.
+        #expect(hand("4 pungs wind, pair any", "5 pairs E S, 1 1 1 1 dots").problem?.hasPrefix("No hand of tiles can make this. Way 2: ") == true)
+        // A hand with little room in it still has an example: the only hand there is.
+        let tight = hand("pung E, pung S, pung W, pung N, pair red")
+        #expect(tight.problem == nil && tight.needsJokers == nil)
+        for seed in 0..<10 { #expect(tight.example(seed: UInt64(seed))?.joined().count == 14) }
+        let exact = hand("4 4 4 4 dots, 5 5 5 5 dots, 6 6 6 6 dots, E E")
+        #expect(exact.problem == nil && exact.needsJokers == nil && exact.example(seed: 3)?.joined().count == 14)
+        // Five of a tile is for the American game too, and a line of a card needs nothing said.
+        #expect(hand("quint 1 A, kong 2 A, quint 3 A").problem == nil && hand("quint 1 A, kong 2 A, quint 3 A").needsJokers != nil)
+        #expect(hand("FF 2222a 0000 22b 77b").problem == nil && hand("FF 2222a 0000 22b 77b").needsJokers == nil)
+        // Text that asks for what can never be made is turned away when it is pasted in.
+        #expect(throws: HandSet.TextProblem.self) { try HandSet(text: "Mahjong Atlas hand list\nHand: Too many\nTiles: 5 pairs E S, 1 1 1 1 dots\nScore australian: 500\n") }
+        // A hand that needs jokers is left out of a game that has none, with the reason.
+        let list = HandSet(name: "Mine", hands: [SetHand(name: "Dragon Pungs", tiles: ["pung red, pung red, pung green, pung white, pair E"], scores: ["australian": HandValue(value: 500), "american": HandValue(value: 30)])])
+        let played = HandChoice(sets: [list], ownHandsAfter: 1).played(rules: .australian, own: AustralianScorer.hands, keep: [AustralianScorer.basic])
+        #expect(played.added.isEmpty && played.leftOut.first?.why.contains("jokers") == true)
+        #expect(HandChoice(sets: [list], ownHandsAfter: 1).playedCard().listed.contains { $0.name == "Dragon Pungs" })
+    }
+
     @Test func whatIsWrongIsSaidPlainly() {
         func problem(_ text: String) -> String? {
             do { _ = try HandPattern(text).readings(); return nil } catch let p as HandPattern.Problem { return p.message } catch { return "?" }

@@ -915,6 +915,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "A tile that is settled, such as the East wind or the 5 of Dots, is drawn as itself. One that is still open is drawn with a broken line inside it: a question mark where any number will do, or the number where it is given, and the suit underneath.",
                 "Press a part to change it or take it out. Press and hold it, or right-click it on a Mac, to move it earlier or later.",
                 "As you build, an example of the whole hand is shown in real tiles, and Another shows a different one.",
+                "There are four of each tile, and a hand can ask for more than that: four pungs of dragons, when there are three dragons. Such a hand says so where its example would be, names the part that asks too much, and cannot be played until it is put right.",
                 "To take a hand out of a list, open it and choose Delete This Hand at the foot of the screen, or press and hold it in the list (right-click on a Mac) and choose Delete Hand. A hand you add and leave without a name, tiles or worth is not kept.",
             ], bullets: [
                 "Which tile a pair, pung or kong may be: one press for any tile, any numbered tile, any 1 or 9, any wind, any dragon, or any wind or dragon. Or choose more closely: a suit, then the numbers, then the winds and dragons beside them.",
@@ -1002,6 +1003,8 @@ struct HelpTopic: Identifiable, Hashable {
                 "British: a loser one tile from an added hand scores its fishing amount, if that is more than their tiles score otherwise.",
                 "Computer players aim for added hands. In the games with no sheet of their own, beginners do not.",
                 "Games played with hand lists, or with Australian hands at their own values, are counted under their own heading in Statistics.",
+                "A hand is checked against the tiles there are. One that no tiles can make is refused. One that only jokers could make up, such as two pungs of the same tile, is kept for the American game alone: it is shown with jokers in its example, and left out of every other game.",
+                "The pungs, kongs or pairs of one part that is repeated, such as 4 pungs, are different tiles unless they are pairs or single tiles that may repeat.",
                 "A list holds at most 400 hands, and a hand at most twelve ways of being made. A hand that can be made in too many different ways to search is refused: name its suits and numbers more closely.",
                 "The Thompson & Maloney list, where its source does not say: the four hands made only of pungs and a pair (Four Blessings, Three Great Scholars, All Winds and Dragons, Heads and Tails) may have their pungs claimed, and every other hand is concealed.",
                 "In that list the pairs of a seven-pair hand are all different unless its source says a pair may repeat, as it does for All Pair Honours and Knitting.",

@@ -223,6 +223,37 @@ import Testing
         }
     }
 
+    @Test func everyHandThePicturesCanMakeHasAnExampleAndSaysSoIfItNeedsJokers() {
+        // Four pungs and a pair, each chosen every way the pictures offer.
+        var choices: [TileChoice] = []
+        let numberSets: [Set<Int>] = [TileChoice.everyNumber, [1, 9], [5], []]
+        let honourSets: [(Set<Int>, Set<Int>)] = [([], []), (TileChoice.everyWind, []), ([], TileChoice.everyDragon), ([0], [])]
+        for suit in [TileChoice.Suit.any, .bamboo, .a, .b] { for numbers in numberSets { for (w, d) in honourSets {
+            let c = TileChoice(suit: suit, numbers: numbers, winds: w, dragons: d)
+            if !c.isEmpty { choices.append(c) }
+        } } }
+        var plain = 0, jokers = 0, never = 0
+        for pung in choices { for pair in choices {
+            let text = HandPattern(items: [.choice(count: 4, different: false, kind: .pung, of: pung.terms),
+                                           .choice(count: 1, different: false, kind: .pair, of: pair.terms)]).text
+            let hand = SetHand(name: "T", tiles: [text])
+            let shown = hand.example(seed: 1)?.joined()
+            if hand.problem != nil {
+                never += 1
+                #expect(shown == nil, "\(text)")
+            } else if hand.needsJokers != nil {
+                // The example is a hand of the American game, with jokers where the tiles run out.
+                jokers += 1
+                #expect(shown?.count == 14 && shown?.contains(.joker) == true, "\(text) should be shown with jokers")
+            } else {
+                plain += 1
+                #expect(shown?.count == 14 && shown?.contains(.joker) == false, "\(text) should have an example")
+            }
+        } }
+        print("PROBE four pungs and a pair: \(plain) from the tiles, \(jokers) only with jokers, \(never) never")
+        #expect(plain > 1000 && jokers > 20 && never > 100)
+    }
+
     @Test func theSampleSetAndItsExamplesAreSound() {
         let set = DemoScenes.sampleSet
         for hand in set.hands {

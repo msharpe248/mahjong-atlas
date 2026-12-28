@@ -1312,6 +1312,59 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testAHandThatCannotBeMadeSaysWhy() {
+        let app = launch("--sheet", "handSets", "--fresh-sets")
+        XCTAssertTrue(app.staticTexts["Thompson & Maloney"].waitForExistence(timeout: 10), "Hand Lists should open")
+        sleep(1)
+        reveal(app, app.buttons["new-set"])
+        app.buttons["new-set"].tap()
+        XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10))
+        app.buttons["add-hand"].tap()
+        let name = app.textFields["hand-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Dragons")
+        // Four pungs of dragons, when there are three dragons, and any pair.
+        let pung = item(app, "add-0-pung")
+        reveal(app, pung)
+        pung.tap()
+        let save = app.buttons["part-save"]
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        for id in ["pick-dragon", "part-count"] {
+            let control = item(app, id)
+            reveal(app, control, top: Self.underThePart)
+            if id == "part-count" {
+                let more = app.buttons.matching(NSPredicate(format: "label == 'Increment' OR identifier ENDSWITH 'Increment'")).firstMatch
+                XCTAssertTrue(more.waitForExistence(timeout: 5), "How many of them has a button to count up")
+                for _ in 0..<3 { more.tap() }
+            } else {
+                control.tap()
+            }
+        }
+        save.tap()
+        let pair = item(app, "add-0-pair")
+        reveal(app, pair)
+        pair.tap()
+        XCTAssertTrue(save.waitForExistence(timeout: 10))
+        let any = item(app, "pick-any")
+        reveal(app, any, top: Self.underThePart)
+        any.tap()
+        save.tap()
+        // Fourteen tiles, but no hand can hold them: the screen says so, and why.
+        let count = item(app, "tile-count-0")
+        XCTAssertTrue(count.waitForExistence(timeout: 10))
+        XCTAssertTrue(count.label.contains("no hand can hold"), "Found \(count.label)")
+        let why = item(app, "hand-impossible")
+        reveal(app, why)
+        XCTAssertTrue(why.exists, "Where the example would be, the hand says it cannot be made")
+        XCTAssertTrue(why.label.contains("3 different tiles"), "and names the part that asks too much; found \(why.label)")
+        attach(app, "hand-impossible")
+        for _ in 0..<4 where !item(app, "hand-problem").exists { app.swipeDown() }
+        XCTAssertTrue(item(app, "hand-problem").exists, "The hand is not one that can be played")
+        XCTAssertFalse(item(app, "hand-ready").exists)
+    }
+
+    @MainActor
     func testAListPastedAsTextJoinsTheLibrary() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
         XCTAssertTrue(app.staticTexts["Thompson & Maloney"].waitForExistence(timeout: 10), "Hand Lists should open")

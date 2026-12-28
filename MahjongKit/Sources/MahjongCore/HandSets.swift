@@ -64,6 +64,28 @@ public struct SetHand: Codable, Hashable, Sendable, Identifiable {
         } catch {
             return "The tiles cannot be read."
         }
+        return cannotBeMade
+    }
+
+    /// Why no hand of tiles can make this hand, where that is so: there are four of each
+    /// tile, and a hand can ask for more than that, more even than jokers could make up.
+    /// Nil if some hand makes it, or if that could not be settled.
+    public var cannotBeMade: String? { shortfall(jokers: false).map { "No hand of tiles can make this. " + $0 } }
+
+    /// Why this hand can be made only with jokers standing in, which is the American game
+    /// alone: without them it asks for more of some tile than there is. Nil if it needs none.
+    public var needsJokers: String? {
+        shortfall(jokers: true).map { "Without jokers no hand of tiles can make this, so it is for the American game only. " + $0 }
+    }
+
+    /// What the first way that cannot be made from the tiles alone is short of. With
+    /// `jokers`, only where jokers would make it up; without, only where they would not.
+    private func shortfall(jokers: Bool) -> String? {
+        guard let patterns = try? patterns() else { return nil }
+        for (way, pattern) in patterns.enumerated() {
+            guard let why = pattern.shortfall, pattern.jokersMakeItUp == jokers else { continue }
+            return patterns.count > 1 ? "Way \(way + 1): \(why)" : why
+        }
         return nil
     }
 
@@ -74,16 +96,19 @@ public struct SetHand: Codable, Hashable, Sendable, Identifiable {
         let pattern = patterns[Int(seed % UInt64(patterns.count))]
         var rng = SeededRNG(seed: seed &* 7919 &+ 11)
         // A hand of fourteen ordinary tiles, each suit on its own, then the winds, then the dragons.
+        // One picked at random; or, where chance does not find one in a few tries (a hand with
+        // little room in it), the first one a search of every choice comes to.
         if !pattern.usesFlowers, let size = try? pattern.size(),
            let hand = try? AustralianHand(SetHand(name: name, tiles: [pattern.text]), value: nil, set: "", id: AustralianHand.firstAddedID, size: size),
-           let counts = AustralianScorer.sample(hand, seat: seat, using: &rng) {
+           let counts = AustralianScorer.sample(hand, seat: seat, using: &rng) ?? pattern.someHand(seat: seat) {
             return [0..<9, 9..<18, 18..<27, 27..<31, 31..<34].map { range in
                 range.flatMap { t in [TileFace](repeating: TileFace(index: t), count: counts[t]) }
             }.filter { !$0.isEmpty }
         }
-        // A hand with flowers in it, or with five of a tile, is laid out group by group as an
-        // American card would count it. Past the four there are of a tile, the rest are jokers.
-        guard let all = try? pattern.cardVariants(handID: 0, most: 800), !all.isEmpty else { return nil }
+        // A hand with flowers in it, or one that asks for more of a tile than the four there
+        // are, is laid out group by group as an American card would count it, with jokers
+        // for the tiles past the fourth.
+        guard let all = try? pattern.cardVariants(handID: 0, most: 6000).filter(\.canBeHeld), !all.isEmpty else { return nil }
         let pick = all[Int(rng.next() % UInt64(all.count))]
         var flower = 0
         var used = [Int: Int]()
@@ -375,6 +400,10 @@ extension HandChoice {
             let set = sets[at]
             for hand in set.hands {
                 guard let value = hand.value(for: rules) else { continue }
+                if hand.needsJokers != nil {
+                    out.leftOut.append((hand.name, set.name, "It can be made only with jokers, which these rules do not have."))
+                    continue
+                }
                 do {
                     // In the Australian game a worth of nothing is a hand with no value of its own.
                     let made = try AustralianHand(hand, value: rules == .australian && value.value == 0 ? nil : value,
@@ -436,6 +465,118 @@ extension AustralianHand {
         self.value = value
         self.selfDrawnOnly = hand.fromTheWall
         self.pattern = hand.tiles.joined(separator: " | ")
+    }
+}
+
+extension HandPattern {
+    /// A hand of tiles that makes the pattern, as tile counts: the first that a search of
+    /// every choice comes to. Nil if there is none, or the search was given up.
+    func someHand(seat: Wind = .east) -> [Int]? {
+        guard !usesFlowers, let readings = try? readings(seat: seat) else { return nil }
+        var budget = 200_000
+        for reading in readings {
+            guard let found = AustralianScorer.anyHand(AustralianScorer.Variant(reading), budget: &budget) else { return nil }
+            if let counts = found { return counts }
+        }
+        return nil
+    }
+
+    /// Whether jokers could make up what the tiles alone cannot, as the American game lets
+    /// them: some way of listing the pattern as a line of a card can be held.
+    var jokersMakeItUp: Bool {
+        // Too many ways to list is taken as yes: nothing is refused that could not be checked.
+        guard let lines = try? cardVariants(handID: 0, most: 6000) else { return true }
+        return lines.contains(where: \.canBeHeld)
+    }
+
+    /// What stops the 136 ordinary tiles making this pattern, in a sentence, or nil if they
+    /// can (or it cannot be told). A pattern with flowers in it is only ever a line of a card.
+    var shortfall: String? {
+        guard !usesFlowers else { return jokersMakeItUp ? nil : "Its groups need more of some tile than there is." }
+        guard let readings = try? readings(), !readings.isEmpty else { return nil }
+        var budget = 200_000
+        for reading in readings {
+            switch AustralianScorer.anyHand(AustralianScorer.Variant(reading), budget: &budget) {
+            case .some(.some): return nil
+            case .some(.none): continue
+            case .none: return nil
+            }
+        }
+        // Say which part asks for too much, where it is one part by itself.
+        let said = partWords
+        for (index, item) in items.enumerated() {
+            guard case .choice(let count, _, let kind, _) = item, let pieces = try? HandPattern(items: [item]).readings().first?.pieces else { continue }
+            let tiles = Set(pieces.flatMap { $0.options.flatMap { $0 } })
+            // Each tile there are four of makes one pung or kong, two pairs, four single tiles.
+            let most = tiles.count * (4 / kind.rawValue)
+            guard count > most else { continue }
+            let what = said.indices.contains(index) ? said[index] : "this part"
+            let only = tiles.count == 1 ? "one tile" : "\(tiles.count) different tiles"
+            return "“\(what.prefix(1).uppercased() + what.dropFirst())” has only \(only) to choose from, with four of each, which is not enough for \(count)."
+        }
+        return "Between them its parts need more than the four there are of some tile."
+    }
+}
+
+extension CardVariant {
+    /// Whether the tiles of an American set can make this line: four of each tile and eight
+    /// flowers, with the eight jokers for what is missing from groups of three or more.
+    var canBeHeld: Bool {
+        var full = [Int](repeating: 4, count: 35)
+        full[HandPattern.flowerFace] = 8
+        guard let short = missing(counts: full, exposures: []) else { return false }
+        return short.small == 0 && short.big <= 8
+    }
+}
+
+extension AustralianScorer {
+    /// A hand of tiles that makes one reading, as tile counts, found by trying every choice
+    /// for its parts in turn. `.some(nil)` means there is none; nil means the search was
+    /// given up, having used its `budget` of steps.
+    static func anyHand(_ v: Variant, budget: inout Int) -> [Int]?? {
+        var counts = [Int](repeating: 0, count: 34)
+        var taken: [Int: Set<Int>] = [:]
+        var steps = budget
+        // The parts with fewest choices first, so that a dead end is met early.
+        let order = v.parts.indices.sorted { v.parts[$0].options.count < v.parts[$1].options.count }
+
+        func run(_ k: Int, _ last: Int) -> Bool {
+            if k == v.run.count { return true }
+            for suit in 0..<3 where suit != last {
+                let t = suit * 9 + v.run[k] - 1
+                guard counts[t] < 4 else { continue }
+                counts[t] += 1
+                if run(k + 1, suit) { return true }
+                counts[t] -= 1
+            }
+            return false
+        }
+        func place(_ k: Int) -> Bool {
+            if k == order.count { return run(0, -1) }
+            let p = v.parts[order[k]]
+            let distinct = p.group != 0 && !p.repeats
+            for (i, option) in p.options.enumerated() {
+                steps -= 1
+                if steps < 0 { return false }
+                if distinct && taken[p.group, default: []].contains(i) { continue }
+                var fits = true
+                for t in option where t < 34 {
+                    counts[t] += 1
+                    if counts[t] > 4 { fits = false }
+                }
+                if fits {
+                    if distinct { taken[p.group, default: []].insert(i) }
+                    if place(k + 1) { return true }
+                    if distinct { taken[p.group]?.remove(i) }
+                }
+                for t in option where t < 34 { counts[t] -= 1 }
+            }
+            return false
+        }
+        let found = place(0)
+        budget = max(steps, 0)
+        if found { return .some(counts) }
+        return steps < 0 ? nil : .some(nil)
     }
 }
 
