@@ -550,6 +550,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "When you pung with jokers, the game uses your real tiles first and then the jokers that stand for least.",
                 "A joker pushed out of a pung scores as one set aside during play. It can be pushed out on any turn that began with a draw.",
                 "A flower or joker counts as thrown safely if nobody goes out on it, even if another player calls it for a set.",
+                "Hands are quick under these rules, so the level of a computer player is felt in what it does with its jokers. A Beginner sets every joker aside for its points and plays none, and throws a careless tile more often. An Intermediate player sets aside the jokers it is dealt, keeps one at a time of those it draws, and is careless now and then. An Expert weighs each one. A table of Beginners takes about 39 discards over a hand, Intermediates about 34 and Experts about 30.",
                 "The game does not make you throw the jokers you were dealt at once. What matters is that none is laid down, and none is left in your hand when you go out.",
                 "After three thrown safely, any later suit tile wins, not only the very next. A win at once is offered as soon as nobody has gone out on your discard, ahead of any call for it.",
                 "In True No Flowers, No Leaves, a joker thrown before the third scores as one set aside during play, never at the before-play value.",

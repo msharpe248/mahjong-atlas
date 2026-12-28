@@ -539,7 +539,10 @@ struct ChineseBrain {
             next.counts[f] -= 1
             var v = value(next, goals: candidates) - keepValue(f, s.counts)
             if threat > 0 && discarded[f] == 0 { v -= threat * (far ? 4 : 1) * (f >= 27 ? 0.5 : 1) }
-            if level == .beginner { v += Double.random(in: 0..<7, using: &rng) }
+            // A beginner makes the odd careless discard. Under Vietnamese rules, where hands
+            // are over quickly, a beginner makes more of them and an intermediate player some.
+            if level == .beginner { v += Double.random(in: 0..<(game.rules == .vietnamese ? 10 : 7), using: &rng) }
+            if level == .intermediate, game.rules == .vietnamese { v += Double.random(in: 0..<4, using: &rng) }
             out.append((f, v))
         }
         return out.sorted { $0.value > $1.value }
@@ -752,12 +755,23 @@ struct ChineseBrain {
     }
 
     /// The jokers to set aside as bonus tiles now, and a flower held back if there is one.
+    /// An expert weighs each joker: one that stands for anything is worth more set aside
+    /// before play than in a hand that is still far off, and one for winds or dragons is no
+    /// use without two alike for it to join.
     func asideChoice(atStart: Bool) -> [Int] {
         let hand = game.players[seat].hand
         if throwing { return [] }
         var ids = hand.filter { game.isBonusTile($0.face) }.map(\.id)
-        // A beginner keeps every joker to play with.
-        guard level != .beginner else { return ids }
+        // The lower levels make less of their jokers, which is most of what makes a hand
+        // quick under these rules. A beginner sets every one aside for its points and plays
+        // none. An intermediate player sets aside the ones dealt, and of those drawn later
+        // keeps one at a time to play with.
+        let jokers = hand.filter { $0.face.limitedJoker != nil }.map(\.id)
+        switch level {
+        case .beginner: return ids + jokers
+        case .intermediate: return ids + (atStart ? jokers : Array(jokers.dropFirst()))
+        case .expert: break
+        }
         let s = state
         let away = distance(goals[0], s) ?? 9
         for t in hand {

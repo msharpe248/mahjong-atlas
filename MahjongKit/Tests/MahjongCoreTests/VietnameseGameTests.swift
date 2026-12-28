@@ -663,4 +663,63 @@ import Testing
             }
         }
     }
+
+    // MARK: The levels of the computer players
+
+    /// Sixty hands with every seat at one level: how many discards a hand lasts, and how many
+    /// were over within six rounds of the table.
+    private func pace(_ levels: [BotLevel]) -> (discards: Double, early: Int, wins: [Int]) {
+        var total = 0, early = 0, wins = [0, 0, 0, 0]
+        for n in 0..<60 {
+            var g = Game(rules: .vietnamese, dealer: n % 4, seed: UInt64(1000 + n * 31))
+            var rng = SeededRNG(seed: UInt64(77 + n))
+            var discards = 0, steps = 0
+            while g.phase != .finished, steps < 3000, let seat = g.seatsToAct.first {
+                steps += 1
+                let action = Bot(level: levels[seat]).decide(g, seat: seat, rng: &rng)
+                if case .discard = action { discards += 1 }
+                guard (try? g.apply(action, by: seat)) != nil else { break }
+            }
+            total += discards
+            if let winner = g.result?.winner {
+                wins[winner] += 1
+                if discards <= 24 { early += 1 }
+            }
+        }
+        return (Double(total) / 60, early, wins)
+    }
+
+    @Test func theLowerLevelsGiveMoreRoom() {
+        // Hands are quick under these rules, so the level has to be felt in how long one
+        // lasts: an expert table is the quickest, a beginner one the slowest by a good way.
+        let beginner = pace([.beginner, .beginner, .beginner, .beginner])
+        let intermediate = pace([.intermediate, .intermediate, .intermediate, .intermediate])
+        let expert = pace([.expert, .expert, .expert, .expert])
+        print("PROBE vietnamese pace: beginner \(beginner.discards) discards (\(beginner.early) early), intermediate \(intermediate.discards) (\(intermediate.early)), expert \(expert.discards) (\(expert.early))")
+        #expect(beginner.discards >= expert.discards + 6, "\(beginner.discards) against \(expert.discards)")
+        #expect(intermediate.discards >= expert.discards + 2, "\(intermediate.discards) against \(expert.discards)")
+        #expect(beginner.discards > intermediate.discards)
+        #expect(beginner.early < expert.early)
+        // And an expert among beginners wins more of the hands than one among experts.
+        let amongBeginners = pace([.expert, .beginner, .beginner, .beginner]).wins[0]
+        let amongExperts = pace([.expert, .expert, .expert, .expert]).wins[0]
+        print("PROBE vietnamese: an expert wins \(amongBeginners) of 60 among beginners, \(amongExperts) among experts")
+        #expect(amongBeginners > amongExperts)
+    }
+
+    @Test func aBeginnerSetsEveryJokerAsideAndAnIntermediateKeepsOne() throws {
+        // Two jokers that stand for anything, dealt to the first seat, and nothing else special.
+        let hands = [TileFace.parse("123m 456p 789s EE") + [TileFace.joker(.anything), TileFace.joker(.anything)],
+                     TileFace.parse("147m 258p 369s ESWN"), TileFace.parse("147m 258p 369s ESWN"), TileFace.parse("147m 258p 369s ESWN")]
+        let game = Game(rules: .vietnamese, hands: hands, wall: [TileFace](repeating: TileFace.parse("9s")[0], count: 40))
+        #expect(game.phase == .opening)
+        func aside(_ level: BotLevel) -> Int {
+            var rng = SeededRNG(seed: 1)
+            if case .setAside(let ids) = Bot(level: level).decide(game, seat: 0, rng: &rng) { return ids.count }
+            return -1
+        }
+        // Before play a beginner and an intermediate player lay down both; an expert, whose
+        // hand is nearly made, keeps them to finish it.
+        #expect(aside(.beginner) == 2 && aside(.intermediate) == 2 && aside(.expert) == 0)
+    }
 }
