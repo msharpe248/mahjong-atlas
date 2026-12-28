@@ -75,15 +75,17 @@ Notes on that copy:
 | File | What it shows | Alt text | Caption |
 | --- | --- | --- | --- |
 | `iphone-vietnamese.jpg` | Before play in a Vietnamese hand: two jokers set aside beside the player's name, and a joker with a gold star among the tiles. | Vietnamese mahjong on an iPhone before play begins: two jokers set aside as bonus tiles, and the app asking whether to set any more aside or keep them. | Vietnamese: jokers to set aside or keep |
-| `iphone-vietnamese-result.jpg` | A Vietnamese hand won, with its patterns listed and the score in phán. | A Vietnamese hand won on an iPhone, with the winning tiles and each scoring pattern listed in phán. | Scored in phán and mủn |
-| `ipad-vietnamese.jpg` | The same result on an iPad, upright. | The result of a Vietnamese hand on an iPad, with the winning tiles and what each pattern scored. | Vietnamese on an iPad |
+| `iphone-vietnamese-result.jpg` | A Vietnamese hand won by throwing flowers and jokers, a win only these rules have, scored at 1 mủn. | A Vietnamese hand won on an iPhone by discarding flowers and jokers, with the winning tiles and the score of one mủn. | A hand won by throwing flowers and jokers |
+| `ipad-vietnamese.jpg` | The same result on an iPad, upright, with the other players' flowers and jokers on the table round it. | The result of a Vietnamese hand on an iPad: the winning tiles, the score in mủn, and the flowers and jokers the other players had set aside. | Vietnamese on an iPad |
 
 Suggested use: add `iphone-vietnamese.jpg` to the row of phone screenshots under "A closer look".
 The other two are there if the feature paragraph of 1.3 is used and wants a picture.
 
-Sizes: the iPhone images are 660 × 1434, the same as the phone screenshots already on the site.
-The iPad image is upright, 1100 × 1583, unlike the two landscape iPad images on the site today
-(1600 × 1200), so it needs its own slot or a crop.
+Sizes: the iPhone images are 660 × 1435, a pixel taller than the phone screenshots already on the
+site (660 × 1434), which makes no visible difference. The iPad image is upright, 1100 × 1583,
+unlike the two landscape iPad images on the site today (1600 × 1200), so it needs its own slot or
+a crop. The iPad image shows the simulator's own clock in its status bar (10:46 PM), not the tidy
+9:41 of the phone images; crop the top 40 pixels if that matters.
 
 ---
 
@@ -158,18 +160,18 @@ Notes on that copy:
 
 | File | What it shows | Alt text | Caption |
 | --- | --- | --- | --- |
-| `iphone-hand-list.jpg` | The Thompson & Maloney list open: each hand with its name, its worth and an example in tiles. | A hand list open on an iPhone: Thompson and Maloney's special hands, each with its name, what it is worth and an example in tiles. | Every hand shown in tiles |
+| `iphone-hand-list.jpg` | The Thompson & Maloney list open, 84 hands: each hand with its name, its worth and an example in tiles. | A hand list open on an iPhone: Thompson and Maloney's special hands, each with its name, what it is worth and an example in tiles. | Every hand shown in tiles |
 | `iphone-hand-editor.jpg` | A hand being built: three blocks (a run from 1 to 9, a pung of winds, a pair of dragons), the row of parts to add, and an example of the whole hand. | Building a hand on an iPhone: the hand drawn as three parts, a row of parts to add underneath, and an example of the finished hand in tiles. | Build a hand out of parts |
 | `iphone-hand-part.jpg` | Choosing the tiles of one part: a pung of 9s, the suits to pick from and the number tiles. | Choosing which tiles a pung may be: a row of suits, then the numbers 1 to 9 as tiles, with the 9 chosen. | Pick the tiles by pressing them |
-| `iphone-new-game-lists.jpg` | New Game for the Australian rules, with the Thompson & Maloney list switched on above the sheet's own hands. | New Game on an iPhone, with a hand list switched on above the game's own hands and arrows to change their order. | Add a list to any game |
-| `iphone-hand-result.jpg` | A hand won with an added hand, the winner's tiles laid out part by part, headed "Hand 1 of 2". | A hand won with one of the added special hands, its tiles laid out part by part, with the score underneath. | The winning hand, part by part |
+| `iphone-new-game-lists.jpg` | New Game for the Australian rules, with the Thompson & Maloney list switched on above the sheet's own hands. **It also shows the club list "U3A Social House Rules" by name: do not use this image until the owner confirms that club has agreed.** | New Game on an iPhone, with a hand list switched on above the game's own hands and arrows to change their order. | Add a list to any game |
+| `iphone-hand-result.jpg` | A hand won with Crazy Chows, a hand from the added list: the winner's tiles laid out as four mixed chows and a pair, headed "Hand 1 of 2", worth 500. | A hand won with one of the added special hands, Crazy Chows, its tiles laid out part by part with the score underneath. | The winning hand, part by part |
 | `ipad-hand-list.jpg` | The same list on an iPad, upright. | A hand list on an iPad, each special hand shown with an example in tiles. | Hand lists on an iPad |
 
 Suggested use: `iphone-hand-list.jpg`, `iphone-hand-editor.jpg` and `iphone-hand-part.jpg`
 together beside the new section, in that order, since they tell the story: look at a list, build a
 hand, choose its tiles. The others are spares.
 
-Sizes: iPhone images 660 × 1434; the iPad image upright, 1100 × 1583.
+Sizes: iPhone images 660 × 1435; the iPad image upright, 1100 × 1583.
 
 ### 2.6 Optional page: lists to copy
 
