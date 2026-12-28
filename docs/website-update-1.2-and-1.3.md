@@ -7,8 +7,9 @@ This is the content the Mahjong Atlas site needs for two releases. The site was 
 - **Part 2, version 1.3 (hand lists): hold until 1.3 is released.** It is in testing. Nothing in
   Part 2 should go live before the owner says 1.3 is on the App Store.
 
-Every piece of copy below is final wording and can be pasted as it is. Every image named below is
-in the repository at `site/images/`, already sized for the site. The alt text given with each
+Every piece of copy below is final wording and can be pasted as it is. Every image named below
+comes with this brief, in the folder `site/images/` beside it, already sized for the site. The new
+images are handed over with the brief and are not in the repository. The alt text given with each
 image is part of the content: please use it.
 
 The folder `site/` in the repository is a reference copy of the site. Its `index.html` already has
