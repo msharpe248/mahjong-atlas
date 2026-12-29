@@ -162,7 +162,7 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
-            case .british: ScoringTable(rows: ScoringRow.british, search: search, intro: "Add up the points for your sets, pairs and flowers, then double the total once for each double. No hand scores more than \(BritishScorer.limit). There is no minimum to go out, but a hand may hold only one chow. A special hand scores its fixed amount, plus flowers.") {
+            case .british: ScoringTable(rows: ScoringRow.british, search: search, intro: "Add up the points for your sets, pairs and flowers, then double the total once for each double. No hand scores more than \(BritishScorer.limit). \((game?.tableMinimum ?? 0) > 0 ? "In this game a hand's whole score must come to \((game?.tableMinimum ?? 0).formatted()) before it can go out, and nobody scores for fishing for a special hand worth less." : "There is no minimum to go out.") A hand may hold only one chow. A special hand scores its fixed amount, plus flowers.") {
                 Section("Settling up") {
                     Text("Everyone's hand is scored, not only the winner's. Each loser pays the winner the winner's score. Then the losers settle with each other: the lower score pays the higher the difference.")
                     Text("East pays double and is paid double, whoever went out.")
@@ -190,7 +190,9 @@ struct ReferenceView: View {
                 }
                 .font(.subheadline)
             }
-            case .australian: ScoringTable(rows: ScoringRow.australian(crossed: crossedOff, sheet: game?.sheet ?? AustralianScorer.hands, plain: game?.plainHandValue), search: search, intro: "The game is played from a sheet. You go out with the Basic Hand or with one of the special hands, and nothing else counts. Points go on your own score: nobody pays anybody. Each hand is marked Concealed (every tile from the wall, though the last may be a discard), Pungs open (pungs and kongs may be claimed) or Open (pungs, kongs and one chow may be claimed).") {
+            case .australian: ScoringTable(rows: ScoringRow.australian(crossed: crossedOff, sheet: game?.sheet ?? AustralianScorer.hands, plain: game?.plainHandValue,
+                                                                                  minimum: game?.tableMinimum ?? 0,
+                                                                                  leftOut: game.map { $0.wholeSheet.count - $0.sheet.count } ?? 0), search: search, intro: "The game is played from a sheet. You go out with the Basic Hand or with one of the special hands, and nothing else counts. Points go on your own score: nobody pays anybody. Each hand is marked Concealed (every tile from the wall, though the last may be a discard), Pungs open (pungs and kongs may be claimed) or Open (pungs, kongs and one chow may be claimed).") {
                 Section("Crossing off") {
                     Text("Once you have gone out with a hand it is crossed off your sheet for the rest of the \(game?.houseRules?.contains(.australianRoundSheets) == true ? "round" : "match"), and you need a different one next time. The option \"Hands can be won again\" turns this off.")
                     Text("A mixed chow is three numbers in a row with one tile from each suit. A knitted triple is the same number in all three suits, and a knitted pair the same number in two.")
@@ -251,17 +253,30 @@ struct ScoringRow: Identifiable {
         hands.map { hand in
             var text = hand.text + " " + hand.exposure.note
             if hand.selfDrawnOnly { text += " The last tile must be your own draw." }
+            if hand.keptConcealed { text += " " + ScoringRow.keptConcealedNote }
             if !hand.alsoCalled.isEmpty { text += " Also called \(hand.alsoCalled.joined(separator: ", "))." }
             return ScoringRow(hand.name, hand.value.map { rules.amount($0.value) } ?? "", group: "Added: \(hand.section)", text)
         }
     }
 
+    /// Said of a hand that may be played with sets claimed, but not in this game.
+    static let keptConcealedNote = "In this game it is played concealed: with a set claimed it would be worth less than a hand needs to go out."
+
     /// The Australian sheet: what scores, and then every hand. With `plain`, hands score
-    /// their own values and a hand with none scores that.
-    static func australian(crossed: Set<Int>, sheet: [AustralianHand] = AustralianScorer.hands, plain: Int? = nil) -> [ScoringRow] {
+    /// their own values and a hand with none scores that. `minimum` is what a hand must be
+    /// worth to go out, where the table set an amount, and `leftOut` how many hands that
+    /// takes off the sheet.
+    static func australian(crossed: Set<Int>, sheet: [AustralianHand] = AustralianScorer.hands, plain: Int? = nil,
+                           minimum: Int = 0, leftOut: Int = 0) -> [ScoringRow] {
         let points = "Points"
         if let plain {
-            var rows = [
+            var rows: [ScoringRow] = []
+            if minimum > 0 {
+                let gone = leftOut == 0 ? "Every hand in the lists chosen is worth that."
+                    : "\(leftOut) hand\(leftOut == 1 ? "" : "s") worth less \(leftOut == 1 ? "is" : "are") not on the sheet for this game, and nobody scores for fishing for one."
+                rows.append(ScoringRow("To go out", "\(minimum.formatted())", group: points, "A hand must be worth \(minimum.formatted()) to go out. \(gone) A hand worth that only while no set has been claimed is played concealed."))
+            }
+            rows += [
                 ScoringRow("Mahjong", "its value", group: points, "Going out scores what the hand is worth: the amount its list gives, shown beside each hand below. A hand no list gives a value to, the Basic Hand among them, scores \(plain)."),
                 ScoringRow("Fishing", "its value", group: points, "For being one tile from a hand on the sheet when the hand ends: what that hand gives for fishing, or two fifths of its value if its list does not say. One tile from several, you score for the dearest."),
                 ScoringRow("With sets claimed", "less", group: points, "Some hands are worth less when a set was taken from a discard on the way: the smaller amount is shown after the larger."),
@@ -269,9 +284,12 @@ struct ScoringRow: Identifiable {
             for hand in sheet {
                 let done = crossed.contains(hand.id)
                 var worth = hand.value.map { v in v.exposed.map { "\(v.value) / \($0)" } ?? "\(v.value)" } ?? "\(plain)"
+                // Played concealed, there is no smaller amount to show.
+                if hand.keptConcealed, let value = hand.value { worth = "\(value.value)" }
                 if done { worth = "Crossed off" }
                 var text = hand.text + " " + hand.exposure.note
                 if hand.selfDrawnOnly { text += " The last tile must be your own draw." }
+                if hand.keptConcealed { text += " " + keptConcealedNote }
                 if !hand.alsoCalled.isEmpty { text += " Also called \(hand.alsoCalled.joined(separator: ", "))." }
                 if done { text += " You have gone out with this hand, so it is crossed off." }
                 rows.append(ScoringRow(hand.name, worth, group: hand.section, text))
@@ -507,6 +525,11 @@ private struct CardList: View {
                     Text("Colours stand for different suits, not particular ones. F flower · N E W S winds · D dragon · 0 white dragon (Soap). X may be exposed, C must stay concealed.")
                         .font(.subheadline)
                         .foregroundStyle(.secondary)
+                    if let least = app.session?.game.tableMinimum, least > 0, !card.underMinimum.isEmpty {
+                        Text("A line must be worth \(least) to go out in this game. The \(card.underMinimum.count) line\(card.underMinimum.count == 1 ? "" : "s") worth less \(card.underMinimum.count == 1 ? "is" : "are") left off.")
+                            .font(.subheadline)
+                            .accessibilityIdentifier("card-minimum-note")
+                    }
                     HStack(spacing: 12) {
                         ForEach(0..<3, id: \.self) { i in
                             Label("Suit \(["A", "B", "C"][i])", systemImage: "circle.fill")

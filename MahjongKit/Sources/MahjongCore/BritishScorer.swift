@@ -454,8 +454,9 @@ public enum BritishScorer {
     /// Scores the hand of a player who did not go out: the sets and scoring pairs they hold,
     /// with the doubles everyone is entitled to. A player one tile from a special hand
     /// ("fishing") scores two fifths of it instead, if that is more.
+    /// Where a hand needs `minimum` to go out, a special hand worth less is nobody's to fish for.
     public static func loserScore(concealed: [TileFace], melds: [ChineseMeld], flowers: [TileFace], seat: Wind, round: Wind,
-                                  noChows: Bool = false) -> HandScore {
+                                  noChows: Bool = false, minimum: Int = 0) -> HandScore {
         var counts = concealed.counts34
         // A loser's jokers (in a goulash) each turn a pair into a pung, the best pairs first.
         var jokers = concealed.filter(\.isJoker).count
@@ -473,7 +474,7 @@ public enum BritishScorer {
         addSets(sets, made: melds.count, pairs: pairs, seat: seat, round: round, to: &tally)
         addFlowers(flowers, seat: seat, to: &tally)
         var best = tally
-        if let hand = fishing(concealed: concealed, melds: melds, seat: seat, round: round, noChows: noChows) {
+        if let hand = fishing(concealed: concealed, melds: melds, seat: seat, round: round, noChows: noChows, minimum: minimum) {
             var fished = Tally()
             if let part = hand.fishing(concealed: melds.allSatisfy { $0.kind == .kong && $0.concealed }) {
                 fished.lines = [ScoreLine(name: "Fishing for \(hand.name)", detail: "two fifths", points: part)]
@@ -509,7 +510,8 @@ public enum BritishScorer {
     }
 
     /// The best special hand that one more tile would complete, if any.
-    public static func fishing(concealed: [TileFace], melds: [ChineseMeld], seat: Wind, round: Wind, noChows: Bool = false) -> BritishHand? {
+    public static func fishing(concealed: [TileFace], melds: [ChineseMeld], seat: Wind, round: Wind, noChows: Bool = false,
+                               minimum: Int = 0) -> BritishHand? {
         let counts = concealed.counts34
         guard isWinningShapeNear(concealed, melds: melds, noChows: noChows) else { return nil }
         var found: (hand: BritishHand, worth: Int)?
@@ -519,6 +521,8 @@ public enum BritishScorer {
                                seatWind: seat, prevalentWind: round, flowers: 0)
             w.noChows = noChows
             guard let tally = best(w), let hand = tally.hand else { continue }
+            // A hand of a fixed amount that is too little to go out with is not one to fish for.
+            if let fixed = tally.fixed, fixed < minimum { continue }
             let worth = tally.fixed ?? 1
             if found == nil || worth > found!.worth { found = (hand, worth) }
         }

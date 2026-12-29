@@ -1463,6 +1463,100 @@ final class MahjongUITests: XCTestCase {
         attach(app, "australian-with-set-result")
     }
 
+    /// Chooses an option of a New Game picker, which opens as a menu.
+    @MainActor
+    private func choose(_ app: XCUIApplication, _ picker: String, _ option: String) {
+        let control = item(app, picker)
+        // Given a moment to arrive before going to look for it: the form fills in as it opens,
+        // and scrolling at once would carry a control near the top out of reach.
+        if !control.waitForExistence(timeout: 3) { reveal(app, control) }
+        reveal(app, control)
+        XCTAssertTrue(control.waitForExistence(timeout: 5), "\(picker) should be offered")
+        control.tap()
+        let choice = app.buttons[option]
+        XCTAssertTrue(choice.waitForExistence(timeout: 5), "\(picker) should offer \(option)")
+        choice.tap()
+    }
+
+    /// Waits for the note under the minimum to say something.
+    @MainActor
+    private func minimumNote(_ app: XCUIApplication, says words: String) -> Bool {
+        let note = app.descendants(matching: .any).matching(NSPredicate(format: "identifier == 'table-minimum-note' AND label CONTAINS %@", words)).firstMatch
+        return note.waitForExistence(timeout: 10)
+    }
+
+    @MainActor
+    func testNewGameSetsWhatAHandMustBeWorthToGoOut() {
+        var app = launch("--sheet", "newGame", "--rules", "australian", "--fresh-sets")
+        XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 5))
+        XCTAssertTrue(item(app, "australian-scoring").waitForExistence(timeout: 5))
+        XCTAssertFalse(item(app, "table-minimum").exists, "In the flat count every hand is worth the same, so there is no minimum to set")
+        choose(app, "australian-scoring", "By value: each hand its own")
+        choose(app, "table-minimum", "1,000 points")
+        // The sheet as it comes has no hand worth that.
+        XCTAssertTrue(minimumNote(app, says: "nobody could go out"), "A minimum nothing can reach should be said to be one")
+        XCTAssertFalse(app.buttons["Deal"].isEnabled, "There is no dealing a game nobody could go out in")
+        attach(app, "new-game-minimum-nothing")
+        let list = app.switches["hand-set-thompson-maloney"]
+        reveal(app, list)
+        list.switches.firstMatch.exists ? list.switches.firstMatch.tap() : list.tap()
+        // With the list on there are hands worth it, and the game can be dealt.
+        let deal = app.buttons["Deal"]
+        XCTAssertTrue(deal.wait(for: \.isEnabled, toEqual: true, timeout: 10), "With the list on, some hands are worth the amount")
+        // The note is back up the form, above the lists.
+        let note = item(app, "table-minimum-note")
+        for _ in 0..<8 where !note.exists || note.frame.minY < 120 { app.swipeDown(velocity: .slow) }
+        XCTAssertTrue(minimumNote(app, says: "left out of the game"), "The hands worth less are said to be left out")
+        XCTAssertTrue(minimumNote(app, says: "played concealed"))
+        attach(app, "new-game-minimum")
+        app.buttons["Deal"].tap()
+        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10), "Deal should start the game")
+        app.terminate()
+
+        // The British game and the American card have one too, in their own amounts.
+        app = launch("--sheet", "newGame", "--rules", "british", "--fresh-sets")
+        XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 5))
+        choose(app, "table-minimum", "500 points")
+        XCTAssertTrue(minimumNote(app, says: "whole score"))
+        attach(app, "new-game-minimum-british")
+        app.terminate()
+        app = launch("--sheet", "newGame", "--rules", "american", "--fresh-sets")
+        XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 5))
+        choose(app, "table-minimum", "35 points")
+        XCTAssertTrue(minimumNote(app, says: "lines in play"))
+        attach(app, "new-game-minimum-american")
+        app.terminate()
+        // The rules with a minimum of their own keep their switch, and have no amount to choose.
+        app = launch("--sheet", "newGame", "--rules", "hongKong", "--fresh-sets")
+        XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 5))
+        let relaxed = app.switches["Relaxed scoring"]
+        reveal(app, relaxed)
+        XCTAssertTrue(relaxed.exists)
+        XCTAssertFalse(item(app, "table-minimum").exists)
+    }
+
+    @MainActor
+    func testAGameWithAMinimumShowsTheSheetAsItIsPlayed() {
+        var app = launch("--demo", "australian", "--seed", "8", "--sets", "thompson-maloney", "--values", "250", "--minimum", "1000",
+                         "--sheet", "reference")
+        XCTAssertTrue(app.staticTexts["Winning Hands"].waitForExistence(timeout: 10))
+        let needs = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'To go out'")).firstMatch
+        for _ in 0..<3 where !needs.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(needs.exists, "Winning Hands should say what a hand needs to go out")
+        attach(app, "australian-sheet-with-minimum")
+        app.terminate()
+        // The computer players keep to it, and the hand plays through.
+        app = launch("--demo", "australian", "--seed", "8", "--sets", "thompson-maloney", "--values", "250", "--minimum", "1000",
+                     "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 240), "The hand should play to a result")
+        attach(app, "australian-with-minimum-result")
+        app.terminate()
+        app = launch("--demo", "american", "--seed", "4", "--minimum", "35", "--sheet", "reference")
+        let note = item(app, "card-minimum-note")
+        XCTAssertTrue(note.waitForExistence(timeout: 10), "The card should say which lines are left off")
+        attach(app, "american-card-with-minimum")
+    }
+
     @MainActor
     func testAnAddedHandIsListedInAGameWithNoSheetOfItsOwn() {
         let app = launch("--demo", "hongKong", "--seed", "3", "--sample-set", "--sets", "sample-set", "--sheet", "reference")

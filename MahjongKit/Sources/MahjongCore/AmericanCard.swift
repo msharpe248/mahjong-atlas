@@ -142,6 +142,8 @@ public final class AmericanCard: Sendable {
     public let leftOut: [(name: String, set: String, why: String)]
     /// How many lines the game's own card has; the added hands are numbered after them.
     public let ownCount: Int
+    /// The lines out of play because they are worth less than a hand needs to go out.
+    public let underMinimum: Set<Int>
 
     /// The lines in play, in the order of the card.
     public var listed: [CardHand] { definition.hands.filter { !off.contains($0.id) } }
@@ -152,14 +154,17 @@ public final class AmericanCard: Sendable {
         self.off = []
         self.leftOut = []
         self.ownCount = definition.hands.count
+        self.underMinimum = []
     }
 
-    init(definition: CardDefinition, variants: [CardVariant], off: Set<Int>, leftOut: [(name: String, set: String, why: String)], ownCount: Int) {
+    init(definition: CardDefinition, variants: [CardVariant], off: Set<Int>, leftOut: [(name: String, set: String, why: String)], ownCount: Int,
+         underMinimum: Set<Int> = []) {
         self.definition = definition
         self.variants = variants
         self.off = off
         self.leftOut = leftOut
         self.ownCount = ownCount
+        self.underMinimum = underMinimum
     }
 
     /// Whether a reading has a group of three or more, which is where jokers may go. A hand
@@ -169,6 +174,15 @@ public final class AmericanCard: Sendable {
     }
 
     public static let standard = AmericanCard(definition: .standard)
+
+    /// The card as it is played where a hand must be worth `minimum` to go out: the lines
+    /// worth less are on it but not in play.
+    public func played(atLeast minimum: Int) -> AmericanCard {
+        let short = Set(definition.hands.filter { $0.value < minimum && !off.contains($0.id) }.map(\.id))
+        guard !short.isEmpty else { return self }
+        return AmericanCard(definition: definition, variants: variants.filter { !short.contains($0.handID) }, off: off.union(short),
+                            leftOut: leftOut, ownCount: ownCount, underMinimum: underMinimum.union(short))
+    }
 
     public func hand(_ id: Int) -> CardHand { definition.hands[id] }
 

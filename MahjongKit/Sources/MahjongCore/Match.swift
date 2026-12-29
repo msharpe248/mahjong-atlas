@@ -9,9 +9,11 @@ public struct MatchConfig: Codable, Sendable, Equatable {
     public var names: [String]
     /// American only: play the Charleston before each hand.
     public var charleston: Bool
-    /// Chinese only: the points a hand needs to go out. `nil` is the official 8; 0 is relaxed
-    /// scoring, where any complete hand may go out. Optional so that saved matches and settings
-    /// from before this option still load.
+    /// What a hand needs to go out, where it is not what the rules say. Under the rules that
+    /// have a minimum of their own (Chinese Official, Hong Kong, Singaporean) `nil` is that
+    /// minimum and 0 is relaxed scoring, where any complete hand may go out. Under the rules
+    /// that have none but let a table set one (`RuleSet.minimumChoices`) it is the amount
+    /// chosen. Optional so that saved matches and settings from before this option still load.
     public var minimumPoints: Int?
     /// Optional rules switched on for the match. Only those belonging to `rules` have any
     /// effect. Optional so that saved matches and settings from before this still load.
@@ -52,6 +54,47 @@ public struct MatchConfig: Codable, Sendable, Equatable {
 
     /// The optional rules that apply to the rule set being played.
     public var activeHouseRules: [HouseRule] { (houseRules ?? []).filter { $0.rules == rules } }
+
+    /// The minimum this match is played with: the one chosen, where it means something under
+    /// these rules.
+    public var playedMinimum: Int? { rules.minimumToPlay(minimumPoints, byValue: plainHandValue != nil) }
+
+    /// What a minimum chosen by the table does to the hands in play.
+    public struct MinimumEffect: Sendable, Equatable {
+        /// What a hand must be worth.
+        public var minimum: Int
+        /// The hands of the sheet, the card or the added lists that can go out, and how many
+        /// there are without the minimum. Both 0 where the game has none of these.
+        public var inPlay: Int
+        public var whole: Int
+        /// Of those in play, the hands that can go out only while no set has been claimed.
+        public var concealedOnly: Int
+        /// Nothing could go out: every hand of the sheet or card is worth too little.
+        public var nothingCanGoOut: Bool
+    }
+
+    /// What the minimum chosen does to the hands of this match, or nil where there is none.
+    public var minimumEffect: MinimumEffect? {
+        guard let minimum = playedMinimum, minimum > 0, !rules.minimumChoices.isEmpty else { return nil }
+        switch rules {
+        case .american:
+            let whole = addedHands?.isEmpty == false ? addedHands!.playedCard() : AmericanCard.standard
+            let inPlay = whole.played(atLeast: minimum).listed.count
+            return MinimumEffect(minimum: minimum, inPlay: inPlay, whole: whole.listed.count, concealedOnly: 0, nothingCanGoOut: inPlay == 0)
+        case .australian:
+            let choice = addedHands?.isEmpty == false ? addedHands : nil
+            let whole = choice?.played(rules: rules, own: AustralianScorer.hands, keep: [AustralianScorer.basic]).hands ?? AustralianScorer.hands
+            let inPlay = whole.played(atLeast: minimum, plain: plainHandValue)
+            return MinimumEffect(minimum: minimum, inPlay: inPlay.count, whole: whole.count, concealedOnly: inPlay.filter(\.keptConcealed).count,
+                                 nothingCanGoOut: inPlay.isEmpty)
+        default:
+            // A hand of the game's own is scored as it falls; only the added hands are fixed.
+            let whole = addedHands?.isEmpty == false ? addedHands!.played(rules: rules, own: []).hands : []
+            let inPlay = whole.played(atLeast: minimum, plain: nil)
+            return MinimumEffect(minimum: minimum, inPlay: inPlay.count, whole: whole.count, concealedOnly: inPlay.filter(\.keptConcealed).count,
+                                 nothingCanGoOut: false)
+        }
+    }
 
     /// Relaxed scoring: any complete hand may go out, whatever it is worth.
     public var relaxedScoring: Bool {
@@ -137,7 +180,7 @@ public struct Match: Codable, Sendable {
         self.game = Game(rules: config.rules, dealer: firstDealer, prevalentWind: .east, seed: seed &+ 1,
                          charleston: config.charleston, houseRules: config.activeHouseRules, vietnamese: config.vietnamese,
                          added: config.addedHands, plainHandValue: config.plainHandValue)
-        self.game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
+        self.game.minimumPoints = config.playedMinimum
         self.scores = [Int](repeating: config.rules.startingScore, count: 4)
         self.game.bank = scores
         self.opening = game
@@ -229,7 +272,7 @@ public struct Match: Codable, Sendable {
                     seed: seed &+ UInt64(n) &* 7919 &+ 1, charleston: config.charleston, houseRules: config.activeHouseRules,
                     goulash: goulash, vietnamese: config.vietnamese, added: config.addedHands, plainHandValue: config.plainHandValue)
         game.winStreaks = winStreaks
-        game.minimumPoints = config.rules.allowsRelaxed ? config.minimumPoints : nil
+        game.minimumPoints = config.playedMinimum
         game.dealerStreak = dealerStreak
         game.crossedOff = crossedOff
         if config.rules == .riichi {

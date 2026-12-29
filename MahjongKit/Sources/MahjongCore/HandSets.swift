@@ -745,6 +745,47 @@ final class HandCache: @unchecked Sendable {
         return played
     }
 
+    private var sheets: [(stamp: UUID?, rules: RuleSet, minimum: Int, plain: Int?, hands: [AustralianHand])] = []
+
+    /// The hands of `all` that can go out where a hand must be worth `minimum`, kept for the
+    /// choice of sets they came from (or for the game's own hands, for none).
+    func hands(_ all: [AustralianHand], of choice: HandChoice?, rules: RuleSet, atLeast minimum: Int, plain: Int?) -> [AustralianHand] {
+        guard minimum > 0 else { return all }
+        lock.lock()
+        if let hit = sheets.first(where: { $0.stamp == choice?.stamp && $0.rules == rules && $0.minimum == minimum && $0.plain == plain }) {
+            lock.unlock()
+            return hit.hands
+        }
+        lock.unlock()
+        let hands = all.played(atLeast: minimum, plain: plain)
+        lock.lock()
+        sheets.append((choice?.stamp, rules, minimum, plain, hands))
+        if sheets.count > 8 { sheets.removeFirst() }
+        lock.unlock()
+        return hands
+    }
+
+    private var floored: [(stamp: UUID?, minimum: Int, card: AmericanCard)] = []
+
+    /// The card for a choice of sets (or the game's own, for none) where a hand must be
+    /// worth `minimum` to go out.
+    func card(_ choice: HandChoice?, atLeast minimum: Int) -> AmericanCard {
+        let whole = choice.map { card($0) } ?? .standard
+        guard minimum > 0 else { return whole }
+        lock.lock()
+        if let hit = floored.first(where: { $0.stamp == choice?.stamp && $0.minimum == minimum }) {
+            lock.unlock()
+            return hit.card
+        }
+        lock.unlock()
+        let card = whole.played(atLeast: minimum)
+        lock.lock()
+        floored.append((choice?.stamp, minimum, card))
+        if floored.count > 6 { floored.removeFirst() }
+        lock.unlock()
+        return card
+    }
+
     private var cards: [(stamp: UUID, card: AmericanCard)] = []
 
     func card(_ choice: HandChoice) -> AmericanCard {

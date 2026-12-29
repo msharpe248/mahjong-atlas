@@ -271,8 +271,79 @@ struct NewGameView: View {
     @Environment(AppModel.self) private var app
     @State private var config = MatchConfig(rules: .chinese)
     @State private var loaded = false
+    /// The rules the screen opened on, where they are not the ones it was made with: putting
+    /// them in place is not the player choosing other rules.
+    @State private var openedOn: RuleSet?
     /// The hand lists chosen for the rules showing. Each set of rules remembers its own.
     @State private var pick = HandPick()
+    /// What the minimum chosen does to the hands in play, worked out when a choice changes.
+    @State private var minimumEffect: MatchConfig.MinimumEffect?
+
+    /// The match as it would be dealt: the choices showing, with the hand lists picked.
+    private var toDeal: MatchConfig {
+        var dealt = config
+        dealt.addedHands = pick.choice(from: app.handSets.all, rules: config.rules)
+        if config.rules != .australian { dealt.plainHandValue = nil }
+        return dealt
+    }
+
+    /// Everything the effect of a minimum depends on.
+    private struct MinimumKey: Equatable {
+        var rules: RuleSet
+        var minimum: Int?
+        var plain: Int?
+        var pick: HandPick
+        var loaded: Bool
+    }
+
+    /// The least a hand must be worth to go out, where the table may say: 0 is no minimum.
+    private var minimum: Binding<Int> {
+        Binding(get: { config.playedMinimum ?? 0 }, set: { config.minimumPoints = $0 == 0 ? nil : $0 })
+    }
+
+    /// British, Australian and American: the least a hand must be worth to go out.
+    @ViewBuilder private var minimumPicker: some View {
+        Picker("A hand needs at least", selection: minimum) {
+            Text("No minimum").tag(0)
+            ForEach(config.rules.minimumChoices, id: \.self) { Text("\($0.formatted()) points").tag($0) }
+        }
+        .accessibilityIdentifier("table-minimum")
+        Text(minimumNote).font(.footnote).foregroundStyle(minimumEffect?.nothingCanGoOut == true ? Color.red : Color.secondary)
+            .accessibilityIdentifier("table-minimum-note")
+    }
+
+    private var minimumNote: String {
+        guard let least = config.playedMinimum, least > 0 else {
+            return switch config.rules {
+            case .british: "Any complete hand may go out, as in the standard rules. A table that wants to be rid of cheap hands can set an amount."
+            case .american: "Any line of the card may go out. A table that wants to be rid of the cheaper lines can set an amount."
+            default: "Any hand in play may go out. A table that wants to be rid of the cheaper hands can set an amount."
+            }
+        }
+        let amount = least.formatted()
+        guard let effect = minimumEffect, effect.minimum == least else { return "A hand must be worth \(amount) to go out." }
+        switch config.rules {
+        case .british:
+            var text = "A hand's whole score, with its doubles and bonus tiles, must come to \(amount) before it can go out."
+            if effect.whole > 0 {
+                text += " \(effect.inPlay) of the \(effect.whole) added hands are worth that; the rest are left out."
+                if effect.concealedOnly > 0 { text += " \(effect.concealedOnly) of them only while no set has been claimed, so they are played concealed." }
+            }
+            return text + " Nobody scores for fishing for a hand that could not go out."
+        case .american:
+            if effect.nothingCanGoOut { return "No line in play is worth \(amount), so nobody could go out. Choose a lower amount." }
+            return "A line must be worth \(amount) to go out. \(effect.inPlay) of the \(effect.whole) lines in play are; the rest are left out of the game."
+        default:
+            if effect.nothingCanGoOut {
+                return "No hand in play is worth \(amount), so nobody could go out. Add a list with dearer hands, or choose a lower amount."
+            }
+            var text = "A hand must be worth \(amount) to go out. \(effect.inPlay) of the \(effect.whole) hands in play can be; the rest are left out of the game."
+            if effect.concealedOnly > 0 {
+                text += " \(effect.concealedOnly) of them are worth it only while no set has been claimed, so they are played concealed."
+            }
+            return text + " Nobody scores for fishing for a hand that is left out."
+        }
+    }
 
     /// Australian: whether hands score their own values, and what a hand with none scores.
     private var ownValues: Binding<Bool> {
@@ -301,6 +372,7 @@ struct NewGameView: View {
             }
             Text("Going out scores what the hand is worth in its list, and a player left one tile from a hand scores what that hand gives for fishing. The Basic Hand, and any hand no list gives a value to, scores the amount chosen here. Nothing is added for kongs, flowers or picking the last tile from the wall.")
                 .font(.footnote).foregroundStyle(.secondary)
+            minimumPicker
         } else {
             Text("Going out is worth \(AustralianScorer.mahjong) whatever the hand, with points for fishing, kongs and your own flowers.")
                 .font(.footnote).foregroundStyle(.secondary)
@@ -374,6 +446,7 @@ struct NewGameView: View {
                         .disabled(rule == .vietnameseSevenPairs && config.vietnamese?.isModern == true)
                     Text(rule.summary).font(.footnote).foregroundStyle(.secondary)
                 }
+                if config.rules == .british || config.rules == .american { minimumPicker }
                 if config.rules.allowsRelaxed {
                     Toggle("Relaxed scoring", isOn: $config.relaxedScoring)
                     Text(config.relaxedScoring
@@ -433,16 +506,15 @@ struct NewGameView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
                 remember(pick, for: config.rules)
-                var dealt = config
-                dealt.addedHands = pick.choice(from: app.handSets.all, rules: config.rules)
-                if config.rules != .australian { dealt.plainHandValue = nil }
-                app.startMatch(dealt)
+                app.startMatch(toDeal)
             } label: {
                 Text("Deal").font(.headline).frame(maxWidth: 420)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
+            // A minimum that no hand in play can reach would leave nobody able to go out.
+            .disabled(minimumEffect?.nothingCanGoOut == true && minimumEffect?.minimum == config.playedMinimum)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
@@ -462,14 +534,26 @@ struct NewGameView: View {
                     }
                 }
                 pick = remembered(for: config.rules)
+                openedOn = config.rules
                 loaded = true
             }
         }
         .onChange(of: config.rules) { old, new in
             // Each set of rules keeps its own choice of hand lists.
             guard loaded else { return }
+            // The screen being filled in as it opens: nothing was chosen, so nothing changes.
+            if let opened = openedOn {
+                openedOn = nil
+                if new == opened { return }
+            }
             remember(pick, for: old)
             pick = remembered(for: new)
+            // A minimum is an amount in one game's own scoring, and means nothing in another's.
+            // Relaxed scoring is the same choice wherever it is offered, so that carries over.
+            if !(old.allowsRelaxed && new.allowsRelaxed) { config.minimumPoints = nil }
+        }
+        .task(id: MinimumKey(rules: config.rules, minimum: config.playedMinimum, plain: config.plainHandValue, pick: pick, loaded: loaded)) {
+            minimumEffect = loaded ? toDeal.minimumEffect : nil
         }
     }
 }

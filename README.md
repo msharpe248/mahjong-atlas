@@ -53,7 +53,8 @@ closest-hands strip laid out with your tiles, and `--aim <name>|nearest` aims fo
 For hand lists (the options keep the code's word for one, a set): `--sets <id>,<id>` adds lists to a
 demo, highest first, with `own` for the game's own hands (left out if it is not named; the built-in
 list is `thompson-maloney`), `--values <n>` scores an Australian demo's hands at their own values
-with `n` for a hand that has none, `--fresh-sets` starts with no lists of the player's own and saves
+with `n` for a hand that has none, `--minimum <n>` sets what a hand must be worth to go out in a
+British, Australian (with `--values`) or American demo, `--fresh-sets` starts with no lists of the player's own and saves
 none (a `--demo` does the same), `--sample-set` adds a small one (`sample-set`), and with
 `--sheet handSets`, `--open-set <id>|sample` opens a list (`australian-sheet` and `american-card`
 are the games' own), `--open-hand <n>` its nth hand, and `--open-part <n>|<kind>` the nth part of
@@ -164,6 +165,17 @@ ways up.
   its computer players aim for.
 - `AmericanCard` holds the card as data (`CardDefinition`) and expands each line into concrete
   tile sets. Swapping in a new card means supplying a new `CardDefinition`; nothing else changes.
+- **What a hand needs to go out** is one number, `Game.minimumPoints`. Under the rules with a
+  minimum of their own (Chinese Official, Hong Kong, Singaporean) it is only ever relaxed to
+  nothing. Under the three that set none but give a hand a plain worth (`RuleSet.minimumChoices`:
+  British, Australian by value, American) a table may choose an amount, and `Game.tableMinimum`
+  is that amount. A British hand is scored and compared (`Game.canGoOut`). A hand of a sheet, of
+  an added list or of the card that can never be worth it is taken out of play where the game
+  reads its hands (`Game.sheet`, `Game.addedHands`, `Game.card`; the whole of each is kept beside
+  it), and one worth it only while nothing has been claimed is played concealed
+  (`AustralianHand.played(atLeast:plain:)`). So going out, fishing, the helper and the computer
+  players need no rule of their own for it. `Game.handUnderMinimum` is for telling the player
+  why tiles that make such a hand cannot go out.
 - `Bot` chooses actions for the computer players at three skill levels. `Coach` reuses the expert
   bot for hints.
 - A finished hand keeps its own breakdown in its `HandResult`: a `HandSheet` for each player (the

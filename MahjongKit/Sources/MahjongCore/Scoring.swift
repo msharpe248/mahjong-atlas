@@ -222,6 +222,29 @@ extension RuleSet {
     /// Whether a match may drop the minimum (relaxed scoring). Riichi cannot: its minimum is
     /// having a yaku at all, and its points are worked out from the yaku.
     public var allowsRelaxed: Bool { standardMinimum > 0 && self != .riichi }
+    /// The amounts a table may set as the least a hand must be worth to go out, where the
+    /// rules themselves set none but a hand's worth is plain to see: British hands add up to
+    /// a score, and the Australian sheet (where hands score their own values) and the
+    /// American card give each hand an amount. Empty for the other rules.
+    public var minimumChoices: [Int] {
+        switch self {
+        case .british: [100, 200, 500, 1000]
+        case .australian: [500, 1000, 1500]
+        case .american: [30, 35, 50]
+        default: []
+        }
+    }
+
+    /// The minimum a match of these rules is played with, given the one chosen for it: the
+    /// choice where these rules offer it, and nothing where they do not. `byValue` says
+    /// whether Australian hands score their own values; where they all score the same there
+    /// is nothing for a minimum to tell apart.
+    public func minimumToPlay(_ chosen: Int?, byValue: Bool = true) -> Int? {
+        guard let chosen else { return nil }
+        if allowsRelaxed { return chosen == 0 ? 0 : nil }
+        if self == .australian && !byValue { return nil }
+        return minimumChoices.contains(chosen) ? chosen : nil
+    }
     /// The score every player starts a match with.
     public var startingScore: Int { self == .riichi ? 25_000 : 0 }
 

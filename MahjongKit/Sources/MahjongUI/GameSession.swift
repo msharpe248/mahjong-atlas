@@ -474,8 +474,17 @@ public final class GameSession {
         }
     }
 
+    /// A hand the tiles make that is worth less than the table said a hand needs.
+    private func underMinimum(with claimed: Tile?) -> String? {
+        guard let short = game.handUnderMinimum(for: seat, with: claimed) else { return nil }
+        let made = claimed.map { "The \($0.face.name(american: isAmerican)) would make" } ?? "Your tiles make"
+        let worth = short.concealedOnly ? "with a set claimed it is worth \(short.worth.formatted())" : "it is worth \(short.worth.formatted())"
+        return "\(made) \(short.name), but \(worth), and a hand needs \(game.tableMinimum.formatted()) to go out in this game."
+    }
+
     private func whyNotMahjong(on claimed: Tile?) -> String {
         let with = claimed.map { "The \($0.face.name(american: isAmerican)) does not complete" } ?? "You do not hold"
+        if let short = underMinimum(with: claimed) { return short }
         if isAmerican {
             return claimed == nil ? "Your tiles do not match a hand on the card." : "\(with) a hand on the card."
         }
@@ -907,7 +916,15 @@ public final class GameSession {
     /// short, or the tile on offer would, say so rather than leave the player wondering why
     /// there is no Mahjong button.
     private func explainShortfall() -> String? {
-        guard !isAmerican, game.phase != .finished else { return nil }
+        guard game.phase != .finished else { return nil }
+        if game.tableMinimum > 0, mode == .claim || mode == .discard {
+            // A hand that is out of play for being worth too little: say so, since nothing
+            // else on the table will.
+            let claimed = mode == .claim ? game.claimWindow?.tile : nil
+            let canWin = mode == .claim ? claimOptions.contains(.win) : turnOptions.canWin
+            if !canWin, let short = underMinimum(with: claimed) { return short }
+        }
+        guard !isAmerican else { return nil }
         func points(_ n: Int) -> String { rules.amount(n) }
         let needed = game.pointsToGoOut
         if rules == .australian, mode == .claim || mode == .discard {
@@ -1407,11 +1424,14 @@ public final class AppModel {
                 config.addedHands = pick.choice(from: handSets.all, rules: rules)
             }
             if rules == .australian { config.plainHandValue = value("--values").flatMap(Int.init) }
+            // `--minimum <n>` sets what a hand must be worth to go out, where the rules let a table say.
+            config.minimumPoints = value("--minimum").flatMap(Int.init)
             var match = Match(config: config, seed: seed)
             // `--goulash` deals the British hand that follows a drawn one.
             if (rules == .british || rules == .australian) && args.contains("--goulash") {
                 match.game = Game(rules: rules, dealer: match.game.dealer, seed: seed, houseRules: config.activeHouseRules, goulash: true,
                                   added: config.addedHands, plainHandValue: config.plainHandValue)
+                match.game.minimumPoints = config.playedMinimum
             }
             // `--joker-on-table` opens an Indian hand at a turn where a joker can be taken back.
             if rules == .indian && args.contains("--joker-on-table"), let scene = DemoScenes.indianJoker() {

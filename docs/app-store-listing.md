@@ -87,6 +87,7 @@ page should go on saying eleven.
 > • Pass a list on as text: copy it, send it, and whoever has the game pastes it in.
 > • In the Australian game, play the sheet's own hands, a list's, or both, and choose whether every hand is worth the same or each has its own value.
 > • More choices for Australian clubs: crossing off that starts again each round, East staying after a drawn hand, no fishing points when nobody goes out, and goulash exchanges between pairs.
+> • A minimum to go out, for tables that want to be rid of cheap hands: set what a hand must be worth in the Australian game (by value), the British game or on the American card, and the hands worth less are left out.
 >
 > The help lists every reading the game makes where adding hands leaves a question open.
 >

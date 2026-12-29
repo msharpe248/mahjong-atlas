@@ -28,7 +28,7 @@ public struct AustralianHand: Sendable, Identifiable {
     public let name: String
     public let section: String
     public let text: String
-    public let exposure: Exposure
+    public private(set) var exposure: Exposure
     let variants: [AustralianScorer.Variant]
     /// Every tile that some reading of the hand can use, as bits.
     let mask: UInt64
@@ -44,6 +44,9 @@ public struct AustralianHand: Sendable, Identifiable {
     public var alsoCalled: [String] = []
     /// The pattern an added hand was written as.
     public var pattern: String?
+    /// The hand may be played with sets claimed, but in this game only concealed: with a set
+    /// claimed it is worth less than a hand needs to go out.
+    public private(set) var keptConcealed = false
 
     init(id: Int, name: String, section: String, text: String, exposure: Exposure, variants: [AustralianScorer.Variant], mask: UInt64,
          bySeat: [[AustralianScorer.Variant]]? = nil) {
@@ -64,6 +67,27 @@ public struct AustralianHand: Sendable, Identifiable {
     public static let firstAddedID = 1000
 
     func readings(_ seat: Wind) -> [AustralianScorer.Variant] { bySeat?[seat.rawValue] ?? variants }
+
+    /// The hand as it is played where a hand must be worth `minimum` to go out. `plain` is
+    /// what a hand with no value of its own is worth. Nil if it can never be worth enough. A
+    /// hand that is worth enough only while no set has been claimed is kept concealed.
+    public func played(atLeast minimum: Int, plain: Int?) -> AustralianHand? {
+        guard minimum > 0 else { return self }
+        guard let most = value?.value ?? plain else { return self }
+        guard most >= minimum else { return nil }
+        guard exposure != .concealed, let claimed = value?.exposed, claimed < minimum else { return self }
+        var kept = self
+        kept.exposure = .concealed
+        kept.keptConcealed = true
+        return kept
+    }
+}
+
+extension Array where Element == AustralianHand {
+    /// The hands of these that can go out where a hand must be worth `minimum`.
+    public func played(atLeast minimum: Int, plain: Int?) -> [AustralianHand] {
+        minimum > 0 ? compactMap { $0.played(atLeast: minimum, plain: plain) } : self
+    }
 }
 
 /// What an added hand is worth: for going out, for being left one tile from it, and for either

@@ -34,6 +34,10 @@ public struct Game: Codable, Sendable {
     public var pointsToGoOut: Int { minimumPoints ?? rules.standardMinimum }
     /// Whether a hand with this score may go out in this game.
     public func canGoOut(_ score: HandScore) -> Bool { score.points >= pointsToGoOut }
+    /// The least a hand must be worth to go out where the table set the amount (British,
+    /// Australian, American), or 0 where it set none. A hand on a sheet or a card that can
+    /// never be worth it is out of play, and so is nobody's to aim for or to fish for.
+    public var tableMinimum: Int { rules.minimumChoices.isEmpty ? 0 : max(0, minimumPoints ?? 0) }
     /// Hands in a row the dealer had kept the deal when this one began, for rules in which
     /// that matters. Set by the match.
     public var dealerStreak: Int?
@@ -228,7 +232,9 @@ public struct Game: Codable, Sendable {
 
     public static var card: AmericanCard { .standard }
     /// American: the card this game is played from: the game's own, with any added hands.
-    public var card: AmericanCard { rules == .american ? handChoice?.playedCard() ?? .standard : .standard }
+    public var card: AmericanCard { rules == .american ? HandCache.shared.card(handChoice, atLeast: tableMinimum) : .standard }
+    /// American: the card with the lines a minimum has put out of play still on it.
+    var wholeCard: AmericanCard { rules == .american ? handChoice?.playedCard() ?? .standard : .standard }
 
     public init(rules: RuleSet, dealer: Seat = 0, prevalentWind: Wind = .east, seed: UInt64, charleston: Bool = true,
                 houseRules: [HouseRule] = [], goulash: Bool = false, vietnamese: VietnameseSetup? = nil,
@@ -1568,7 +1574,8 @@ public struct Game: Codable, Sendable {
             for o in others {
                 let p = players[o]
                 var theirs = BritishScorer.loserScore(concealed: p.hand.filter { $0.id != claimed?.id }.map(\.face), melds: sets(of: o),
-                                                      flowers: p.flowers.map(\.face), seat: seatWind(o), round: prevalentWind)
+                                                      flowers: p.flowers.map(\.face), seat: seatWind(o), round: prevalentWind,
+                                                      minimum: tableMinimum)
                 // One tile from an added hand scores what its set gives for that, if it is more.
                 if let fished = addedFishing(for: o, without: claimed?.id), fished.points > theirs.points {
                     theirs = HandScore(lines: [ScoreLine(name: "Fishing for \(fished.name)", detail: "an added hand", points: fished.points)],
@@ -2177,17 +2184,63 @@ public struct Game: Codable, Sendable {
         }
     }
 
-    /// Australian: the sheet being played from, in the order that settles a tie.
+    /// Australian: the sheet being played from, in the order that settles a tie. Where a hand
+    /// must be worth a set amount to go out, the hands that cannot be are not on it.
     public var sheet: [AustralianHand] {
+        guard rules == .australian else { return [] }
+        return HandCache.shared.hands(wholeSheet, of: handChoice, rules: rules, atLeast: tableMinimum, plain: plainHandValue)
+    }
+
+    /// Australian: the sheet with the hands a minimum has put out of play still on it.
+    public var wholeSheet: [AustralianHand] {
         guard rules == .australian else { return [] }
         return playedHands?.hands ?? AustralianScorer.hands
     }
 
     /// The hands added to a game that has no sheet of its own: each is a complete hand worth
-    /// a fixed amount.
+    /// a fixed amount. Where a hand must be worth a set amount to go out, the ones that
+    /// cannot be are left out.
     public var addedHands: [AustralianHand] {
         guard rules != .australian else { return [] }
+        return HandCache.shared.hands(wholeAddedHands, of: handChoice, rules: rules, atLeast: tableMinimum, plain: nil)
+    }
+
+    /// The added hands with those a minimum has put out of play still among them.
+    public var wholeAddedHands: [AustralianHand] {
+        guard rules != .australian else { return [] }
         return playedHands?.hands ?? []
+    }
+
+    /// A hand `seat`'s tiles make, with `claimed` added, that is out of play because it is
+    /// worth less than a hand needs to go out: its name and what it would have been worth.
+    /// Nil where the table set no minimum, or where the tiles make a hand that can go out.
+    public func handUnderMinimum(for seat: Seat, with claimed: Tile? = nil) -> (name: String, worth: Int, concealedOnly: Bool)? {
+        let least = tableMinimum
+        guard least > 0 else { return nil }
+        if rules == .american {
+            guard americanMatch(for: seat, claimed: claimed) == nil else { return nil }
+            var faces = players[seat].hand.map(\.face)
+            if let t = claimed { faces.append(t.face) }
+            let (counts, jokers) = AmericanCard.tally(faces)
+            guard let match = wholeCard.winningHand(counts: counts, jokers: jokers, exposures: exposures(of: seat)),
+                  match.hand.value < least else { return nil }
+            return (match.hand.title, match.hand.value, false)
+        }
+        guard rules.isClassic else { return nil }
+        let faces = handFaces(seat) + [claimed?.face].compactMap { $0 }
+        guard !faces.contains(where: { $0.index >= TileFace.playableCount }) else { return nil }
+        let counts = faces.counts34
+        let melds = sets(of: seat)
+        let whole = rules == .australian ? wholeSheet : wholeAddedHands
+        let inPlay = rules == .australian ? sheet : addedHands
+        let wind = seatWind(seat)
+        let done = rules == .australian ? crossed(seat) : []
+        // A hand still in play that these tiles make comes first: it can go out.
+        if AustralianScorer.made(counts, melds: melds, crossed: done, sheet: inPlay, seat: wind) != nil { return nil }
+        guard let hand = AustralianScorer.made(counts, melds: melds, crossed: done, sheet: whole, seat: wind, valued: true) else { return nil }
+        let claimedSets = melds.contains { !($0.kind == .kong && $0.concealed) }
+        guard let worth = hand.value.map({ $0.won(exposed: claimedSets) }) ?? plainHandValue, worth < least else { return nil }
+        return (hand.name, worth, (hand.value?.value ?? worth) >= least)
     }
 
     /// A hand of this game's sheet, or one added to it, by its number.

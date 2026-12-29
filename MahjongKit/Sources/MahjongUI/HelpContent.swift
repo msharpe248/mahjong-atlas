@@ -579,7 +579,7 @@ struct HelpTopic: Identifiable, Hashable {
             Section(heading: "How it differs", body: [
                 "British mahjong keeps the old Chinese way of scoring. Sets score points, patterns double them, and every player's hand is scored, not only the winner's. These are the rules of the British Mah-Jong Association as clubs teach them.",
             ], bullets: [
-                "Any complete hand can go out: there is no minimum. But a hand may hold only one chow, so most hands are built from pungs.",
+                "Any complete hand can go out: the rules set no minimum, though a table may set one of its own in New Game. But a hand may hold only one chow, so most hands are built from pungs.",
                 "Chow only from the player before you; pung and kong from anyone. You cannot take a discard to add to a pung you have already shown.",
                 "Fourteen tiles are set aside as the kong box. Flowers and kongs are replaced from it. When the rest of the wall is gone, the hand is a draw and nothing is scored.",
                 "A player one tile from going out has to say so: “calling”, or “fishing” when it is a special hand. The game says it for you, and marks the player's name.",
@@ -628,9 +628,19 @@ struct HelpTopic: Identifiable, Hashable {
             ], tiles: [
                 Example(caption: "Two jokers finish this hand: one makes the pung of fives, one pairs the dragon", notation: "222m 55m 777p EEE C JJ"),
             ]),
+            Section(heading: "A minimum to go out", body: [
+                "The rules let any complete hand go out. A table that wants to be rid of cheap hands can say what a hand must be worth first: 100, 200, 500 or 1,000, under A hand needs at least in New Game.",
+            ], bullets: [
+                "A hand may go out only when its whole score comes to the amount: its points with every double, flowers included, or the fixed amount of a special hand. Until it does there is no Mahjong, and the game says what the hand is worth and what it needs.",
+                "At 1,000 only a hand worth the limit goes out.",
+                "Hands added from a hand list that are worth less are left out of the game. One that is worth enough only while no set has been claimed is played concealed.",
+                "Every hand is still scored when somebody goes out. But a player one tile from a special hand that is worth too little to go out scores nothing for fishing for it.",
+            ]),
             Section(heading: "How this game reads the rules", body: [
                 "These are the British Mah-Jong Association rules as set out in a club handbook. Where the handbook is silent or brief, this is what the game does.",
             ], bullets: [
+                "The minimum to go out is this game's own option, not the Association's. The amount is compared with what the hand would score in full, flowers and all, since that is the figure the table settles on.",
+                "With a minimum set, every claim the rules allow is still offered. The game does not work out whether a claim leaves your hand able to reach the amount.",
                 "East pays double and is paid double in every settlement, including between two losers. The handbook says it only of East going out.",
                 "The handbook says you may not go out unless you called on an earlier turn. Because the game calls for you the moment your hand is ready, that never stops you.",
                 "“Concealed” means no set was claimed from a discard. The tile you go out on may still be a discard, except for Buried Treasure, which must be drawn.",
@@ -835,6 +845,16 @@ struct HelpTopic: Identifiable, Hashable {
                 "Nothing is added for kongs, flowers or picking the last tile from the wall.",
                 "If your tiles make more than one hand, the dearest is the one counted and crossed off.",
             ]),
+            Section(heading: "A minimum to go out", body: [
+                "Where hands score their own values, a table can say what a hand must be worth before it may go out: 500, 1,000 or 1,500, under A hand needs at least in New Game. Clubs use it to keep their players off the cheap hands. With the Thompson & Maloney list, 1,000 is the same as allowing only the hands that give 400 or more for fishing.",
+            ], bullets: [
+                "A hand that can never be worth the amount is off the sheet for the match. Nobody can go out with it, be marked as fishing for it, or score for being one tile from it.",
+                "A hand worth the amount only while no set has been claimed is played concealed: it is marked Concealed and a claim toward it is not offered. Its last tile may still be a discard.",
+                "A hand no list gives a value to is worth the amount chosen for such hands, 500 at most. So a minimum of 1,000 or more leaves the Basic Hand out, unless a list gives it a value as the U3A Social House Rules list does.",
+                "New Game says how many hands are left in play, and will not deal if there are none. Winning Hands shows the sheet as it is played, and says how many hands were left out.",
+                "If your tiles make a hand that was left out, the game says so, with what the hand is worth.",
+                "In the flat count every hand is worth the same, so there is no minimum to set.",
+            ]),
             Section(heading: "Crossing off", body: [
                 "When you go out, that hand is crossed off your sheet for the rest of the match: you need a different one next time. That includes the Basic Hand. Each player has their own sheet, and Winning Hands marks what you have crossed off. Being one tile from a crossed-off hand is not fishing.",
             ]),
@@ -867,6 +887,8 @@ struct HelpTopic: Identifiable, Hashable {
                 "The goulash here is the exchange of tiles alone. No tiles are added and no kitty is kept.",
                 "In a goulash the exchange with the player opposite is a swap. The other two go round the table: three tiles to the player on your right while three come from your left, then the other way. Where the exchanges are between pairs, each is a swap instead, and the pairs go by the seats of the hand about to be played. Either way, tiles you were given in one exchange may be given away in the next.",
                 "In advanced play, wrong calls cost nothing, since points here only ever go on a player's own score.",
+                "The minimum to go out is compared with what a hand scores for going out, not with what it gives for fishing. A club that words its rule as a fishing score means the same hands wherever fishing is two fifths of the value, as it is all through the Thompson & Maloney list.",
+                "The minimum holds everyone at the table, the computer players included. A club that holds only its experienced players to it has no counterpart here; a learner plays without one.",
                 "Not included: the count of points and doubles that the books clubs use give an ordinary hand (the British rules in this game score that way; here such a hand scores a fixed amount of your choosing); jokers, which some clubs add and on which they differ; a kitty; hands tied to a date or named for a person or a club; and timed sessions.",
             ]),
         ])
@@ -977,6 +999,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "Purity is two hands, 2,000 with four pungs and 1,500 with a chow, each halved with a set claimed. Three Great Scholars is two hands the same way, 2,000 and 1,500.",
                 "Fishing is two fifths of a hand's worth, but for Buried Treasure, where the guide gives 1,000.",
                 "The guide's other rules are options of the Australian game: Crossing off starts again each round, East stays after a drawn hand, No fishing points in a drawn hand, Goulash after a drawn hand, and Goulash exchanges are between pairs.",
+                "The group keeps its experienced players to hands that give 400 or more for fishing. That is A hand needs at least, set to 1,000, in New Game: the hands worth 500 are left out, and a hand worth 1,000 that is halved with a set claimed is played concealed.",
             ]),
             Section(heading: "How this game reads the rules", body: [
                 "Adding hands to a game raises questions no rule book answers, and the source of the list that comes with the game leaves some things open. These are the readings the game uses.",
@@ -1074,6 +1097,14 @@ struct HelpTopic: Identifiable, Hashable {
                 "Win on a discard: the discarder pays double the hand's value; the others pay the value.",
                 "Win by drawing the tile yourself: everyone pays double.",
                 "Jokerless: a winning hand with no jokers is worth double (hands in Singles & Pairs excepted, since they can never use jokers).",
+            ]),
+            Section(heading: "A minimum to go out", body: [
+                "A table that wants to be rid of the cheaper lines can say what a line must be worth before it may go out: 30, 35 or 50, under A hand needs at least in New Game.",
+            ], bullets: [
+                "The amount is the value printed beside the line, before anything is doubled for how the hand was won.",
+                "Lines worth less are left off the card for the match. Winning Hands does not show them, the strip above your tiles leaves them out, and the computer players do not play for them.",
+                "If your tiles match a line that was left off, the game says so, with what the line is worth.",
+                "This is the game's own option. Cards as they are published set no minimum.",
             ]),
             Section(heading: "About this card", body: [
                 "The card in this app is its own House Card. It is laid out like the cards American players are used to, but the hands are original to the app.",
