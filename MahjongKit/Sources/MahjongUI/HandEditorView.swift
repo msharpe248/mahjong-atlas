@@ -63,8 +63,10 @@ struct HandEditorView: View {
     @ViewBuilder private func form(_ hand: SetHand) -> some View {
         Form {
             Section {
-                TextField("Name", text: Binding(get: { hand.name }, set: { name in change { $0.name = name } }))
-                    .accessibilityIdentifier("hand-name")
+                LabeledField("Name") {
+                    TextField("Name", text: Binding(get: { hand.name }, set: { name in change { $0.name = name } }))
+                        .accessibilityIdentifier("hand-name")
+                }
                 if let problem = hand.problem {
                     Label(problem, systemImage: "exclamationmark.triangle")
                         .font(.footnote).foregroundStyle(.orange)
@@ -73,6 +75,12 @@ struct HandEditorView: View {
                     Label("\((try? hand.size()) ?? 14) tiles. This hand can be played.", systemImage: "checkmark.circle")
                         .font(.footnote).foregroundStyle(.green)
                         .accessibilityIdentifier("hand-ready")
+                }
+                Toggle("Play this hand", isOn: Binding(get: { hand.isOn }, set: { on in change { $0.isOn = on } }))
+                    .accessibilityIdentifier("hand-on")
+                if !hand.isOn {
+                    Text("Switched off: it stays in the list, and new games are played without it.")
+                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             ForEach(Array(hand.tiles.enumerated()), id: \.offset) { way, text in
@@ -105,6 +113,7 @@ struct HandEditorView: View {
                 TextField("Note", text: Binding(get: { hand.note }, set: { note in change { $0.note = note } }),
                           prompt: Text("Shown on the sheet in place of the description"), axis: .vertical)
                     .labelsHidden()
+                    .textFieldStyle(.roundedBorder)
             }
             Section {
                 Button {
@@ -712,7 +721,9 @@ private struct HandWorthRow: View {
         HStack {
             Text(title).font(.callout)
             Spacer()
-            TextField("none", value: Binding(get: { value }, set: { change($0.map { min(max($0, 0), 1_000_000) }) }), format: .number)
+            TextField(title, value: Binding(get: { value }, set: { change($0.map { min(max($0, 0), 1_000_000) }) }), format: .number, prompt: Text("none"))
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
                 .multilineTextAlignment(.trailing)
                 .frame(maxWidth: 110)
                 #if os(iOS)

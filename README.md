@@ -222,9 +222,12 @@ to be played by itself).
   set by pressing too (`HandEditorView.limits`, under "Only some tiles"), and
   `HandSet.duplicate` copies a hand just below itself.
 - **A list is text too** (`HandSet.text`, `HandSet(text:)`): `Hand:`, `Tiles:`, `Play:`, `Score <rules>:`
-  and `Note:` lines under a `Mahjong Atlas hand list` heading, with `Name:`, `About:` and any
+  `Note:` and `Switch: off` lines under a `Mahjong Atlas hand list` heading, with `Name:`, `About:` and any
   `Minimum <rules>:` lines before the first hand. That is how lists are passed
   between players; nothing is sent by the app.
+- **A hand has a switch** (`SetHand.isOn`): one switched off stays in its list and is passed over
+  when the sheet or the card is worked out. `HandSet.count(for:)` counts the hands that are on,
+  `whole(for:)` all of them.
 - **The lists the game comes with** are in `BuiltInSets.swift`: `HandSet.builtIn` (Thompson &
   Maloney, the U3A Social House Rules, and Australian Scoring Games, 245 hands in
   `ScoringGamesList.swift`), which New Game offers, and `HandSet.gamesOwn` (the Australian sheet and the American

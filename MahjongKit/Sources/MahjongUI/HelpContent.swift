@@ -932,14 +932,15 @@ struct HelpTopic: Identifiable, Hashable {
             ]),
             Section(heading: "The games' own hands", body: [
                 "Two games are played from a list of their own: the Australian game from its sheet, and the American game from its card. Both are in Hand Lists, under “The games' own hands”, to read and to copy.",
-                "They cannot be changed, and they are not offered in New Game, because those games already play them. A copy is yours: change a hand, take one off, add your own. Then in New Game switch your copy on and switch the sheet's own hands, or the card's own lines, off.",
+                "They cannot be changed, and they are not offered in New Game, because those games already play them. A copy is yours: change a hand, switch one off, add your own. Then in New Game switch your copy on and switch the sheet's own hands, or the card's own lines, off.",
             ], bullets: [
                 "The Australian sheet gives no hand a value of its own, so each hand of the list is marked as having none. It scores what every hand scores in the flat count, and the amount chosen in New Game where each hand has its own value. Give a hand of your copy a worth and it scores that.",
                 "The lines of the American card have no names. In the list each is called by its part of the card and its place in it: Evens 3.",
                 "The other games count patterns in a hand and have no list of whole hands to show.",
             ]),
             Section(heading: "Making and changing a list", body: [
-                "Make a new list in Hand Lists, or copy one of the game's to change it. The lists the game comes with cannot be changed.",
+                "Make a new list in Hand Lists, or copy one of the game's to change it: open it and choose Copy to My Lists. The lists the game comes with cannot be changed. A list of your own says so at the top, with its name in a box to type over; press a hand to change its name, its tiles or what it is worth. Changes are kept as you make them.",
+                "Each hand of your own list has a switch. A hand switched off stays in the list as it is, and new games are played without it until you switch it on again. On and Off at the head of the hands switch every one.",
                 "A hand is built out of parts, and each part is drawn as its tiles. Under the hand are the parts there are to add: a pung, a pair, a chow, a kong, one tile, a run from 1 to 9, or tiles you pick one by one. Press one, say which tiles it may be, and it joins the hand. The count above the parts says how many tiles the hand has so far: a whole hand is 14.",
                 "A tile that is settled, such as the East wind or the 5 of Dots, is drawn as itself. One that is still open is drawn with a broken line inside it: a question mark where any number will do, or the number where it is given, and the suit underneath.",
                 "Press a part to change it or take it out. Press and hold it, or right-click it on a Mac, to move it earlier or later.",
@@ -950,6 +951,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "Under a hand's parts, Only some tiles keeps the hand to some numbers of a suit wherever they fall: only the green Bamboos, nothing above a 4, no 1s or 9s. Choose the suit, or every suit, then press the numbers on and off. With all nine on there is no limit.",
                 "A list for the British, Australian or American game can carry a suggested minimum: what a hand should be worth before it may go out, for a table that wants to be rid of cheap hands. Give it under Suggested minimum, as the amount for going out and not for fishing. New Game marks that amount among its choices under A hand needs at least. It is a suggestion: the game is dealt with no minimum unless whoever deals chooses one.",
             ], bullets: [
+                "Switching a hand off leaves it out of that list only. If the same hand is in another list you have added, or is one of the game's own and those are being played, it is played from there. The Basic Hand of the Australian game is always played.",
                 "Which tile a pair, pung or kong may be: one press for any tile, any numbered tile, any 1 or 9, any wind, any dragon, or any wind or dragon. Or choose more closely: a suit, then the numbers, then the winds and dragons beside them.",
                 "Any suit means the part may be in any of the three, whatever the other parts are in. None leaves numbered tiles out of the part.",
                 "Suit A, B and C are suits of the player's choosing: they differ from each other, and each is the same suit wherever the hand uses it. Where a hand uses one, Only some tiles also says which suits it may be.",
@@ -990,6 +992,7 @@ struct HelpTopic: Identifiable, Hashable {
             ], bullets: [
                 "The text starts with the line “Mahjong Atlas hand list”, then Name and About, then each hand: Hand, one Tiles line for each way of making it, Play, a Score line for each game, and a Note if there is one.",
                 "A suggested minimum is a line after About that names the rules: Minimum australian: 1000.",
+                "A hand that is switched off has the line Switch: off, and is still off when the text is pasted in.",
                 "Play is concealed, pungs or open, with “from the wall” after it if the last tile must be drawn.",
                 "A Score line names the rules and gives the worth: Score australian: 1000, fishing 400, exposed 500, exposed fishing 200. Score australian: plain is a hand with no value of its own.",
                 "If pasted text cannot be read, the game says which line is wrong and why.",

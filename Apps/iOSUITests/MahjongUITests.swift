@@ -1044,6 +1044,14 @@ final class MahjongUITests: XCTestCase {
         }
     }
 
+    /// Scrolls on until the element can be pressed where it is. On an iPad a form is a panel
+    /// that ends some way up the screen, and what is below its edge is there but out of reach.
+    @MainActor
+    private func bringIntoReach(_ app: XCUIApplication, _ element: XCUIElement) {
+        reveal(app, element)
+        for _ in 0..<8 where !(element.exists && element.isHittable) { app.swipeUp(velocity: .slow) }
+    }
+
     /// Presses the back button of the screen on top. On a narrow screen it is not in a
     /// navigation bar, so it is found by what it is called.
     @MainActor
@@ -1080,6 +1088,53 @@ final class MahjongUITests: XCTestCase {
         XCTAssertTrue(app.textFields["set-name"].waitForExistence(timeout: 10), "The copy opens, with a name that can be changed")
         XCTAssertEqual(app.textFields["set-name"].value as? String, "Thompson & Maloney copy")
         attach(app, "hand-lists-copy")
+    }
+
+    @MainActor
+    func testAListOfYourOwnSaysSoAndItsHandsSwitchOffAndOn() {
+        let app = launch("--sheet", "handSets", "--fresh-sets", "--open-set", "thompson-maloney")
+        XCTAssertTrue(item(app, "list-is-the-games").waitForExistence(timeout: 10), "A list the game comes with says it cannot be changed")
+        XCTAssertFalse(item(app, "hand-on-Unique Wonder").exists, "and its hands have no switches")
+        sleep(1)
+        attach(app, "list-of-the-games")
+        app.buttons["copy-set"].tap()
+        XCTAssertTrue(item(app, "list-is-mine").waitForExistence(timeout: 10), "The copy says that it can be changed")
+        sleep(1)
+        attach(app, "list-of-your-own")
+        // Its name is a field to type in.
+        let name = app.textFields["set-name"]
+        name.tap()
+        name.typeText("X")
+        XCTAssertTrue((name.value as? String ?? "").contains("X"), "Found \(name.value as? String ?? "")")
+        // A hand switched off is counted out, and stays where it is.
+        let said = item(app, "hands-said")
+        let first = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH 'hand-on-'")).firstMatch
+        bringIntoReach(app, first)
+        let id = first.identifier
+        XCTAssertEqual(first.value as? String, "1")
+        first.switches.firstMatch.exists ? first.switches.firstMatch.tap() : first.tap()
+        XCTAssertEqual(app.switches[id].value as? String, "0", "The switch goes off")
+        XCTAssertTrue(app.buttons["list-hand-\(id.dropFirst("hand-on-".count))"].exists, "and the hand stays in the list")
+        attach(app, "list-with-a-hand-off")
+        XCTAssertTrue(said.label.lowercased().contains("83 of 84"), "Found \(said.label)")
+        // Every hand at once.
+        let on = app.buttons["all-hands-on"], off = app.buttons["all-hands-off"]
+        reveal(app, off)
+        off.tap()
+        XCTAssertTrue(item(app, "no-hands-on").waitForExistence(timeout: 5), "With every hand off the list says so")
+        on.tap()
+        XCTAssertFalse(on.isEnabled, "With every hand on there is nothing left to switch on")
+        XCTAssertTrue(said.label.lowercased().hasPrefix("84 hands"), "Found \(said.label)")
+        // The hand's own screen has the switch too, and boxes for its name and worth.
+        let hand = app.buttons["list-hand-\(id.dropFirst("hand-on-".count))"]
+        bringIntoReach(app, hand)
+        hand.tap()
+        XCTAssertTrue(app.textFields["hand-name"].waitForExistence(timeout: 10), "Pressing the hand opens it")
+        XCTAssertTrue(app.switches["hand-on"].exists)
+        attach(app, "hand-of-your-own")
+        let worth = item(app, "value-australian")
+        reveal(app, worth)
+        attach(app, "hand-of-your-own-worth")
     }
 
     @MainActor
@@ -1146,6 +1201,7 @@ final class MahjongUITests: XCTestCase {
         reveal(app, asText)
         asText.tap()
         let tiles = item(app, "tiles-text-0")
+        if !tiles.waitForExistence(timeout: 2) { bringIntoReach(app, tiles) }
         XCTAssertTrue(tiles.waitForExistence(timeout: 5), "As text opens the hand's line of text")
         tiles.tap()
         tiles.typeText("pung 1 A, pung 1 B, pung 1 C, E S W N, single wind")

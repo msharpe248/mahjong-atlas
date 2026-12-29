@@ -27,6 +27,16 @@ public struct SetHand: Codable, Hashable, Sendable, Identifiable {
     public var scores: [String: HandValue] = [:]
     /// Anything the set's maker wants said about the hand.
     public var note = ""
+    /// Set only for a hand that is switched off, so that lists saved before there was a
+    /// switch still load, and one with every hand on is the same as it ever was.
+    private var off: Bool?
+
+    /// Whether the hand is played when its list is. One switched off stays in the list, as
+    /// it was, to be switched on again.
+    public var isOn: Bool {
+        get { off != true }
+        set { off = newValue ? nil : true }
+    }
 
     public init(name: String, tiles: [String], play: Play = .concealed, fromTheWall: Bool = false,
                 scores: [String: HandValue] = [:], note: String = "") {
@@ -173,13 +183,24 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
         minimums = all.isEmpty ? nil : all
     }
 
-    /// The rule sets some hand of the set has a score for.
+    /// The rule sets some hand of the set has a score for, whether it is switched on or not.
     public var rules: [RuleSet] {
         RuleSet.allCases.filter { r in hands.contains { $0.scores[r.rawValue] != nil } }
     }
 
-    /// How many of the hands are for these rules.
-    public func count(for rules: RuleSet) -> Int { hands.filter { $0.scores[rules.rawValue] != nil }.count }
+    /// How many of the hands are played under these rules: the ones for them that are on.
+    public func count(for rules: RuleSet) -> Int { hands.filter { $0.isOn && $0.scores[rules.rawValue] != nil }.count }
+
+    /// How many of the hands are for these rules, the ones switched off among them.
+    public func whole(for rules: RuleSet) -> Int { hands.filter { $0.scores[rules.rawValue] != nil }.count }
+
+    /// How many of the hands are switched on.
+    public var countOn: Int { hands.filter(\.isOn).count }
+
+    /// Switches every hand on, or every hand off.
+    public mutating func switchAll(on: Bool) {
+        for i in hands.indices { hands[i].isOn = on }
+    }
 
     /// Puts a copy of a hand straight after it, under a name of its own, and says which hand
     /// the copy is. Many hands of a list are one hand with a part changed, and this is the
@@ -197,6 +218,8 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
             n += 1
         }
         copy.name = name
+        // Made to be changed and played, whatever the hand it came from.
+        copy.isOn = true
         hands.insert(copy, at: at + 1)
         return copy.id
     }
@@ -232,6 +255,7 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
                 out.append(line)
             }
             if !hand.note.isEmpty { out.append("Note: \(HandSet.oneLine(hand.note))") }
+            if !hand.isOn { out.append("Switch: off") }
         }
         return out.joined(separator: "\n") + "\n"
     }
@@ -333,8 +357,15 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
             case "note":
                 guard current != nil else { throw TextProblem(line: number, message: "“Note:” comes after a “Hand:” line.") }
                 current!.note = String(value.prefix(400))
+            case "switch":
+                guard current != nil else { throw TextProblem(line: number, message: "“Switch:” comes after a “Hand:” line.") }
+                switch value.lowercased() {
+                case "on": current!.isOn = true
+                case "off": current!.isOn = false
+                default: throw TextProblem(line: number, message: "“Switch:” is on or off.")
+                }
             default:
-                throw TextProblem(line: number, message: "“\(word)” is not a line this knows. The lines are Name, About, Minimum, Hand, Tiles, Play, Score and Note.")
+                throw TextProblem(line: number, message: "“\(word)” is not a line this knows. The lines are Name, About, Minimum, Hand, Tiles, Play, Score, Note and Switch.")
             }
         }
         try close(lines.count)
@@ -456,7 +487,7 @@ extension HandChoice {
             if ownHandsAfter == at { for hand in own { take(hand, from: "") } }
             guard at < sets.count else { break }
             let set = sets[at]
-            for hand in set.hands {
+            for hand in set.hands where hand.isOn {
                 guard let value = hand.value(for: rules) else { continue }
                 if hand.needsJokers != nil {
                     out.leftOut.append((hand.name, set.name, "It can be made only with jokers, which these rules do not have."))
@@ -752,7 +783,7 @@ extension HandChoice {
             }
             guard at < sets.count else { break }
             let set = sets[at]
-            for hand in set.hands {
+            for hand in set.hands where hand.isOn {
                 guard let value = hand.value(for: .american) else { continue }
                 if names.contains(fold(hand.name)) {
                     leftOut.append((hand.name, set.name, "A hand of this name is in a list above."))

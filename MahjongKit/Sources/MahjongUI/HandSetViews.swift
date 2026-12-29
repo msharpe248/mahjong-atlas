@@ -50,7 +50,7 @@ struct NewGameHands: View {
             HStack(spacing: 10) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(set?.name ?? ownTitle)
-                    Text(set.map { "\($0.count(for: rules)) hands" } ?? (pick.ownOn ? "Played" : "Left out"))
+                    Text(set.map { $0.handsSaid(for: rules) } ?? (pick.ownOn ? "Played" : "Left out"))
                         .font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer()
@@ -78,7 +78,7 @@ struct NewGameHands: View {
             HStack {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(set.name)
-                    Text("\(set.count(for: rules)) hands").font(.footnote).foregroundStyle(.secondary)
+                    Text(set.handsSaid(for: rules)).font(.footnote).foregroundStyle(.secondary)
                 }
                 Spacer()
                 Toggle(set.name, isOn: Binding(get: { false }, set: { _ in
@@ -92,6 +92,18 @@ struct NewGameHands: View {
         }
         NavigationLink("Hand Lists") { HandSetsView() }
             .accessibilityIdentifier("manage-hand-sets")
+    }
+}
+
+extension HandSet {
+    /// How many hands the list brings to a game, and of how many where some are switched off.
+    func handsSaid(for rules: RuleSet) -> String { HandSet.said(count(for: rules), of: whole(for: rules)) }
+
+    /// How many hands the list has, and how many are on where some are not.
+    var handsSaid: String { HandSet.said(countOn, of: hands.count) }
+
+    private static func said(_ on: Int, of all: Int) -> String {
+        on == all ? "\(all) hand\(all == 1 ? "" : "s")" : "\(on) of \(all) hands on"
     }
 }
 
@@ -167,6 +179,8 @@ struct HandSetsView: View {
 
 /// A row that opens another screen when pressed, with the arrow such a row has.
 private struct RowLink<Label: View>: View {
+    /// A pencil in place of the arrow, where what opens can be changed.
+    var edits = false
     var action: () -> Void
     @ViewBuilder var label: Label
 
@@ -175,9 +189,9 @@ private struct RowLink<Label: View>: View {
             HStack(spacing: 8) {
                 label
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: "chevron.right")
-                    .font(.footnote.weight(.semibold))
-                    .foregroundStyle(.tertiary)
+                Image(systemName: edits ? "pencil" : "chevron.right")
+                    .font(edits ? .body : .footnote.weight(.semibold))
+                    .foregroundStyle(edits ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
                     .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
@@ -193,7 +207,7 @@ private struct HandSetRow: View {
         VStack(alignment: .leading, spacing: 2) {
             Text(set.name)
             let games = set.rules.map(\.title).joined(separator: ", ")
-            Text("\(set.hands.count) hand\(set.hands.count == 1 ? "" : "s")" + (games.isEmpty ? "" : " · \(games)"))
+            Text(set.handsSaid + (games.isEmpty ? "" : " · \(games)"))
                 .font(.footnote).foregroundStyle(.secondary)
         }
     }
@@ -291,14 +305,17 @@ struct HandSetDetailView: View {
     /// What the list suggests a hand be worth before it may go out, for each of the games
     /// that take such a minimum and that the list has hands for.
     @ViewBuilder private func minimums(_ set: HandSet, mine: Bool) -> some View {
-        let takers = RuleSet.allCases.filter { $0.takesTableMinimum && set.count(for: $0) > 0 && (mine || set.minimum(for: $0) != nil) }
+        let takers = RuleSet.allCases.filter { $0.takesTableMinimum && set.whole(for: $0) > 0 && (mine || set.minimum(for: $0) != nil) }
         if !takers.isEmpty {
             Section {
                 ForEach(takers) { rules in
                     if mine {
                         LabeledContent(rules.title) {
-                            TextField("None", text: Binding(get: { set.minimum(for: rules).map(String.init) ?? "" },
-                                                            set: { text in change(set) { $0.setMinimum(Int(text.filter(\.isNumber).prefix(6)), for: rules) } }))
+                            TextField("Suggested minimum, \(rules.title)", text: Binding(get: { set.minimum(for: rules).map(String.init) ?? "" },
+                                                                                             set: { text in change(set) { $0.setMinimum(Int(text.filter(\.isNumber).prefix(6)), for: rules) } }),
+                                      prompt: Text("None"))
+                                .labelsHidden()
+                                .textFieldStyle(.roundedBorder)
                                 .multilineTextAlignment(.trailing)
                                 .frame(maxWidth: 110)
                                 #if os(iOS)
@@ -321,22 +338,83 @@ struct HandSetDetailView: View {
         }
     }
 
+    /// Makes a copy of the list and opens it.
+    private func copyButton(_ set: HandSet, mine: Bool) -> some View {
+        Button {
+            let made = app.handSets.copy(set)
+            opened = nil
+            copiedTo = made.id
+        } label: {
+            Label(mine ? "Duplicate This List" : "Copy to My Lists", systemImage: "plus.square.on.square")
+        }
+        .accessibilityIdentifier("copy-set")
+    }
+
     @ViewBuilder private func content(_ set: HandSet) -> some View {
         let mine = !set.isBuiltIn
         Form {
             Section {
                 if mine {
-                    TextField("Name", text: Binding(get: { set.name }, set: { name in change(set) { $0.name = name } }))
-                        .accessibilityIdentifier("set-name")
-                    TextField("About this list", text: Binding(get: { set.about }, set: { about in change(set) { $0.about = about } }), axis: .vertical)
+                    ListStanding(title: "Your list, to change as you like", icon: "pencil.circle.fill",
+                                 text: "Type over its name here. Press a hand to change its name, its tiles or what it scores. Changes are kept as you make them.")
+                        .accessibilityIdentifier("list-is-mine")
+                    LabeledField("Name") {
+                        TextField("Name", text: Binding(get: { set.name }, set: { name in change(set) { $0.name = name } }))
+                            .accessibilityIdentifier("set-name")
+                    }
+                    LabeledField("About this list") {
+                        TextField("About this list", text: Binding(get: { set.about }, set: { about in change(set) { $0.about = about } }),
+                                  prompt: Text("Whose hands they are, or what they are for"), axis: .vertical)
+                            .accessibilityIdentifier("set-about")
+                    }
                 } else {
                     Text(set.about).font(.subheadline)
+                    ListStanding(title: "This list comes with the game", icon: "lock.fill",
+                                 text: "It is here to read and cannot be changed. A copy in My Lists is yours: rename it, change its hands and scores, or switch hands off.")
+                        .accessibilityIdentifier("list-is-the-games")
+                    copyButton(set, mine: false)
                 }
             }
             minimums(set, mine: mine)
             Section {
+                if mine && set.hands.count > 1 {
+                    HStack {
+                        Text("Switch every hand").foregroundStyle(.secondary)
+                        Spacer()
+                        Button("On") { change(set) { $0.switchAll(on: true) } }
+                            .disabled(set.countOn == set.hands.count)
+                            .accessibilityLabel("Switch every hand on")
+                            .accessibilityIdentifier("all-hands-on")
+                        Button("Off") { change(set) { $0.switchAll(on: false) } }
+                            .disabled(set.countOn == 0)
+                            .accessibilityLabel("Switch every hand off")
+                            .accessibilityIdentifier("all-hands-off")
+                    }
+                    .buttonStyle(.bordered)
+                }
+                if mine && !set.hands.isEmpty && set.countOn == 0 {
+                    Label("Every hand is off, so New Game does not offer this list.", systemImage: "exclamationmark.triangle")
+                        .font(.footnote).foregroundStyle(.orange)
+                        .accessibilityIdentifier("no-hands-on")
+                }
                 ForEach(set.hands) { hand in
-                    RowLink { opened = hand.id } label: { SetHandRow(hand: hand) }
+                    HStack(spacing: 12) {
+                        RowLink(edits: mine) { opened = hand.id } label: {
+                            SetHandRow(hand: hand).opacity(hand.isOn ? 1 : 0.4)
+                        }
+                        .accessibilityIdentifier("list-hand-\(hand.name)")
+                        if mine {
+                            Toggle("Play \(hand.name.isEmpty ? "this hand" : hand.name)", isOn: Binding(get: { hand.isOn }, set: { on in
+                                change(set) { list in
+                                    guard let at = list.hands.firstIndex(where: { $0.id == hand.id }) else { return }
+                                    list.hands[at].isOn = on
+                                }
+                            }))
+                            .labelsHidden()
+                            .toggleStyle(.switch)
+                            .accessibilityIdentifier("hand-on-\(hand.name)")
+                        }
+                    }
                         .contextMenu {
                             if mine {
                                 let at = set.hands.firstIndex { $0.id == hand.id } ?? 0
@@ -350,7 +428,6 @@ struct HandSetDetailView: View {
                                 Button("Delete Hand", role: .destructive) { change(set) { $0.hands.removeAll { $0.id == hand.id } } }
                             }
                         }
-                        .accessibilityIdentifier("list-hand-\(hand.name)")
                 }
                 .onDelete(perform: mine ? { offsets in change(set) { $0.hands.remove(atOffsets: offsets) } } : nil)
                 .onMove(perform: mine ? { from, to in change(set) { $0.hands.move(fromOffsets: from, toOffset: to) } } : nil)
@@ -363,10 +440,11 @@ struct HandSetDetailView: View {
                     .accessibilityIdentifier("add-hand")
                 }
             } header: {
-                Text("\(set.hands.count) hand\(set.hands.count == 1 ? "" : "s")")
+                Text(set.handsSaid)
+                    .accessibilityIdentifier("hands-said")
             } footer: {
                 if mine && set.hands.count > 1 {
-                    Text("Each hand is shown with an example in tiles: one of the hands that would make it. Open a hand to change it, duplicate it or delete it; press and hold one, or right-click it on a Mac, to move it, duplicate it or delete it. The order here is the order on the sheet. It also settles which of two hands in this list a finished hand is counted as, when both are worth the same.")
+                    Text("Each hand is shown with an example in tiles: one of the hands that would make it. A hand's switch leaves it out of new games and keeps it in the list, to be switched on again. Open a hand to change it, duplicate it or delete it; press and hold one, or right-click it on a Mac, to move it, duplicate it or delete it. The order here is the order on the sheet. It also settles which of two hands in this list a finished hand is counted as, when both are worth the same.")
                 } else if !set.hands.isEmpty {
                     Text("Each hand is shown with an example in tiles: one of the hands that would make it. Press a hand for more examples and its parts.")
                 }
@@ -380,15 +458,8 @@ struct HandSetDetailView: View {
                     Label(copied ? "Copied" : "Copy as Text", systemImage: copied ? "checkmark" : "doc.on.doc")
                 }
                 .accessibilityIdentifier("copy-set-text")
-                Button {
-                    let made = app.handSets.copy(set)
-                    opened = nil
-                    copiedTo = made.id
-                } label: {
-                    Label(mine ? "Duplicate" : "Copy to My Lists", systemImage: "plus.square.on.square")
-                }
-                .accessibilityIdentifier("copy-set")
                 if mine {
+                    copyButton(set, mine: true)
                     Button(role: .destructive) { deleting = true } label: { Label("Delete This List", systemImage: "trash") }
                 }
             } footer: {
@@ -398,6 +469,11 @@ struct HandSetDetailView: View {
         .formStyle(.grouped)
         .scrollDismissesKeyboard(.immediately)
         .navigationTitle(set.name)
+        #if os(iOS)
+        // The large title has no room for the end of a long name, which is all that tells a
+        // copy from the list it was made from.
+        .navigationBarTitleDisplayMode(mine ? .inline : .automatic)
+        #endif
         .navigationDestination(item: $opened) { HandEditorView(setID: id, opened: $0) }
         .navigationDestination(item: $copiedTo) { HandSetDetailView(id: $0) }
         .onAppear {
@@ -417,6 +493,46 @@ struct HandSetDetailView: View {
     }
 
     @State private var copiedTo: String?
+}
+
+/// Whether a list can be changed, said at the head of it.
+private struct ListStanding: View {
+    var title: String
+    var icon: String
+    var text: String
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 10) {
+            Image(systemName: icon).foregroundStyle(.tint).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.subheadline.weight(.semibold))
+                Text(text).font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+/// A field to type in, in a box of its own under what it is called, so that text already in
+/// it is plainly text that can be changed.
+struct LabeledField<Field: View>: View {
+    var title: String
+    @ViewBuilder var field: Field
+
+    init(_ title: String, @ViewBuilder field: () -> Field) {
+        self.title = title
+        self.field = field()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
+            field
+                .labelsHidden()
+                .textFieldStyle(.roundedBorder)
+        }
+    }
 }
 
 private struct SetHandRow: View {
