@@ -411,6 +411,9 @@ struct HandSetDetailView: View {
                         .accessibilityIdentifier("list-hand-\(hand.name)")
                         // The hand's own screen has the switch. These are the short way to it,
                         // for going down the list switching several.
+                        // Not on a Mac: there a row with swipe actions, under a hand that has been
+                        // opened, has SwiftUI lay the window out again without end.
+                        #if os(iOS)
                         .swipeActions(edge: .leading) {
                             if mine { switchButton(hand, in: set).tint(hand.isOn ? .orange : .green) }
                         }
@@ -420,6 +423,7 @@ struct HandSetDetailView: View {
                                 Button("Delete", role: .destructive) { change(set) { $0.hands.removeAll { $0.id == hand.id } } }
                             }
                         }
+                        #endif
                         .contextMenu {
                             if mine {
                                 switchButton(hand, in: set)

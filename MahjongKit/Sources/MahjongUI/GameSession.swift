@@ -1377,12 +1377,15 @@ public final class AppModel {
     var sheetWish: SheetWish?
     public private(set) var hasSavedMatch: Bool
 
-    public init() {
+    public convenience init() { self.init(handSets: nil) }
+
+    /// With a library of hand lists of a test's own, or the player's where none is given.
+    init(handSets given: HandSetLibrary?) {
         settings = AppSettings()
         themes = ThemeStore()
         // A demo, or a test that asks for it, starts with no sets of the player's and saves none.
         let args = ProcessInfo.processInfo.arguments
-        handSets = HandSetLibrary(saves: !args.contains("--demo") && !args.contains("--fresh-sets"))
+        handSets = given ?? HandSetLibrary(saves: !args.contains("--demo") && !args.contains("--fresh-sets") && !args.contains("--sample-set"))
         hasSavedMatch = MatchStore.load().map { !$0.isOver } ?? false
         applyLaunchOptions(ProcessInfo.processInfo.arguments)
     }

@@ -55,7 +55,7 @@ demo, highest first, with `own` for the game's own hands (left out if it is not 
 list is `thompson-maloney`), `--values <n>` scores an Australian demo's hands at their own values
 with `n` for a hand that has none, `--minimum <n>` sets what a hand must be worth to go out in a
 British, Australian (with `--values`) or American demo, `--fresh-sets` starts with no lists of the player's own and saves
-none (a `--demo` does the same), `--sample-set` adds a small one (`sample-set`), and with
+none (a `--demo` does the same), `--sample-set` adds a small one (`sample-set`) and saves none either, and with
 `--sheet handSets`, `--open-set <id>|sample` opens a list (`australian-sheet` and `american-card`
 are the games' own), `--open-hand <n>` its nth hand, and `--open-part <n>|<kind>` the nth part of
 that hand or a new part of a kind (`pung`, `chow`, `listed`, …).
