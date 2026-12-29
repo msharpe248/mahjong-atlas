@@ -88,6 +88,11 @@ public struct HandPattern: Sendable, Hashable {
         /// Nil is every suit.
         public var suit: SuitRef?
         public var numbers: [Int]
+
+        public init(suit: SuitRef?, numbers: [Int]) {
+            self.suit = suit
+            self.numbers = numbers
+        }
     }
 
     public init(items: [Item] = []) { self.items = items }
@@ -531,6 +536,10 @@ public struct HandPattern: Sendable, Hashable {
         }
         return seen.sorted()
     }
+
+    /// The suit letters (0, 1, 2 for A, B, C) and the number letters (for x, y, z) the hand
+    /// uses, for offering what each may be kept to.
+    public var lettersUsed: (suits: [Int], numbers: [Int]) { (suitLetters, numberLetters) }
 
     private var numberLetters: [Int] {
         var seen = Set<Int>()

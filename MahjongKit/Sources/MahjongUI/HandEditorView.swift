@@ -7,7 +7,14 @@ import MahjongCore
 struct HandEditorView: View {
     @Environment(AppModel.self) private var app
     var setID: String
-    var handID: UUID
+    /// The hand the screen was opened on.
+    var opened: UUID
+    /// The copy just made of it, which the screen then shows.
+    @State private var copy: UUID?
+    private var handID: UUID { copy ?? opened }
+    /// A suit just chosen to be kept to some numbers, before any number has been taken away:
+    /// which way of making the hand, and which suit (nil for every suit).
+    @State private var limiting: (way: Int, suit: HandPattern.SuitRef?)?
     /// Which example of the hand is showing, for each way of making it.
     @State private var seed: UInt64 = 1
     @State private var editing: PartTarget?
@@ -16,6 +23,8 @@ struct HandEditorView: View {
 
     /// Which ways of making the hand have their text showing.
     @State private var textShown: Set<Int> = []
+    /// Which ways of making the hand have their limits showing. One that has a limit always does.
+    @State private var limitsShown: Set<Int> = []
     @Environment(\.horizontalSizeClass) private var sizeClass
 
     /// A part being added to, or changed in, one way of making the hand.
@@ -98,8 +107,22 @@ struct HandEditorView: View {
                     .labelsHidden()
             }
             Section {
+                Button {
+                    guard var set = app.handSets.set(setID), let made = set.duplicate(handID) else { return }
+                    app.handSets.save(set)
+                    limiting = nil
+                    textShown = []
+                    limitsShown = []
+                    copy = made
+                } label: {
+                    Label("Duplicate This Hand", systemImage: "plus.square.on.square")
+                }
+                .disabled(hand.isUntouched)
+                .accessibilityIdentifier("duplicate-hand")
                 Button(role: .destructive) { deleting = true } label: { Label("Delete This Hand", systemImage: "trash") }
                     .accessibilityIdentifier("delete-hand")
+            } footer: {
+                Text("Duplicate makes a copy just below this hand in the list and opens it, ready to be changed: the quick way to make a hand that differs from this one by a part.")
             }
         }
         .formStyle(.grouped)
@@ -238,6 +261,7 @@ struct HandEditorView: View {
                     }
                 }
                 .alignmentGuide(.listRowSeparatorLeading) { $0[.leading] }
+                if !pattern.items.isEmpty { limits(pattern, way: way, tile: tile) }
                 if !pattern.items.isEmpty {
                     VStack(alignment: .leading, spacing: 6) {
                         HStack {
@@ -285,6 +309,137 @@ struct HandEditorView: View {
             }
         } header: {
             Text(hand.tiles.count > 1 ? "Tiles, way \(way + 1)" : "Tiles")
+        }
+    }
+
+    // MARK: Keeping the hand to some tiles
+
+    /// What a suit is called where the hand is kept to some of its numbers.
+    private static func scope(_ suit: HandPattern.SuitRef?) -> String {
+        switch suit {
+        case nil: "Every suit"
+        case .named(let n)?: ["Characters", "Dots", "Bamboo"][min(max(n, 0), 2)]
+        case .letter(let v)?: ["Suit A", "Suit B", "Suit C"][min(max(v, 0), 2)]
+        }
+    }
+
+    private static func key(_ suit: HandPattern.SuitRef?) -> String {
+        switch suit {
+        case nil: "every"
+        case .named(let n)?: ["characters", "dots", "bamboo"][min(max(n, 0), 2)]
+        case .letter(let v)?: ["a", "b", "c"][min(max(v, 0), 2)]
+        }
+    }
+
+    /// Changes one way of making the hand, as the hand language reads it.
+    private func rewrite(_ way: Int, _ body: (inout HandPattern) -> Void) {
+        change { h in
+            guard h.tiles.indices.contains(way), var p = try? HandPattern(h.tiles[way]) else { return }
+            body(&p)
+            h.tiles[way] = p.items.isEmpty ? "" : p.text
+        }
+    }
+
+    /// A row of the nine numbers to press on and off. All nine on is no limit at all.
+    private func numberRow(_ title: String, id: String, suit: HandPattern.SuitRef?, allowed: Set<Int>, tile: CGFloat,
+                           set: @escaping (Set<Int>) -> Void) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title).font(.footnote)
+            FlowRow(spacing: 2) {
+                ForEach(1...9, id: \.self) { n in
+                    PickTile(glyph: PatternGlyphs.tile(.number(n), suit), width: tile, style: app.tileStyle, on: allowed.contains(n)) {
+                        var next = allowed
+                        if next.contains(n) { next.remove(n) } else { next.insert(n) }
+                        // Something has to be left for the hand to be made of.
+                        if !next.isEmpty { set(next) }
+                    }
+                    .accessibilityLabel("\(n)")
+                    .accessibilityIdentifier("\(id)-\(n)")
+                }
+            }
+            FlowRow(spacing: 6) {
+                ForEach([("All", Set(1...9)), ("2 to 8", Set(2...8)), ("Odd", Set([1, 3, 5, 7, 9])), ("Even", Set([2, 4, 6, 8]))], id: \.0) { name, numbers in
+                    Chip(title: name, selected: allowed == numbers) { set(numbers) }
+                        .accessibilityIdentifier("\(id)-\(name.lowercased().replacingOccurrences(of: " ", with: "-"))")
+                }
+            }
+        }
+    }
+
+    /// The limits on one way of making the hand, set by pressing: which numbers of a suit the
+    /// hand may hold anywhere in it, and, where parts share a number or a suit of the
+    /// player's choosing, which numbers and suits those may be.
+    @ViewBuilder private func limits(_ pattern: HandPattern, way: Int, tile: CGFloat) -> some View {
+        let used = pattern.lettersUsed
+        let isPending = limiting?.way == way
+        let pending: HandPattern.SuitRef? = isPending ? limiting.flatMap { $0.suit } : nil
+        // The suits already kept to some numbers, and the one just chosen to be.
+        let kept: [HandPattern.SuitRef?] = pattern.tileLimits.map(\.suit)
+            + (isPending && !pattern.tileLimits.contains { $0.suit == pending } ? [pending] : [])
+        let open: [HandPattern.SuitRef?] = ([nil, .named(0), .named(1), .named(2)] + used.suits.map { HandPattern.SuitRef.letter($0) })
+            .filter { !kept.contains($0) }
+        let limited = !pattern.tileLimits.isEmpty || !pattern.numberLimits.isEmpty || !pattern.suitLimits.isEmpty || isPending
+        DisclosureGroup(isExpanded: Binding(get: { limited || limitsShown.contains(way) },
+                                            set: { on in if on { limitsShown.insert(way) } else { limitsShown.remove(way) } })) {
+          VStack(alignment: .leading, spacing: 10) {
+            ForEach(used.numbers, id: \.self) { v in
+                numberRow("\(["The shared number", "The second shared number", "The third shared number"][min(v, 2)]) may be",
+                          id: "limit-\(way)-number-\(v)", suit: nil, allowed: Set(pattern.numberLimits[v] ?? Array(1...9)), tile: tile) { numbers in
+                    rewrite(way) { $0.numberLimits[v] = numbers.count == 9 ? nil : numbers.sorted() }
+                }
+            }
+            ForEach(used.suits, id: \.self) { v in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("\(["Suit A", "Suit B", "Suit C"][min(v, 2)]) may be").font(.footnote)
+                    FlowRow(spacing: 6) {
+                        let allowed = Set(pattern.suitLimits[v] ?? [0, 1, 2])
+                        ForEach(0..<3, id: \.self) { s in
+                            Chip(title: ["Characters", "Dots", "Bamboo"][s], selected: allowed.contains(s),
+                                 dot: TileGlyph.Tint(HandPattern.SuitRef.named(s)).color(app.tileStyle)) {
+                                var next = allowed
+                                if next.contains(s) { next.remove(s) } else { next.insert(s) }
+                                guard !next.isEmpty else { return }
+                                rewrite(way) { $0.suitLimits[v] = next.count == 3 ? nil : next.sorted() }
+                            }
+                            .accessibilityIdentifier("limit-\(way)-suit-\(v)-\(s)")
+                        }
+                    }
+                }
+            }
+            ForEach(Array(kept.enumerated()), id: \.offset) { _, suit in
+                let allowed = Set(pattern.tileLimits.first { $0.suit == suit }?.numbers ?? Array(1...9))
+                numberRow("\(Self.scope(suit)): the hand may hold only", id: "limit-\(way)-\(Self.key(suit))", suit: suit, allowed: allowed, tile: tile) { numbers in
+                    // Once it is written into the hand, or given up, it is no longer waiting.
+                    if isPending, pending == suit { limiting = nil }
+                    rewrite(way) { p in
+                        p.tileLimits.removeAll { $0.suit == suit }
+                        if numbers.count < 9 { p.tileLimits.append(HandPattern.TileLimit(suit: suit, numbers: numbers.sorted())) }
+                    }
+                }
+            }
+            if !open.isEmpty {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text("Keep a suit to some of its numbers").font(.footnote)
+                    FlowRow(spacing: 6) {
+                        ForEach(Array(open.enumerated()), id: \.offset) { _, suit in
+                            Chip(title: Self.scope(suit), selected: false, dot: suit.map { TileGlyph.Tint($0).color(app.tileStyle) }) {
+                                limiting = (way, suit)
+                            }
+                            .accessibilityIdentifier("limit-\(way)-add-\(Self.key(suit))")
+                        }
+                    }
+                }
+            }
+            Text(kept.isEmpty && used.numbers.isEmpty && used.suits.isEmpty
+                 ? "For a hand that may hold only some numbers of a suit wherever they fall: only the green Bamboos, say, or nothing above a 4."
+                 : "Press a number or a suit to take it away or put it back. With all of them on there is no limit.")
+                .font(.caption).foregroundStyle(.tertiary)
+                .fixedSize(horizontal: false, vertical: true)
+          }
+          .frame(maxWidth: .infinity, alignment: .leading)
+        } label: {
+            Text(limited ? "Only some tiles: limited" : "Only some tiles").font(.footnote).foregroundStyle(.secondary)
+                .accessibilityIdentifier("limits-\(way)")
         }
     }
 

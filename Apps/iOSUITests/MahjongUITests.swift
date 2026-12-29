@@ -1023,8 +1023,21 @@ final class MahjongUITests: XCTestCase {
             let to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: up ? 0.24 : 0.46))
             from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
-        for _ in 0..<30 {
-            guard element.exists, !element.frame.isEmpty else { drag(up: true); continue }
+        for attempt in 0..<44 {
+            // An element not there yet is looked for further down first, and then back up:
+            // a long form lets go of rows that have been scrolled past.
+            guard element.exists, !element.frame.isEmpty else {
+                if attempt < 14 {
+                    drag(up: true)
+                } else {
+                    // Back up the form, by a drag in the middle of it: clear of the bar at its
+                    // head, which on a sheet does not scroll what is under it.
+                    let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+                    let to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+                    from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+                }
+                continue
+            }
             if element.frame.maxY > frame.maxY - 170 { drag(up: true) }
             else if element.frame.minY < frame.minY + top { drag(up: false) }
             else { return }
@@ -1205,6 +1218,59 @@ final class MahjongUITests: XCTestCase {
     }
 
     @MainActor
+    func testAHandIsKeptToSomeTilesAndDuplicatedByPressing() {
+        let app = launch("--sheet", "handSets", "--fresh-sets", "--sample-set", "--open-set", "sample", "--open-hand", "1")
+        let name = app.textFields["hand-name"]
+        XCTAssertTrue(name.waitForExistence(timeout: 10), "The sample list's second hand should open")
+        XCTAssertEqual(name.value as? String, "Dragon's Tail")
+        // Keep the hand to the even Bamboos: chosen from a menu, then pressed.
+        let limits = item(app, "limits-0")
+        reveal(app, limits)
+        XCTAssertTrue(limits.exists, "A hand offers to be kept to some tiles")
+        limits.tap()
+        let bamboo = item(app, "limit-0-add-bamboo")
+        reveal(app, bamboo)
+        XCTAssertTrue(bamboo.waitForExistence(timeout: 5), "with a suit to choose")
+        bamboo.tap()
+        let even = item(app, "limit-0-bamboo-even")
+        reveal(app, even)
+        XCTAssertTrue(even.waitForExistence(timeout: 5), "The nine numbers of the suit are there to press")
+        even.tap()
+        attach(app, "hand-limit")
+        // It is written into the hand's text, and the hand can still be played.
+        let asText = item(app, "as-text-0")
+        reveal(app, asText)
+        asText.tap()
+        let text = item(app, "tiles-text-0")
+        XCTAssertTrue(text.waitForExistence(timeout: 5))
+        XCTAssertTrue((text.value as? String ?? "").contains("bamboo 2 4 6 8"), "Found \(text.value as? String ?? "")")
+        // Taking a number away is one press.
+        let eight = item(app, "limit-0-bamboo-8")
+        reveal(app, eight)
+        eight.tap()
+        reveal(app, text)
+        XCTAssertTrue((text.value as? String ?? "").contains("bamboo 2 4 6"), "Found \(text.value as? String ?? "")")
+        XCTAssertFalse((text.value as? String ?? "").contains("bamboo 2 4 6 8"))
+        // The suit the run is in is of the player's choosing, and can be kept to some suits.
+        let noDots = item(app, "limit-0-suit-0-1")
+        reveal(app, noDots)
+        XCTAssertTrue(noDots.exists, "A hand that uses Suit A says which suits it may be")
+        // A copy, opened ready to change.
+        let duplicate = item(app, "duplicate-hand")
+        reveal(app, duplicate)
+        duplicate.tap()
+        for _ in 0..<6 where !name.exists || !name.isHittable { app.swipeDown() }
+        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertEqual(name.value as? String, "Dragon's Tail copy", "The copy opens under a name of its own")
+        attach(app, "hand-duplicated")
+        back(app)
+        let copied = item(app, "list-hand-Dragon's Tail copy")
+        for _ in 0..<4 where !copied.exists { app.swipeUp(velocity: .slow) }
+        XCTAssertTrue(copied.waitForExistence(timeout: 10), "The copy is in the list")
+        XCTAssertTrue(item(app, "list-hand-Dragon's Tail").exists, "Beside the hand it was made from")
+    }
+
+    @MainActor
     func testAHandIsBuiltByPressingParts() {
         let app = launch("--sheet", "handSets", "--fresh-sets")
         XCTAssertTrue(app.staticTexts["Thompson & Maloney"].waitForExistence(timeout: 10), "Hand Lists should open")
@@ -1256,12 +1322,12 @@ final class MahjongUITests: XCTestCase {
             reveal(app, control, top: Self.underThePart)
             control.tap()
         }
-        XCTAssertTrue(item(app, "listed-2").exists, "Three tiles are in the row")
+        // The row is at the head of the sheet, above the tiles there are to add.
+        let last = item(app, "listed-2")
+        for _ in 0..<3 where !last.exists { app.swipeDown() }
+        XCTAssertTrue(last.waitForExistence(timeout: 5), "Three tiles are in the row")
         attach(app, "picking-tiles")
         // Pressing a tile in the row takes it away.
-        let last = item(app, "listed-2")
-        // The row is at the head of the sheet, above the tiles there are to add.
-        for _ in 0..<3 { app.swipeDown() }
         reveal(app, last, top: Self.underThePart)
         last.tap()
         XCTAssertFalse(item(app, "listed-2").exists, "Pressing a tile in the row takes it away")
@@ -1508,9 +1574,16 @@ final class MahjongUITests: XCTestCase {
             reveal(app, row)
             row.switches.firstMatch.exists ? row.switches.firstMatch.tap() : row.tap()
         }
-        // The note is back up the form, above the lists.
-        let note = item(app, "table-minimum-note")
-        for _ in 0..<8 where !note.exists || note.frame.minY < 120 { app.swipeDown(velocity: .slow) }
+        // The picker is back up the form, above the lists.
+        let picker = item(app, "table-minimum")
+        let window = app.windows.firstMatch
+        // Clear of the bar at the head of the sheet, which on an iPad is some way down the screen.
+        let bar = app.buttons["Cancel"].exists ? app.buttons["Cancel"].frame.maxY + 24 : 120
+        for _ in 0..<16 where !picker.exists || picker.frame.minY < bar {
+            let from = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.42))
+            let to = window.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.70))
+            from.press(forDuration: 0.05, thenDragTo: to, withVelocity: .slow, thenHoldForDuration: 0.1)
+        }
         // An amount left from an earlier game comes back with the lists; start from none.
         choose(app, "table-minimum", "No minimum")
         XCTAssertTrue(minimumNote(app, says: "suggests 1,000"), "A list's suggestion is said before anything is chosen")

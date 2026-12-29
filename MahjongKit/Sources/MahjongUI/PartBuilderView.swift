@@ -12,6 +12,11 @@ struct PartEditorView: View {
     @State private var choice: TileChoice?
     /// The suit numbered tiles are added in, for a part that lists its tiles.
     @State private var addSuit = TileChoice.Suit.a
+    /// A tile of a number shared with other parts, about to be added to a part that lists
+    /// its tiles: which shared number, and how far above it.
+    @State private var sharedNumber = 0
+    @State private var sharedPlus = 0
+    @State private var sharedShown = false
     var isNew: Bool
     var done: (HandPattern.Item?) -> Void
 
@@ -292,20 +297,22 @@ struct PartEditorView: View {
                     }
                 })) {
                     Text("No").tag(-1)
-                    Text("Yes: number x").tag(0)
-                    Text("Yes: number y").tag(1)
-                    Text("Yes: number z").tag(2)
+                    Text("Yes: the shared number").tag(0)
+                    Text("Yes: a second shared number").tag(1)
+                    Text("Yes: a third shared number").tag(2)
                 }
                 .accessibilityIdentifier("part-linked")
                 if c.linked != nil {
-                    Stepper("Then add \(c.plus) to it", value: Binding(get: { c.plus }, set: { p in change { $0.plus = p } }), in: 0...8)
+                    Stepper(c.plus == 0 ? "The shared number itself" : "\(c.plus) higher than the shared number",
+                            value: Binding(get: { c.plus }, set: { p in change { $0.plus = p } }), in: 0...8)
+                        .accessibilityIdentifier("part-linked-plus")
                 }
             }
         } header: {
             Text("Numbered tiles")
         } footer: {
             if c.linked != nil {
-                Text("Parts that share a letter have the same number: pungs of x in suits A, B and C are the same number in all three.")
+                Text("A shared number is not fixed, but it is the same wherever the hand uses it: pungs of it in Suits A, B and C are the same number in all three. The pictures mark it x (a second one y, a third z). Under the hand's parts you can say which numbers it may be.")
             } else if c.suit == .a || c.suit == .b || c.suit == .c {
                 Text("A, B and C are suits of the player's choosing. They differ from each other, and each is the same suit wherever its letter is used in the hand.")
             } else if c.hasNumbers && c.suit == .any {
@@ -442,6 +449,17 @@ struct PartEditorView: View {
         }
     }
 
+    /// Adds a tile of a number shared with other parts, in the suit chosen.
+    private func addShared() {
+        guard let suit = addSuit.ref else { return }
+        let rank = HandPattern.Rank.letter(sharedNumber, plus: sharedPlus)
+        if case .suited(let had, let s)? = draft.terms.last, s == suit {
+            draft.terms[draft.terms.count - 1] = .suited(had + [rank], suit)
+        } else {
+            draft.terms.append(.suited([rank], suit))
+        }
+    }
+
     @ViewBuilder private var listed: some View {
         let tiles = listedTiles
         Section {
@@ -487,6 +505,32 @@ struct PartEditorView: View {
         } footer: {
             if addSuit == .a || addSuit == .b || addSuit == .c {
                 Text("A, B and C are suits of the player's choosing. They differ from each other, and each is the same suit wherever its letter is used in the hand.")
+            }
+        }
+        Section {
+            // Folded away: most hands have no use for it.
+            DisclosureGroup(isExpanded: $sharedShown) {
+                Picker("Which number", selection: $sharedNumber) {
+                    Text("The shared number").tag(0)
+                    Text("A second shared number").tag(1)
+                    Text("A third shared number").tag(2)
+                }
+                .accessibilityIdentifier("shared-number")
+                Stepper(sharedPlus == 0 ? "The number itself" : "\(sharedPlus) higher than it", value: $sharedPlus, in: 0...8)
+                    .accessibilityIdentifier("shared-plus")
+                Button { addShared() } label: {
+                    HStack(spacing: 8) {
+                        GlyphTile(glyph: PatternGlyphs.tile(.letter(sharedNumber, plus: sharedPlus), addSuit.ref), width: Self.tile, style: app.tileStyle)
+                        Text("Add This Tile")
+                    }
+                }
+                .buttonStyle(.borderless)
+                .accessibilityIdentifier("add-shared")
+                Text("For a tile whose number is not fixed but has to match other tiles of the hand: the same number in each suit, say, or a number with the one two above it. It goes in the suit chosen above, and the pictures mark it x (a second shared number y, a third z).")
+                    .font(.footnote).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } label: {
+                Text("A tile of a shared number").accessibilityIdentifier("shared-show")
             }
         }
         Section {

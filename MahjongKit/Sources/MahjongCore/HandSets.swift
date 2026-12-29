@@ -181,6 +181,26 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
     /// How many of the hands are for these rules.
     public func count(for rules: RuleSet) -> Int { hands.filter { $0.scores[rules.rawValue] != nil }.count }
 
+    /// Puts a copy of a hand straight after it, under a name of its own, and says which hand
+    /// the copy is. Many hands of a list are one hand with a part changed, and this is the
+    /// quick way to make the next.
+    @discardableResult
+    public mutating func duplicate(_ id: UUID) -> UUID? {
+        guard let at = hands.firstIndex(where: { $0.id == id }), hands.count < HandSet.mostHands else { return nil }
+        var copy = hands[at]
+        copy.id = UUID()
+        let base = copy.name.isEmpty ? "Hand" : copy.name
+        var name = "\(base) copy"
+        var n = 2
+        while hands.contains(where: { $0.name == name }) {
+            name = "\(base) copy \(n)"
+            n += 1
+        }
+        copy.name = name
+        hands.insert(copy, at: at + 1)
+        return copy.id
+    }
+
     // MARK: As text
 
     static let heading = "Mahjong Atlas hand list"

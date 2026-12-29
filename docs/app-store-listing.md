@@ -83,7 +83,7 @@ page should go on saying eleven.
 > • And with one club's house rules to go on top of it: the U3A Social House Rules, where the winner scores the hand, nobody pays, and an ordinary hand has a value of its own.
 > • And with Australian Scoring Games: 245 hands as Australian clubs and tournaments play them, each with its value, to play from by itself.
 > • Every hand is shown with an example in tiles, so you can see what it looks like.
-> • Make your own. Build a hand out of parts by pressing pictures of tiles, or type it, and see it in tiles as you go. A hand that cannot be made says so.
+> • Make your own. Build a hand out of parts by pressing pictures of tiles, or type it, and see it in tiles as you go. Keep a hand to some tiles of a suit, such as only the green Bamboos, and duplicate a hand to make the next one from it. A hand that cannot be made says so.
 > • Copy the Australian sheet or the American card and change it: take hands off, add your own, and play from your version.
 > • Pass a list on as text: copy it, send it, and whoever has the game pastes it in.
 > • In the Australian game, play the sheet's own hands, a list's, or both, and choose whether every hand is worth the same or each has its own value.

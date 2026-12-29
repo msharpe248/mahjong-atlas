@@ -167,7 +167,7 @@ extension HandSet {
             g("Wyns Winner", 1000, "1 3 5 A, 1 3 5 7 B, 1 3 5 7 9 C, pair honour"),
             g("Triple Suit", 1000, "1-5 A, 5-9 B, 2 different pairs C"),
             g("Lily", 1000, note: "Also written Lill.", "1-3 A, 4-6 B, 7-9 C, \(news), single wind"),
-            g("Six Orphans", 1000, note: "Also called Confused Gates.", "2-8 A, each terminal, single 2-8 A terminal"),
+            g("Six Orphans", 1000, note: "Also called Confused Gates.", "2-8 A, each terminal, single 2-8 A", "2-8 A, each terminal, single terminal"),
             g("Odds & Evens", 1500, "1 3 5 7 9 A, 1 3 5 7 9 B, 2 4 6 8 C"),
             g("Chicken Parma", 1000, "4-7 A, 4-7 B, 4-7 C, pair 4 7 characters 4 7 dots 4 7 bamboo"),
 

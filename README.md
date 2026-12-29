@@ -218,7 +218,9 @@ to be played by itself).
   itself, an open one as a wildcard with its number and suit. A part is set by pressing
   (`PartEditorView` in `PartBuilderView.swift`); `TileChoice` is which tile a pair, pung or kong
   may be, as those pictures hold it, and turns into the language's own words and back. The text
-  of the hand stays the thing that is saved.
+  of the hand stays the thing that is saved. The limits after a pattern's semicolon are
+  set by pressing too (`HandEditorView.limits`, under "Only some tiles"), and
+  `HandSet.duplicate` copies a hand just below itself.
 - **A list is text too** (`HandSet.text`, `HandSet(text:)`): `Hand:`, `Tiles:`, `Play:`, `Score <rules>:`
   and `Note:` lines under a `Mahjong Atlas hand list` heading, with `Name:`, `About:` and any
   `Minimum <rules>:` lines before the first hand. That is how lists are passed
