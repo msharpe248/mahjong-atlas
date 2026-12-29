@@ -179,8 +179,6 @@ struct HandSetsView: View {
 
 /// A row that opens another screen when pressed, with the arrow such a row has.
 private struct RowLink<Label: View>: View {
-    /// A pencil in place of the arrow, where what opens can be changed.
-    var edits = false
     var action: () -> Void
     @ViewBuilder var label: Label
 
@@ -189,9 +187,9 @@ private struct RowLink<Label: View>: View {
             HStack(spacing: 8) {
                 label
                     .frame(maxWidth: .infinity, alignment: .leading)
-                Image(systemName: edits ? "pencil" : "chevron.right")
-                    .font(edits ? .body : .footnote.weight(.semibold))
-                    .foregroundStyle(edits ? AnyShapeStyle(.tint) : AnyShapeStyle(.tertiary))
+                Image(systemName: "chevron.right")
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(.tertiary)
                     .accessibilityHidden(true)
             }
             .contentShape(Rectangle())
@@ -350,13 +348,24 @@ struct HandSetDetailView: View {
         .accessibilityIdentifier("copy-set")
     }
 
+    /// Switches one hand of the list off, or on again.
+    private func switchButton(_ hand: SetHand, in set: HandSet) -> some View {
+        Button(hand.isOn ? "Switch Off" : "Switch On") {
+            change(set) { list in
+                guard let at = list.hands.firstIndex(where: { $0.id == hand.id }) else { return }
+                list.hands[at].isOn = !hand.isOn
+            }
+        }
+        .accessibilityIdentifier("switch-hand")
+    }
+
     @ViewBuilder private func content(_ set: HandSet) -> some View {
         let mine = !set.isBuiltIn
         Form {
             Section {
                 if mine {
                     ListStanding(title: "Your list, to change as you like", icon: "pencil.circle.fill",
-                                 text: "Type over its name here. Press a hand to change its name, its tiles or what it scores. Changes are kept as you make them.")
+                                 text: "Type over its name here. Press a hand to change its name, its tiles or what it scores, or to switch it off. Changes are kept as you make them.")
                         .accessibilityIdentifier("list-is-mine")
                     LabeledField("Name") {
                         TextField("Name", text: Binding(get: { set.name }, set: { name in change(set) { $0.name = name } }))
@@ -398,25 +407,22 @@ struct HandSetDetailView: View {
                         .accessibilityIdentifier("no-hands-on")
                 }
                 ForEach(set.hands) { hand in
-                    HStack(spacing: 12) {
-                        RowLink(edits: mine) { opened = hand.id } label: {
-                            SetHandRow(hand: hand).opacity(hand.isOn ? 1 : 0.4)
-                        }
+                    RowLink { opened = hand.id } label: { SetHandRow(hand: hand) }
                         .accessibilityIdentifier("list-hand-\(hand.name)")
-                        if mine {
-                            Toggle("Play \(hand.name.isEmpty ? "this hand" : hand.name)", isOn: Binding(get: { hand.isOn }, set: { on in
-                                change(set) { list in
-                                    guard let at = list.hands.firstIndex(where: { $0.id == hand.id }) else { return }
-                                    list.hands[at].isOn = on
-                                }
-                            }))
-                            .labelsHidden()
-                            .toggleStyle(.switch)
-                            .accessibilityIdentifier("hand-on-\(hand.name)")
+                        // The hand's own screen has the switch. These are the short way to it,
+                        // for going down the list switching several.
+                        .swipeActions(edge: .leading) {
+                            if mine { switchButton(hand, in: set).tint(hand.isOn ? .orange : .green) }
                         }
-                    }
+                        // With actions of its own a row no longer gets Delete from onDelete.
+                        .swipeActions(edge: .trailing) {
+                            if mine {
+                                Button("Delete", role: .destructive) { change(set) { $0.hands.removeAll { $0.id == hand.id } } }
+                            }
+                        }
                         .contextMenu {
                             if mine {
+                                switchButton(hand, in: set)
                                 let at = set.hands.firstIndex { $0.id == hand.id } ?? 0
                                 Button("Move Up") { change(set) { $0.hands.swapAt(at, at - 1) } }.disabled(at == 0)
                                 Button("Move Down") { change(set) { $0.hands.swapAt(at, at + 1) } }.disabled(at >= set.hands.count - 1)
@@ -444,7 +450,7 @@ struct HandSetDetailView: View {
                     .accessibilityIdentifier("hands-said")
             } footer: {
                 if mine && set.hands.count > 1 {
-                    Text("Each hand is shown with an example in tiles: one of the hands that would make it. A hand's switch leaves it out of new games and keeps it in the list, to be switched on again. Open a hand to change it, duplicate it or delete it; press and hold one, or right-click it on a Mac, to move it, duplicate it or delete it. The order here is the order on the sheet. It also settles which of two hands in this list a finished hand is counted as, when both are worth the same.")
+                    Text("Each hand is shown with an example in tiles: one of the hands that would make it. Open a hand to change it, switch it off, duplicate it or delete it. A hand switched off is left out of new games and kept in the list, to be switched on again. Press and hold a hand, or right-click it on a Mac, to switch it, move it, duplicate it or delete it from here; on iPhone and iPad, swiping it to the right switches it too. The order here is the order on the sheet. It also settles which of two hands in this list a finished hand is counted as, when both are worth the same.")
                 } else if !set.hands.isEmpty {
                     Text("Each hand is shown with an example in tiles: one of the hands that would make it. Press a hand for more examples and its parts.")
                 }
@@ -541,13 +547,30 @@ private struct SetHandRow: View {
     /// How many of the ways of making the hand are shown in tiles.
     private static let mostShown = 3
 
+    /// How faint a hand that is switched off is drawn. Its Off mark is not.
+    private var strength: Double { hand.isOn ? 1 : 0.4 }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(alignment: .firstTextBaseline) {
-                Text(hand.name.isEmpty ? "Unnamed hand" : hand.name).font(.body.weight(.medium))
+                Text(hand.name.isEmpty ? "Unnamed hand" : hand.name).font(.body.weight(.medium)).opacity(strength)
+                if !hand.isOn {
+                    Text("Off").font(.caption.weight(.semibold))
+                        .padding(.horizontal, 7).padding(.vertical, 1)
+                        .background(.quaternary, in: Capsule())
+                        .fixedSize()
+                }
                 Spacer()
-                Text(worth).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.trailing)
+                Text(worth).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.trailing).opacity(strength)
             }
+            details.opacity(strength)
+        }
+        .padding(.vertical, 2)
+    }
+
+    /// The hand in tiles and in words, under its name.
+    private var details: some View {
+        VStack(alignment: .leading, spacing: 4) {
             if let problem = hand.problem {
                 Label(problem, systemImage: "exclamationmark.triangle").font(.footnote).foregroundStyle(.orange)
             } else {
@@ -566,7 +589,6 @@ private struct SetHandRow: View {
                     .font(.caption).foregroundStyle(.tertiary)
             }
         }
-        .padding(.vertical, 2)
     }
 
     /// What the hand is worth in each game it is for, briefly.

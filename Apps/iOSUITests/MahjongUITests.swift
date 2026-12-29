@@ -1094,7 +1094,7 @@ final class MahjongUITests: XCTestCase {
     func testAListOfYourOwnSaysSoAndItsHandsSwitchOffAndOn() {
         let app = launch("--sheet", "handSets", "--fresh-sets", "--open-set", "thompson-maloney")
         XCTAssertTrue(item(app, "list-is-the-games").waitForExistence(timeout: 10), "A list the game comes with says it cannot be changed")
-        XCTAssertFalse(item(app, "hand-on-Unique Wonder").exists, "and its hands have no switches")
+        XCTAssertFalse(app.buttons["all-hands-off"].exists, "and its hands cannot be switched off")
         sleep(1)
         attach(app, "list-of-the-games")
         app.buttons["copy-set"].tap()
@@ -1108,15 +1108,26 @@ final class MahjongUITests: XCTestCase {
         XCTAssertTrue((name.value as? String ?? "").contains("X"), "Found \(name.value as? String ?? "")")
         // A hand switched off is counted out, and stays where it is.
         let said = item(app, "hands-said")
-        let first = app.switches.matching(NSPredicate(format: "identifier BEGINSWITH 'hand-on-'")).firstMatch
+        let first = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'list-hand-'")).firstMatch
         bringIntoReach(app, first)
-        let id = first.identifier
-        XCTAssertEqual(first.value as? String, "1")
-        first.switches.firstMatch.exists ? first.switches.firstMatch.tap() : first.tap()
-        XCTAssertEqual(app.switches[id].value as? String, "0", "The switch goes off")
-        XCTAssertTrue(app.buttons["list-hand-\(id.dropFirst("hand-on-".count))"].exists, "and the hand stays in the list")
+        let hand = app.buttons[first.identifier]
+        XCTAssertFalse(hand.label.contains("Off"), "Found \(hand.label)")
+        hand.swipeRight()
+        let quick = app.buttons["switch-hand"]
+        if quick.waitForExistence(timeout: 2) { quick.tap() }
+        XCTAssertTrue(hand.waitForExistence(timeout: 5), "The hand stays in the list")
+        expectation(for: NSPredicate(format: "label CONTAINS 'Off'"), evaluatedWith: hand)
+        waitForExpectations(timeout: 5)
         attach(app, "list-with-a-hand-off")
         XCTAssertTrue(said.label.lowercased().contains("83 of 84"), "Found \(said.label)")
+        // Pressed and held, it can be switched on again.
+        hand.press(forDuration: 1.2)
+        let menu = app.buttons["Switch On"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 5), "Pressing and holding a hand offers its switch")
+        attach(app, "list-hand-menu")
+        menu.tap()
+        expectation(for: NSPredicate(format: "NOT label CONTAINS 'Off'"), evaluatedWith: hand)
+        waitForExpectations(timeout: 5)
         // Every hand at once.
         let on = app.buttons["all-hands-on"], off = app.buttons["all-hands-off"]
         reveal(app, off)
@@ -1125,16 +1136,21 @@ final class MahjongUITests: XCTestCase {
         on.tap()
         XCTAssertFalse(on.isEnabled, "With every hand on there is nothing left to switch on")
         XCTAssertTrue(said.label.lowercased().hasPrefix("84 hands"), "Found \(said.label)")
-        // The hand's own screen has the switch too, and boxes for its name and worth.
-        let hand = app.buttons["list-hand-\(id.dropFirst("hand-on-".count))"]
+        // The hand's own screen has the switch, and boxes for its name and worth.
         bringIntoReach(app, hand)
         hand.tap()
         XCTAssertTrue(app.textFields["hand-name"].waitForExistence(timeout: 10), "Pressing the hand opens it")
-        XCTAssertTrue(app.switches["hand-on"].exists)
+        let own = app.switches["hand-on"]
+        XCTAssertEqual(own.value as? String, "1")
+        own.switches.firstMatch.exists ? own.switches.firstMatch.tap() : own.tap()
+        XCTAssertEqual(own.value as? String, "0", "The switch goes off")
         attach(app, "hand-of-your-own")
         let worth = item(app, "value-australian")
         reveal(app, worth)
         attach(app, "hand-of-your-own-worth")
+        back(app)
+        XCTAssertTrue(hand.waitForExistence(timeout: 10))
+        XCTAssertTrue(hand.label.contains("Off"), "Back in the list the hand is marked: \(hand.label)")
     }
 
     @MainActor
@@ -1431,6 +1447,19 @@ final class MahjongUITests: XCTestCase {
         XCTAssertTrue(app.buttons["add-hand"].waitForExistence(timeout: 10), "Deleting returns to the list")
         sleep(1)
         XCTAssertFalse(row.exists, "The hand is gone from the list")
+        // From the list itself, a swipe the other way from the one that switches it off.
+        app.buttons["add-hand"].tap()
+        XCTAssertTrue(name.waitForExistence(timeout: 10))
+        name.tap()
+        name.typeText("Slip")
+        sleep(1)
+        back(app)
+        let slip = item(app, "list-hand-Slip")
+        XCTAssertTrue(slip.waitForExistence(timeout: 10))
+        sleep(1)
+        slip.swipeLeft()
+        if confirm.waitForExistence(timeout: 2) { confirm.tap() }
+        XCTAssertTrue(slip.waitForNonExistence(timeout: 5), "Swiping a hand to the left deletes it")
     }
 
     @MainActor

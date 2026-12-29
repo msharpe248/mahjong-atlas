@@ -63,6 +63,12 @@ struct HandEditorView: View {
     @ViewBuilder private func form(_ hand: SetHand) -> some View {
         Form {
             Section {
+                Toggle("Play this hand", isOn: Binding(get: { hand.isOn }, set: { on in change { $0.isOn = on } }))
+                    .accessibilityIdentifier("hand-on")
+                if !hand.isOn {
+                    Text("Switched off: it stays in the list, and new games are played without it.")
+                        .font(.footnote).foregroundStyle(.secondary)
+                }
                 LabeledField("Name") {
                     TextField("Name", text: Binding(get: { hand.name }, set: { name in change { $0.name = name } }))
                         .accessibilityIdentifier("hand-name")
@@ -75,12 +81,6 @@ struct HandEditorView: View {
                     Label("\((try? hand.size()) ?? 14) tiles. This hand can be played.", systemImage: "checkmark.circle")
                         .font(.footnote).foregroundStyle(.green)
                         .accessibilityIdentifier("hand-ready")
-                }
-                Toggle("Play this hand", isOn: Binding(get: { hand.isOn }, set: { on in change { $0.isOn = on } }))
-                    .accessibilityIdentifier("hand-on")
-                if !hand.isOn {
-                    Text("Switched off: it stays in the list, and new games are played without it.")
-                        .font(.footnote).foregroundStyle(.secondary)
                 }
             }
             ForEach(Array(hand.tiles.enumerated()), id: \.offset) { way, text in

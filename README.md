@@ -227,7 +227,7 @@ to be played by itself).
   between players; nothing is sent by the app.
 - **A hand has a switch** (`SetHand.isOn`): one switched off stays in its list and is passed over
   when the sheet or the card is worked out. `HandSet.count(for:)` counts the hands that are on,
-  `whole(for:)` all of them.
+  `whole(for:)` all of them. The switch is on the hand's own screen, with a swipe and a menu choice in the list.
 - **The lists the game comes with** are in `BuiltInSets.swift`: `HandSet.builtIn` (Thompson &
   Maloney, the U3A Social House Rules, and Australian Scoring Games, 245 hands in
   `ScoringGamesList.swift`), which New Game offers, and `HandSet.gamesOwn` (the Australian sheet and the American
