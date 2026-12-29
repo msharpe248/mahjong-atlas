@@ -500,8 +500,11 @@ extension AustralianHand {
     /// A hand of a set, made ready to play. Throws if it is not `size` tiles, or cannot be made.
     init(_ hand: SetHand, value: HandValue?, set: String, id: Int, size: Int) throws {
         let patterns = try hand.patterns()
+        // Where each way's readings end, for each seat they were worked out for.
+        var ends: [[Int]] = []
         func variants(_ seat: Wind) throws -> [AustralianScorer.Variant] {
             var out: [AustralianScorer.Variant] = []
+            var row: [Int] = []
             for p in patterns {
                 if p.usesFlowers { throw HandPattern.Problem("This hand uses flowers, which these rules set aside.") }
                 for reading in try p.readings(seat: seat) {
@@ -510,7 +513,9 @@ extension AustralianHand {
                     }
                     out.append(AustralianScorer.Variant(reading))
                 }
+                row.append(out.count)
             }
+            ends.append(row)
             return out
         }
         let own = patterns.contains { $0.usesOwnWind }
@@ -523,6 +528,12 @@ extension AustralianHand {
         self.value = value
         self.selfDrawnOnly = hand.fromTheWall
         self.pattern = hand.tiles.joined(separator: " | ")
+        // Written in more than one way, and said in the words of its tiles: each way can be
+        // said alone, for the result of a hand to show the one that was made.
+        if patterns.count > 1, hand.note.isEmpty {
+            self.ways = patterns.map(\.words)
+            self.wayEnds = ends
+        }
     }
 }
 

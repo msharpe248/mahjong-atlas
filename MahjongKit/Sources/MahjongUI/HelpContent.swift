@@ -925,6 +925,7 @@ struct HelpTopic: Identifiable, Hashable {
             Section(heading: "Looking at a list", body: [
                 "Hand Lists, on the home screen and in New Game, shows every list. Open one to see its hands. Each hand is shown with an example in tiles, one of the hands that would make it, and with its description, how it may be played and what it is worth.",
                 "A hand that can be made in more than one way shows an example of each, up to three. Press a hand for its parts, and for Another, which shows a different example.",
+                "When such a hand wins in the Australian game, the result says only the way that was made. Every way is listed here, and in Winning Hands at the table.",
             ], bullets: [
                 "An example is one hand among the many that may fit. Where a hand allows any suit or any number, the example picks one.",
                 "A hand that needs five of a tile, as some American lines do, is shown with jokers for the tiles past the four there are.",

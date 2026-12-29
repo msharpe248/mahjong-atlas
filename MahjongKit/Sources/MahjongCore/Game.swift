@@ -1483,6 +1483,7 @@ public struct Game: Codable, Sendable {
         var points = 0
         var headline = ""
         var cardHandID: Int?
+        var cardWay: Int?
         var riichiOutcome: (dealerKeeps: Bool, sticksLeft: Int)?
         var handScores: [Int]?
         // For the breakdown: how the winner's tiles were read, and any other hand scored here.
@@ -1561,6 +1562,7 @@ public struct Game: Codable, Sendable {
             let hand = AustralianScorer.made(faces.counts34, melds: sets(of: seat), crossed: crossed(seat), sheet: sheet, seat: seatWind(seat),
                                              selfDrawn: claimed == nil, valued: plainHandValue != nil)
             cardHandID = hand?.id
+            cardWay = hand.flatMap { AustralianScorer.way(of: $0, counts: faces.counts34, melds: sets(of: seat), seat: seatWind(seat)) }
             headline = hand?.name ?? "Mahjong"
         case .british:
             let score = handScore(for: seat, claimed: claimed, robbing: rob)!
@@ -1816,6 +1818,7 @@ public struct Game: Codable, Sendable {
         result = HandResult(winner: seat, loser: loser, selfDrawn: loser == nil, winningTile: winningTile,
                             headline: headline, lines: lines, points: points, payments: payments,
                             cardHandID: cardHandID)
+        result?.cardWay = cardWay
         result?.dealerKeeps = riichiOutcome?.dealerKeeps
         result?.handScores = handScores
         if rules == .indian {

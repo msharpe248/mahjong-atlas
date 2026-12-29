@@ -63,8 +63,9 @@ struct ResultView: View {
             let content = VStack(spacing: 12) {
                 winningHand(session.game.players[winner], result: result)
                 if let id = result.cardHandID, session.rules == .australian {
-                    // What the sheet asks for, under the tiles that made it.
-                    Text(session.game.sheetHand(id)?.text ?? "")
+                    // What the sheet asks for, under the tiles that made it. Of a hand written in
+                    // several ways, only the way that was made: the rest is on the sheet.
+                    Text(session.game.sheetHand(id)?.text(way: result.cardWay) ?? "")
                         .font(.system(size: 13))
                         .foregroundStyle(.secondary)
                         .multilineTextAlignment(.center)

@@ -248,6 +248,57 @@ import Testing
         #expect(game.sheetHand(result.cardHandID ?? 0)?.name == "Up You Go")
     }
 
+    /// A hand written three ways, as a club's list might have it.
+    static var threeWays: HandChoice {
+        HandChoice(sets: [HandSet(name: "Club", hands: [
+            SetHand(name: "Treasure", tiles: ["4 pungs A, pair A", "3 pungs A, chow A, pair A", "4 chows A, pair A"],
+                    scores: [RuleSet.australian.rawValue: HandValue(value: 2000, fishing: 1000)]),
+            SetHand(name: "One Way", tiles: ["pung E, pung S, pung W, pung N, pair any"], play: .pungs,
+                    scores: [RuleSet.australian.rawValue: HandValue(value: 1500)]),
+            SetHand(name: "In Its Own Words", tiles: ["7 pairs A", "7 pairs honour"],
+                    scores: [RuleSet.australian.rawValue: HandValue(value: 1000)], note: "Seven pairs of one kind."),
+        ])], ownHandsAfter: nil)
+    }
+
+    @Test(arguments: [("111222333m 4477m", "7m", 0), ("111222333m 4577m", "6m", 1), ("123123456789m 5m", "5m", 2)])
+    func theResultSaysWhichWayOfAHandWasMade(held: String, last: String, way: Int) throws {
+        var game = Game(rules: .australian, hands: [TileFace.parse(held), Self.filler, Self.filler, Self.filler],
+                        wall: TileFace.parse("1p 1p 1p \(last)"), added: Self.threeWays, plainHandValue: 250)
+        try game.apply(.declareWin, by: 0)
+        let result = try #require(game.result)
+        #expect(result.headline == "Treasure")
+        #expect(result.cardWay == way)
+        let hand = try #require(game.sheetHand(result.cardHandID ?? 0))
+        // The whole text gives every way; the result's gives the one that was made.
+        #expect(hand.ways.count == 3 && hand.text == hand.ways.joined(separator: " Or: "))
+        #expect(hand.text(way: result.cardWay) == hand.ways[way])
+        #expect(!hand.text(way: result.cardWay).contains(" Or: "))
+    }
+
+    @Test func aHandWrittenOneWayOrInItsOwnWordsIsSaidWhole() throws {
+        let sheet = Game(rules: .australian, hands: [Self.filler, Self.filler, Self.filler, Self.filler],
+                         wall: TileFace.parse("1p 1p 1p 1p"), added: Self.threeWays, plainHandValue: 250).sheet
+        let one = try #require(sheet.first { $0.name == "One Way" })
+        #expect(one.ways.isEmpty && one.text(way: 0) == one.text && one.text(way: nil) == one.text)
+        let noted = try #require(sheet.first { $0.name == "In Its Own Words" })
+        #expect(noted.ways.isEmpty && noted.text(way: 1) == "Seven pairs of one kind.")
+        // A number that is no way of the hand's gives the whole text too.
+        let treasure = try #require(sheet.first { $0.name == "Treasure" })
+        #expect(treasure.text(way: 7) == treasure.text)
+    }
+
+    @Test func aResultSavedBeforeTheWayWasKeptStillReads() throws {
+        var game = Game(rules: .australian, hands: [TileFace.parse("111222333m 4477m"), Self.filler, Self.filler, Self.filler],
+                        wall: TileFace.parse("1p 1p 1p 7m"), added: Self.threeWays, plainHandValue: 250)
+        try game.apply(.declareWin, by: 0)
+        let result = try #require(game.result)
+        var saved = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(result)) as? [String: Any])
+        #expect(saved["cardWay"] as? Int == 0)
+        saved["cardWay"] = nil
+        let old = try JSONDecoder().decode(HandResult.self, from: JSONSerialization.data(withJSONObject: saved))
+        #expect(old.cardWay == nil && old.headline == "Treasure")
+    }
+
     @Test func withoutTheSetTheSameTilesAreNotAHand() {
         let mine = TileFace.parse("ESWN 244666888p")
         let game = Game(rules: .australian, hands: [mine, Self.filler, Self.filler, Self.filler], wall: TileFace.parse("1m 1m 1m 8p"))

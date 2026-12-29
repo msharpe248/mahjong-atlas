@@ -44,6 +44,12 @@ public struct AustralianHand: Sendable, Identifiable {
     public var alsoCalled: [String] = []
     /// The pattern an added hand was written as.
     public var pattern: String?
+    /// An added hand written in more than one way, with no words of its own: each way in
+    /// words, in the order written. Empty otherwise.
+    public internal(set) var ways: [String] = []
+    /// Where each way's readings end among the readings for a seat, East first: one row for
+    /// every seat where the hand does not ask for the player's own wind.
+    var wayEnds: [[Int]] = []
     /// The hand may be played with sets claimed, but in this game only concealed: with a set
     /// claimed it is worth less than a hand needs to go out.
     public private(set) var keptConcealed = false
@@ -67,6 +73,14 @@ public struct AustralianHand: Sendable, Identifiable {
     public static let firstAddedID = 1000
 
     func readings(_ seat: Wind) -> [AustralianScorer.Variant] { bySeat?[seat.rawValue] ?? variants }
+
+    /// What the hand asks for, said as the way of making it that was made: `way` counts the
+    /// ways the hand is written in, from nought. The whole text where the hand is written
+    /// one way, has words of its own, or no way is given.
+    public func text(way: Int?) -> String {
+        guard let way, ways.indices.contains(way) else { return text }
+        return ways[way]
+    }
 
     /// The hand as it is played where a hand must be worth `minimum` to go out. `plain` is
     /// what a hand with no value of its own is worth. Nil if it can never be worth enough. A
@@ -494,6 +508,21 @@ public enum AustralianScorer {
                 for group in path { for t in group { rest[t] -= 1 } }
                 let run = (0..<34).filter { rest[$0] > 0 }.sorted { ($0 % 9, $0) < ($1 % 9, $1) }
                 return path + (run.isEmpty ? [] : [run])
+            }
+        }
+        return nil
+    }
+
+    /// Which of the ways `hand` is written in these tiles make: the first, counting from
+    /// nought. Nil where the hand is written one way, or the tiles do not make it.
+    public static func way(of hand: AustralianHand, counts: [Int], melds: [ChineseMeld], seat: Wind = .east) -> Int? {
+        guard !hand.ways.isEmpty, counts.reduce(0, +) + 3 * melds.count == hand.size, allows(hand, melds) else { return nil }
+        let ends = hand.wayEnds.count > 1 ? hand.wayEnds[seat.rawValue] : hand.wayEnds.first ?? []
+        let have = bits(counts, melds)
+        for (index, v) in hand.readings(seat).enumerated() where have & ~v.mask == 0 {
+            var found = Found()
+            if matched(v, counts: counts, melds: melds, exact: true, budget: 200_000, record: false, found: &found) == hand.size {
+                return ends.firstIndex { index < $0 }
             }
         }
         return nil

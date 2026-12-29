@@ -183,6 +183,9 @@ public struct HandResult: Codable, Sendable {
     public var payments: [Int]
     /// American: the card hand that was made.
     public var cardHandID: Int?
+    /// Australian: which of the ways the hand is written in was made, counting from nought,
+    /// where an added hand is written in more than one.
+    public var cardWay: Int?
     /// Riichi: whether the dealer keeps the deal, the riichi stakes left on the table for the
     /// next hand, and who was ready when a hand was drawn.
     public var dealerKeeps: Bool?
