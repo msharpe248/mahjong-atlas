@@ -53,6 +53,10 @@ struct ResultView: View {
         .shadow(color: .black.opacity(0.4), radius: 24, y: 10)
     }
 
+    /// Room at each side of the scrolling part for its scroll bar: less than the card's own
+    /// margin, and less than the gap between the two columns of the wide layout.
+    private static let gutter: CGFloat = 12
+
     /// The winning tiles and what they scored. Scrolls only when it cannot all be shown.
     @ViewBuilder private func details(_ result: HandResult?) -> some View {
         if let result, let winner = result.winner {
@@ -83,7 +87,10 @@ struct ResultView: View {
             }
             ViewThatFits(in: .vertical) {
                 content
-                ScrollView { content }
+                // Out into the card's margin, so that the scroll bar runs beside the scores
+                // and not over them. The tiles and text stay where they are.
+                ScrollView { content.padding(.horizontal, Self.gutter) }
+                    .padding(.horizontal, -Self.gutter)
             }
         }
     }
