@@ -254,4 +254,43 @@ import Testing
         #expect(other.hands.map(\.name) == ["Uno", "Two", "Three"])
         #expect(other.hands.map { $0.value?.value } == [99, 30, 40])
     }
+
+    // MARK: Keeping a hand to some numbers of a suit
+
+    @Test func aHandCanBeKeptToSomeNumbersOfASuit() throws {
+        // A named suit, a suit letter, and every suit.
+        let green = try HandPattern("3 mixed chows, red green white, pair W; bamboo 2 3 4 6 8")
+        #expect(green.tileLimits == [HandPattern.TileLimit(suit: .named(2), numbers: [2, 3, 4, 6, 8])])
+        #expect(green.text == "3 mixed chows, red green white, pair W; bamboo 2 3 4 6 8")
+        #expect(green.words.hasSuffix("the only Bamboo in the hand are 2, 3, 4, 6 or 8."))
+        #expect(try HandPattern(green.text) == green)
+        let low = try HandPattern("2 pungs A, 2 chows A, pair A; A 1-4")
+        #expect(low.tileLimits == [HandPattern.TileLimit(suit: .letter(0), numbers: [1, 2, 3, 4])] && low.suitLimits.isEmpty)
+        #expect(low.text == "2 pungs A, 2 chows A, pair A; A 1-4")
+        #expect(low.words.contains("the only tiles of the first suit in the hand are 1 to 4"))
+        let middle = try HandPattern("4 chows any, pair 5 characters 5 dots 5 bamboo; numbers 3-7")
+        #expect(middle.tileLimits == [HandPattern.TileLimit(suit: nil, numbers: [3, 4, 5, 6, 7])])
+        #expect(middle.text.hasSuffix("; numbers 3-7"))
+        #expect(middle.words.hasSuffix("the only numbers in the hand are 3 to 7."))
+        // Beside the limits there already were, in any order.
+        let both = try HandPattern("pung x A, pung x B, pair A; x 2-8, A characters dots, B 2-8, dots 2 4 6 8")
+        #expect(both.numberLimits == [0: [2, 3, 4, 5, 6, 7, 8]] && both.suitLimits == [0: [0, 1]] && both.tileLimits.count == 2)
+        #expect(try HandPattern(both.text) == both)
+        // A suit letter with suits after it is still which suits it may be.
+        #expect(try HandPattern("pung A, pair A; A characters dots").tileLimits.isEmpty)
+
+        // Every part is filled only with the tiles allowed.
+        for reading in try green.readings() {
+            for piece in reading.pieces {
+                #expect(piece.options.allSatisfy { $0.allSatisfy { $0 / 9 != 2 || $0 >= 27 || [2, 3, 4, 6, 8].contains($0 % 9 + 1) } })
+            }
+        }
+        #expect(try low.size() == 14)
+        // A limit nothing can meet leaves no hand.
+        #expect(throws: HandPattern.Problem.self) { _ = try HandPattern("pung 5 A, pair A; A 1-4").readings() }
+        // A long run across the suits has its own search, which takes no such limit.
+        #expect(throws: HandPattern.Problem.self) { _ = try HandPattern("mixed run 1-9, pung E, pair red; bamboo 1 5 7 9").readings() }
+        // It is not a line an American card could print.
+        #expect(middle.cardNotation == nil)
+    }
 }

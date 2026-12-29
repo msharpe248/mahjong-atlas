@@ -81,6 +81,7 @@ page should go on saying eleven.
 >
 > • Comes with the Thompson & Maloney list: 84 special hands of the Western game for the Australian and British rules, with their values.
 > • And with one club's house rules to go on top of it: the U3A Social House Rules, where the winner scores the hand, nobody pays, and an ordinary hand has a value of its own.
+> • And with Australian Scoring Games: 245 hands as Australian clubs and tournaments play them, each with its value, to play from by itself.
 > • Every hand is shown with an example in tiles, so you can see what it looks like.
 > • Make your own. Build a hand out of parts by pressing pictures of tiles, or type it, and see it in tiles as you go. A hand that cannot be made says so.
 > • Copy the Australian sheet or the American card and change it: take hands off, add your own, and play from your version.

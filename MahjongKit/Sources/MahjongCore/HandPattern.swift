@@ -26,7 +26,8 @@ import Foundation
 ///   player's own wind, and `dragon of A` the dragon that goes with a suit (Characters red,
 ///   Bamboo green, Dots white).
 /// - After a semicolon, `x 2-8` keeps a number within a range and `A characters dots` keeps a
-///   suit to those named.
+///   suit to those named. A suit followed by numbers keeps the whole hand to those tiles of
+///   it: `bamboo 2 3 4 6 8` (only the green Bamboos), `A 1-4`, or `numbers 3-7` for every suit.
 public struct HandPattern: Sendable, Hashable {
     public enum SuitRef: Hashable, Sendable {
         /// 0 Characters, 1 Dots, 2 Bamboo.
@@ -79,6 +80,15 @@ public struct HandPattern: Sendable, Hashable {
     public var numberLimits: [Int: [Int]] = [:]
     /// The suits a letter may stand for, where the pattern says.
     public var suitLimits: [Int: [Int]] = [:]
+    /// The only numbers of a suit the hand may hold anywhere in it, where the pattern says.
+    public var tileLimits: [TileLimit] = []
+
+    /// A suit, or every suit, kept to some of its numbers throughout the hand.
+    public struct TileLimit: Hashable, Sendable {
+        /// Nil is every suit.
+        public var suit: SuitRef?
+        public var numbers: [Int]
+    }
 
     public init(items: [Item] = []) { self.items = items }
 
@@ -351,13 +361,22 @@ public struct HandPattern: Sendable, Hashable {
                 }
                 guard !allowed.isEmpty else { throw Problem("After “\(w)” give the numbers it may be: “\(w) 2-8”.") }
                 numberLimits["xyz".distance(from: "xyz".startIndex, to: v)] = allowed
+            } else if w == "number" || w == "numbers" || HandPattern.suit(w) != nil,
+                      i < words.count, let first = HandPattern.ranks(words[i]), first.allSatisfy({ if case .number = $0 { true } else { false } }) {
+                // A suit and then numbers: the only tiles of that suit the hand may hold.
+                var allowed: [Int] = []
+                while i < words.count, let r = HandPattern.ranks(words[i]), r.allSatisfy({ if case .number = $0 { true } else { false } }) {
+                    for case .number(let n) in r where !allowed.contains(n) { allowed.append(n) }
+                    i += 1
+                }
+                tileLimits.append(TileLimit(suit: HandPattern.suit(w), numbers: allowed.sorted()))
             } else if case .letter(let v)? = HandPattern.suit(w) {
                 var allowed: [Int] = []
                 while i < words.count, case .named(let s)? = HandPattern.suit(words[i]) {
                     allowed.append(s)
                     i += 1
                 }
-                guard !allowed.isEmpty else { throw Problem("After “\(w.uppercased())” name the suits it may be.") }
+                guard !allowed.isEmpty else { throw Problem("After “\(w.uppercased())” name the suits it may be, or the numbers of it the hand may hold.") }
                 suitLimits[v] = allowed
             } else {
                 throw Problem("After the semicolon, “\(w)” is not a number letter or a suit letter.")
@@ -439,6 +458,9 @@ public struct HandPattern: Sendable, Hashable {
         }
         for v in suitLimits.keys.sorted() {
             limits.append(["A", "B", "C"][v] + " " + (suitLimits[v] ?? []).map { HandPattern.suitWords[$0] }.joined(separator: " "))
+        }
+        for limit in tileLimits {
+            limits.append((limit.suit.map(HandPattern.write) ?? "numbers") + " " + HandPattern.write(limit.numbers.map(Rank.number)))
         }
         if !limits.isEmpty { out += "; " + limits.joined(separator: ", ") }
         return out
@@ -725,6 +747,20 @@ public struct HandPattern: Sendable, Hashable {
             extend([], -1)
             pieces.insert(Piece(kind: .loose, options: options, word: "mixed run", ordered: true), at: 0)
         }
+        // Where the hand is kept to some numbers of a suit, a part may only be filled with those.
+        if !tileLimits.isEmpty {
+            guard run.isEmpty else { throw Problem("A long run across the suits cannot be kept to some numbers of a suit.") }
+            var barred = Set<Int>()
+            for limit in tileLimits {
+                for s in limit.suit.map({ [suit($0)] }) ?? [0, 1, 2] {
+                    for n in 1...9 where !limit.numbers.contains(n) { barred.insert(s * 9 + n - 1) }
+                }
+            }
+            for i in pieces.indices {
+                pieces[i].options.removeAll { $0.contains(where: barred.contains) }
+                if pieces[i].options.isEmpty { return nil }
+            }
+        }
         return Reading(pieces: pieces, run: run)
     }
 
@@ -813,6 +849,16 @@ public struct HandPattern: Sendable, Hashable {
         for v in suitLimits.keys.sorted() {
             let allowed = (suitLimits[v] ?? []).map { ["Characters", "Dots", "Bamboo"][$0] }.joined(separator: " or ")
             parts.append("\(names[v] ?? HandPattern.say(.letter(v), &names)) is \(allowed)")
+        }
+        for limit in tileLimits {
+            let which = HandPattern.say(limit.numbers.map(Rank.number)).replacingOccurrences(of: " and ", with: " or ")
+            let of: String
+            switch limit.suit {
+            case .named(let n)?: of = "the only \(["Characters", "Dots", "Bamboo"][n]) in the hand are \(which)"
+            case .letter(let v)?: of = "the only tiles of \(names[v] ?? HandPattern.say(.letter(v), &names)) in the hand are \(which)"
+            case nil: of = "the only numbers in the hand are \(which)"
+            }
+            parts.append(of)
         }
         guard var first = parts.first else { return "" }
         first = first.prefix(1).uppercased() + first.dropFirst()
@@ -985,7 +1031,7 @@ extension HandPattern {
     /// The pattern as an American card would print it, where it can be: every part one given
     /// tile, the suits by letter, and the numbers either fixed or all sliding together.
     public var cardNotation: (pattern: String, slides: Bool)? {
-        guard numberLimits.isEmpty, suitLimits.isEmpty else { return nil }
+        guard numberLimits.isEmpty, suitLimits.isEmpty, tileLimits.isEmpty else { return nil }
         var slides = false, fixed = false
         func symbol(_ r: Rank) -> String? {
             switch r {

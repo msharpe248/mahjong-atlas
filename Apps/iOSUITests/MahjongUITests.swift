@@ -1410,6 +1410,7 @@ final class MahjongUITests: XCTestCase {
         XCTAssertFalse(app.switches["hand-set-own"].exists, "The sheet's own hands are a row only once a list is added")
         XCTAssertFalse(app.switches["hand-set-australian-sheet"].exists, "The sheet as a list is not offered: the game plays it already")
         XCTAssertTrue(app.switches["hand-set-u3a-social"].exists, "The club's house rules are offered beside it")
+        XCTAssertTrue(app.switches["hand-set-scoring-games"].exists, "And the long Australian list")
         attach(app, "new-game-hand-lists")
         set.switches.firstMatch.exists ? set.switches.firstMatch.tap() : set.tap()
         XCTAssertTrue(app.switches["hand-set-own"].waitForExistence(timeout: 5), "With a list on, the sheet's own hands can be ordered against it or left out")
@@ -1571,6 +1572,28 @@ final class MahjongUITests: XCTestCase {
         let note = item(app, "card-minimum-note")
         XCTAssertTrue(note.waitForExistence(timeout: 10), "The card should say which lines are left off")
         attach(app, "american-card-with-minimum")
+    }
+
+    @MainActor
+    func testTheLongAustralianListOpensAndPlays() {
+        // The list opens with its hands drawn in tiles.
+        var app = launch("--sheet", "handSets", "--open-set", "scoring-games", "--fresh-sets")
+        XCTAssertTrue(app.staticTexts["Chicken Hand"].waitForExistence(timeout: 15), "The list should open on its first hand")
+        XCTAssertTrue(app.staticTexts["245 hands"].exists || app.staticTexts["245 HANDS"].exists, "It says how many hands it holds")
+        attach(app, "scoring-games-list")
+        app.terminate()
+        // Played by itself, without the sheet's own hands, the sheet is the list's.
+        app = launch("--demo", "australian", "--seed", "8", "--sets", "scoring-games", "--values", "250", "--sheet", "reference")
+        XCTAssertTrue(app.staticTexts["Winning Hands"].waitForExistence(timeout: 15))
+        let first = app.descendants(matching: .any).matching(NSPredicate(format: "label BEGINSWITH 'Chicken Hand'")).firstMatch
+        for _ in 0..<6 where !first.exists { app.swipeUp() }
+        XCTAssertTrue(first.exists, "Winning Hands should list the hands of the list")
+        attach(app, "scoring-games-sheet")
+        app.terminate()
+        // The computer players play a hand from it to a result.
+        app = launch("--demo", "australian", "--seed", "8", "--sets", "scoring-games", "--values", "250", "--autoplay", "--fast")
+        XCTAssertTrue(app.buttons["Next Hand"].waitForExistence(timeout: 240), "The hand should play to a result")
+        attach(app, "scoring-games-result")
     }
 
     @MainActor

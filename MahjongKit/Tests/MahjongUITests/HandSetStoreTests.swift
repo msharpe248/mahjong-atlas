@@ -15,7 +15,7 @@ import Testing
     @Test func theLibraryHoldsThePlayersSetsBesideTheGames() throws {
         let library = HandSetLibrary(saves: false)
         #expect(library.mine.isEmpty)
-        #expect(library.all.map(\.id) == ["thompson-maloney", "u3a-social"])
+        #expect(library.all.map(\.id) == ["thompson-maloney", "u3a-social", "scoring-games"])
         // A new set, and a copy of the game's, each with a name of its own.
         let made = library.new()
         #expect(made.name == "My hands" && library.new().name == "My hands 2")

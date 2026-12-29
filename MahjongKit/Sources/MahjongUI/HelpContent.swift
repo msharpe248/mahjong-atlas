@@ -904,7 +904,7 @@ struct HelpTopic: Identifiable, Hashable {
         sections: [
             Section(heading: "What a hand list is", body: [
                 "A hand list is a named list of hands. Each hand has a name, its tiles, a rule for what may be claimed on the way to it, and what it is worth in each game it is meant for.",
-                "Every game plays as it always has until you add a list. The game comes with two, and you can make your own, change them, and pass them to other players as text.",
+                "Every game plays as it always has until you add a list. The game comes with three, and you can make your own, change them, and pass them to other players as text.",
             ]),
             Section(heading: "Adding lists to a game", body: [
                 "New Game shows the lists that have hands for the rules you have chosen. Switch on the ones you want. Your choice is remembered for each set of rules, so you only come back here when something changes.",
@@ -975,6 +975,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "dragon of A is the dragon that goes with suit A: Characters with Red, Bamboo with Green, Dots with White.",
                 "odd and even stand for 1 3 5 7 9 and 2 4 6 8.",
                 "After a semicolon, x 2-8 keeps a number letter to those numbers, and A characters dots keeps a suit letter to those suits.",
+                "Also after a semicolon, a suit and then numbers keeps the whole hand to those tiles of the suit: 3 mixed chows, red green white, pair W; bamboo 2 3 4 6 8 uses only the green Bamboos. A 1-4 does the same for a suit letter, and numbers 3-7 for every suit. A long run across the suits cannot be limited this way.",
                 "A hand can also be written as an American card prints it: FF 2468a 222b 888b. Add the word run for numbers that may all slide up or down together.",
             ]),
             Section(heading: "Passing a list on", body: [
@@ -1007,6 +1008,17 @@ struct HelpTopic: Identifiable, Hashable {
                 "Fishing is two fifths of a hand's worth, but for Buried Treasure, where the guide gives 1,000.",
                 "The guide's other rules are options of the Australian game: Crossing off starts again each round, East stays after a drawn hand, No fishing points in a drawn hand, Goulash after a drawn hand, and Goulash exchanges are between pairs.",
                 "The group keeps its experienced players to hands that give 400 or more for fishing. That is A hand needs at least, set to 1,000, in New Game: the hands worth 500 are left out, and a hand worth 1,000 that is halved with a set claimed is played concealed. The list suggests that amount, so New Game marks it; a learner leaves it at No minimum.",
+            ]),
+            Section(heading: "The Australian Scoring Games list", body: [
+                "The third list the game comes with is a long one: 245 hands from a list of scoring games used in Australian club and tournament play, compiled by a Mah Jong scoring group and revised in 2026. It holds the special hands of Thompson and Maloney's book and many more that clubs have added to them. It is for the Australian game.",
+                "It is meant to be played by itself: in New Game switch it on, switch the sheet's own hands off, and choose By value for the scoring. The Thompson & Maloney list is not needed with it, since the book's hands are here, some of them at other values.",
+            ], bullets: [
+                "Each hand is worth 500, 1,000, 1,500 or 2,000, with two fifths of that for fishing.",
+                "Most hands must be kept concealed. Where the list lets a hand be played with pungs or chows claimed, it says what the hand is worth then: the same, or half.",
+                "Ordinary Mahjong, four sets and a pair in one suit with winds and dragons, is worth 1,000 concealed or with sets claimed. It is the Basic Hand of this game, which takes that worth.",
+                "With so many hands on the sheet there is nearly always one close by, so a hand is over sooner than from a shorter sheet. A hand needs at least, set to 1,000 in New Game, takes out the 55 hands worth 500.",
+                "Where the list gives a hand two names, the first is the hand's name here and the other is in its note.",
+                "Three of the list's house rules are options of the Australian game: No fishing points in a drawn hand, Goulash after a drawn hand, and Goulash exchanges are between pairs.",
             ]),
             Section(heading: "How this game reads the rules", body: [
                 "Adding hands to a game raises questions no rule book answers, and the source of the list that comes with the game leaves some things open. These are the readings the game uses.",
@@ -1048,6 +1060,13 @@ struct HelpTopic: Identifiable, Hashable {
                 "In that list Imperial Jade and Three Great Scholars have the tiles the book gives them: a pung of Green Dragons with green Bamboos, and the three dragon pungs with a fourth set and a pair in one suit. The guide's own wording of the two is looser.",
                 "In that list Buried Treasure says no kongs. A list cannot forbid one, so four of a tile drawn and set down still count.",
                 "Left out of that list: the guide's goulash, which adds four blank tiles that stand for any tile and limits the hands that may be played in it (the goulash here is the exchange of tiles alone); the bonuses it offers groups that play without limits; and its two tables of hands and scores from other games.",
+                "The Australian Scoring Games list is written from its table of hands. Eight of its hands are left out, because they cannot be written exactly: Any Dam Thing; Tiddly Winks and South West News, a run across the suits with one of its tiles paired; Willy Nilly, Cool & Stupid and Duck Soup, runs across the suits that say which suits must fall where; and All Kong Hand and Three Kongs, which depend on kongs.",
+                "In that list, Fab Ones is followed by the same hand for each other number. They are nine hands here, Fab Ones to Fab Nines. One hand is under a plainer name than the list gives it: Run, Pung & Honour Pair.",
+                "In that list “five odd honours” is five different winds and dragons, as its own Five Odd Honours spells out, though its glossary counts 1s and 9s among the honours. “A mixed pair” is the same number in two suits, and “a mixed pung” the same number in all three.",
+                "In that list the green Bamboos are 2, 3, 4, 6 and 8 throughout, where two of its rows give 2, 4, 5, 6 and 8. Ordinary Mahjong's pair is in the suit or is a wind or dragon, the hand being all one suit. Concealed Mah Jong is all from the wall and so kept concealed, though the list also gives it a worth with sets claimed. Island Moon is four chows in one suit and a pair of Dots.",
+                "In that list Hachi Ban's three pairs, and the pung and pair of Numbers in Parallel, may be any winds or dragons, mixed or not. The pair of Three Great Scholars is in the suit of its fourth set, or is a pair of winds. The pair of Christmas at Moorefield may be any numbered tile. Mandarin is three of the winds four times each and a pair of the fourth; Crazy Monkey is all four of each dragon and a pair of your own wind.",
+                "Where that list says no kongs, as for Concealed Mah Jong and Mixed Pungs, four of a tile drawn and set down still count: a list cannot forbid a kong. Where it lets chows be claimed, the Australian game's own rule still holds, that a hand may hold one claimed chow.",
+                "Left out of that list's house rules: East scoring double for going out, 1,000 for all four flowers or all four seasons, and its goulash with four flower tiles made wild.",
                 "Not included: the books' count of points and doubles for an ordinary hand in the Australian game; hands that depend on how the last tile came, other than from the wall; hands that depend on the wind of the round; the British game's special hands as a list of their own, since several of them depend on how the hand was won and not on its tiles; changing the hands the game comes with, other than by playing a copy; and sending lists between devices by anything but text you pass on yourself.",
             ]),
         ])

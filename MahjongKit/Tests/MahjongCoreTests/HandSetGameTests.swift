@@ -73,7 +73,7 @@ import Testing
 
     @Test func aClubsOwnValuesAreAListAboveTheOthers() throws {
         let house = HandSet.u3aSocial
-        #expect(house.isBuiltIn && !house.isGamesOwn && HandSet.builtIn.map(\.id) == ["thompson-maloney", "u3a-social"])
+        #expect(house.isBuiltIn && !house.isGamesOwn && HandSet.builtIn.map(\.id) == ["thompson-maloney", "u3a-social", "scoring-games"])
         #expect(house.hands.count == 10 && house.hands.allSatisfy { $0.problem == nil } && house.rules == [.australian])
         #expect(Set(house.hands.map(\.id)).count == 10 && Set(house.hands.map(\.id)).isDisjoint(with: Set(HandSet.thompsonMaloney.hands.map(\.id))))
         // Every worth is the guide's: fishing two fifths but for Buried Treasure, and half of each where a set was claimed.

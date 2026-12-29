@@ -198,9 +198,10 @@ American cards but does not reproduce any published card.
 ## Hand lists
 
 A hand list is a named list of hands that can be added to any game in New Game. The player's own
-are kept on the device (`HandSetLibrary`); two come with the game, in `BuiltInSets.swift`:
-`HandSet.thompsonMaloney` (84 hands) and `HandSet.u3aSocial` (a club's house values for ten hands,
-meant to sit above it).
+are kept on the device (`HandSetLibrary`); three come with the game:
+`HandSet.thompsonMaloney` (84 hands), `HandSet.u3aSocial` (a club's house values for ten hands,
+meant to sit above it) and `HandSet.scoringGames` (245 hands of an Australian scoring list, meant
+to be played by itself).
 
 - **A hand's tiles are text** (`HandPattern`): `1-9 A, E S W N, single wind`, or as an American
   card prints a line, `FF 2468a 222b 888b`. The comment at the top of `HandPattern.swift` is the
@@ -223,7 +224,8 @@ meant to sit above it).
   `Minimum <rules>:` lines before the first hand. That is how lists are passed
   between players; nothing is sent by the app.
 - **The lists the game comes with** are in `BuiltInSets.swift`: `HandSet.builtIn` (Thompson &
-  Maloney, and the U3A Social House Rules), which New Game offers, and `HandSet.gamesOwn` (the Australian sheet and the American
+  Maloney, the U3A Social House Rules, and Australian Scoring Games, 245 hands in
+  `ScoringGamesList.swift`), which New Game offers, and `HandSet.gamesOwn` (the Australian sheet and the American
   card written as lists), which are only there to read and copy. The tests check that each of
   those two is the same tiles as the game's own hands.
 - **`HandChoice`** is the lists chosen for one game, in order, with the place of the game's own

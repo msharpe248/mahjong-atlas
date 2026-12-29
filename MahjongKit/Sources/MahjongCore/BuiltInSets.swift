@@ -11,7 +11,7 @@ private func row(_ name: String, _ value: Int, wall: Bool = false, _ tiles: Stri
 /// The hand lists the game comes with. They can be copied, but not changed.
 extension HandSet {
     /// The lists that can be added to a game like any of the player's own.
-    public static let builtIn: [HandSet] = [thompsonMaloney, u3aSocial]
+    public static let builtIn: [HandSet] = [thompsonMaloney, u3aSocial, scoringGames]
 
     /// The hands two of the games are played from, as lists: the Australian sheet and the
     /// American card. They are there to be read and copied. A game already has its own, so
@@ -22,7 +22,7 @@ extension HandSet {
     public var isGamesOwn: Bool { HandSet.gamesOwn.contains { $0.id == id } }
 
     /// The same hand always has the same identity, so that a list of them does not jump about.
-    fileprivate static func fixedID(_ list: Int, _ index: Int) -> UUID {
+    static func fixedID(_ list: Int, _ index: Int) -> UUID {
         UUID(uuidString: String(format: "00000000-0000-4000-80%02d-%012d", list, index + 1))!
     }
 
