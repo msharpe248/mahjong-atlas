@@ -184,8 +184,8 @@ extension HandSet {
             return hand
         }
         return HandSet(id: "u3a-social", name: "U3A Social House Rules",
-                       about: "The house values of a U3A social group for the Western game, after Thompson and Maloney: the winner scores the hand and anyone fishing scores for that, with no payments. Put it above the Thompson & Maloney list and choose By value for the scoring. The help says how each open point was read.",
-                       hands: hands)
+                       about: "The house values of a U3A social group for the Western game, after Thompson and Maloney: the winner scores the hand and anyone fishing scores for that, with no payments. Put it above the Thompson & Maloney list and choose By value for the scoring. The group holds its experienced players to hands worth 1,000, which New Game offers as the least a hand needs. The help says how each open point was read.",
+                       hands: hands, minimums: [RuleSet.australian.rawValue: 1000])
     }()
 
     // MARK: The games' own hands

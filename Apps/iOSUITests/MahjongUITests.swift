@@ -1473,7 +1473,8 @@ final class MahjongUITests: XCTestCase {
         reveal(app, control)
         XCTAssertTrue(control.waitForExistence(timeout: 5), "\(picker) should be offered")
         control.tap()
-        let choice = app.buttons[option]
+        // An option may say more after its amount: what it is for fishing, or that a list suggests it.
+        let choice = app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", option)).firstMatch
         XCTAssertTrue(choice.waitForExistence(timeout: 5), "\(picker) should offer \(option)")
         choice.tap()
     }
@@ -1490,27 +1491,42 @@ final class MahjongUITests: XCTestCase {
         var app = launch("--sheet", "newGame", "--rules", "australian", "--fresh-sets")
         XCTAssertTrue(app.buttons["Deal"].waitForExistence(timeout: 5))
         XCTAssertTrue(item(app, "australian-scoring").waitForExistence(timeout: 5))
+        // Whatever was last played, start from the flat count.
+        choose(app, "australian-scoring", "Flat: every hand the same")
         XCTAssertFalse(item(app, "table-minimum").exists, "In the flat count every hand is worth the same, so there is no minimum to set")
         choose(app, "australian-scoring", "By value: each hand its own")
-        choose(app, "table-minimum", "1,000 points")
-        // The sheet as it comes has no hand worth that.
-        XCTAssertTrue(minimumNote(app, says: "nobody could go out"), "A minimum nothing can reach should be said to be one")
-        XCTAssertFalse(app.buttons["Deal"].isEnabled, "There is no dealing a game nobody could go out in")
+        // The sheet as it comes: every hand is worth the same, so there is no amount to offer.
+        reveal(app, item(app, "table-minimum"))
+        XCTAssertTrue(minimumNote(app, says: "worth the same"), "With nothing to tell hands apart there is no minimum to set")
+        XCTAssertFalse(item(app, "table-minimum").isEnabled)
         attach(app, "new-game-minimum-nothing")
-        let list = app.switches["hand-set-thompson-maloney"]
-        reveal(app, list)
-        list.switches.firstMatch.exists ? list.switches.firstMatch.tap() : list.tap()
-        // With the list on there are hands worth it, and the game can be dealt.
-        let deal = app.buttons["Deal"]
-        XCTAssertTrue(deal.wait(for: \.isEnabled, toEqual: true, timeout: 10), "With the list on, some hands are worth the amount")
+        // With the book's list and the club's above it, the amounts are the hands' values,
+        // and the club's own is marked.
+        for list in ["hand-set-thompson-maloney", "hand-set-u3a-social"] {
+            let row = app.switches[list]
+            reveal(app, row)
+            row.switches.firstMatch.exists ? row.switches.firstMatch.tap() : row.tap()
+        }
         // The note is back up the form, above the lists.
         let note = item(app, "table-minimum-note")
         for _ in 0..<8 where !note.exists || note.frame.minY < 120 { app.swipeDown(velocity: .slow) }
+        // An amount left from an earlier game comes back with the lists; start from none.
+        choose(app, "table-minimum", "No minimum")
+        XCTAssertTrue(minimumNote(app, says: "suggests 1,000"), "A list's suggestion is said before anything is chosen")
+        choose(app, "table-minimum", "1,000 points · fishing 400 · suggested")
         XCTAssertTrue(minimumNote(app, says: "left out of the game"), "The hands worth less are said to be left out")
         XCTAssertTrue(minimumNote(app, says: "played concealed"))
+        XCTAssertTrue(minimumNote(app, says: "400 for fishing"), "The amount is given as clubs word it too")
+        XCTAssertTrue(minimumNote(app, says: "Suggested by the U3A Social House Rules list"))
+        XCTAssertTrue(app.buttons["Deal"].isEnabled)
         attach(app, "new-game-minimum")
-        app.buttons["Deal"].tap()
-        XCTAssertTrue(handTiles(app).firstMatch.waitForExistence(timeout: 10), "Deal should start the game")
+        app.terminate()
+
+        // The list that suggests it says so where the list is read.
+        app = launch("--sheet", "handSets", "--open-set", "u3a-social", "--fresh-sets")
+        let suggested = item(app, "set-minimum-australian")
+        XCTAssertTrue(suggested.waitForExistence(timeout: 10), "The club's list shows the minimum it suggests")
+        attach(app, "hand-list-suggested-minimum")
         app.terminate()
 
         // The British game and the American card have one too, in their own amounts.

@@ -73,38 +73,25 @@ import Testing
         #expect(usual[0].name == "Mahjong" && usual.contains { $0.name == "Crazy Chows" })
     }
 
-    @Test func newGameIsToldWhatAMinimumLeaves() {
-        var config = MatchConfig(rules: .australian, minimumPoints: 1000)
-        #expect(config.minimumEffect == nil, "the flat count has no minimum")
-        config.plainHandValue = 250
-        // The sheet as it comes has no hand worth 1,000.
-        #expect(config.minimumEffect?.nothingCanGoOut == true)
-        config.addedHands = HandChoice(sets: [.u3aSocial, .thompsonMaloney], ownHandsAfter: nil)
-        let effect = config.minimumEffect
-        #expect(effect?.minimum == 1000 && effect?.nothingCanGoOut == false)
-        #expect((effect?.inPlay ?? 0) > 40 && (effect?.inPlay ?? 0) < (effect?.whole ?? 0))
-        #expect((effect?.concealedOnly ?? 0) >= 11)
-
-        let card = MatchConfig(rules: .american, minimumPoints: 35).minimumEffect
-        #expect(card?.inPlay == AmericanCard.standard.hands.filter { $0.value >= 35 }.count && card?.whole == AmericanCard.standard.hands.count)
-        #expect(MatchConfig(rules: .american).minimumEffect == nil)
-
-        var british = MatchConfig(rules: .british, minimumPoints: 500)
-        #expect(british.minimumEffect?.whole == 0 && british.minimumEffect?.nothingCanGoOut == false)
-        british.addedHands = HandChoice(sets: [.thompsonMaloney], ownHandsAfter: 0)
-        #expect(british.minimumEffect?.inPlay == british.minimumEffect?.whole)
-        british.minimumPoints = 1000
-        #expect((british.minimumEffect?.inPlay ?? 0) < (british.minimumEffect?.whole ?? 0))
-        #expect(MatchConfig(rules: .chinese, minimumPoints: 0).minimumEffect == nil)
-    }
-
     @Test func theHelpSaysHowTheMinimumIsRead() throws {
         for id in ["british", "australian", "american-scoring"] {
             let topic = try #require(HelpTopic.all.first { $0.id == id })
             let section = try #require(topic.sections.first { $0.heading == "A minimum to go out" }, "\(id)")
             #expect(section.body.joined().contains("A hand needs at least"))
-            let amounts = RuleSet(rawValue: id == "american-scoring" ? "american" : id)!.minimumChoices
-            for amount in amounts { #expect(section.body.joined().contains(amount.formatted()), "\(id) names \(amount)") }
+            #expect((section.body + section.bullets).joined().contains("list"), "\(id) says a list may suggest an amount")
         }
+        // The amounts the help names are the ones New Game offers.
+        let british = try #require(HelpTopic.all.first { $0.id == "british" }?.sections.first { $0.heading == "A minimum to go out" })
+        for amount in RuleSet.british.usualMinimums { #expect(british.body.joined().contains(amount.formatted())) }
+        let card = try #require(HelpTopic.all.first { $0.id == "american-scoring" }?.sections.first { $0.heading == "A minimum to go out" })
+        for choice in MatchConfig(rules: .american).minimumOffer.choices { #expect(card.body.joined().contains("\(choice.amount)"), "\(choice.amount)") }
+        var book = MatchConfig(rules: .australian)
+        book.plainHandValue = 250
+        book.addedHands = HandChoice(sets: [.thompsonMaloney], ownHandsAfter: nil)
+        let sheet = try #require(HelpTopic.all.first { $0.id == "australian" }?.sections.first { $0.heading == "A minimum to go out" })
+        #expect(sheet.body.joined().contains(book.minimumOffer.choices.map { $0.amount.formatted() }.dropLast().joined(separator: ", ")))
+        // The list's own line of text is described where lists are passed on.
+        let lists = try #require(HelpTopic.all.first { $0.id == "hand-lists" })
+        #expect(lists.sections.contains { $0.bullets.contains { $0.contains("Minimum australian: 1000") } })
     }
 }

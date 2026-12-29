@@ -15,13 +15,12 @@ import Testing
 
     // MARK: Which rules, and which amounts
 
-    @Test func onlyTheRulesWithAPlainWorthOfferAMinimum() {
+    @Test func onlyTheRulesWithAPlainWorthTakeAMinimum() {
         for rules in RuleSet.allCases {
-            let offered = !rules.minimumChoices.isEmpty
-            #expect(offered == [.british, .australian, .american].contains(rules), "\(rules)")
+            #expect(rules.takesTableMinimum == [.british, .australian, .american].contains(rules), "\(rules)")
             // A rule set never has both a minimum of its own and one to choose.
-            #expect(!(offered && rules.allowsRelaxed), "\(rules)")
-            #expect(rules.minimumChoices == rules.minimumChoices.sorted())
+            #expect(!(rules.takesTableMinimum && rules.allowsRelaxed), "\(rules)")
+            #expect(rules.usualMinimums.isEmpty == (rules != .british))
         }
     }
 
@@ -36,18 +35,128 @@ import Testing
         #expect(played(.australian, 1000, plain: 250) == (1000, 1000))
         #expect(played(.australian, 1000) == (0, 0))
         #expect(played(.australian, nil, plain: 250) == (0, 0))
-        // An amount that is not one of the choices is no minimum.
-        #expect(played(.australian, 8, plain: 250) == (0, 0))
         #expect(played(.british, 500) == (500, 500))
         #expect(played(.british, 0) == (0, 0))
         #expect(played(.american, 35) == (35, 35))
-        #expect(played(.american, 1000) == (0, 0))
         // The rules with a minimum of their own take relaxed scoring and nothing else.
         #expect(played(.chinese, 1000) == (0, 8))
         #expect(played(.chinese, 0) == (0, 0))
         #expect(played(.hongKong, 500) == (0, 3))
         #expect(played(.riichi, 0) == (0, 1))
         #expect(played(.taiwanese, 100) == (0, 0))
+    }
+
+    // MARK: The amounts on offer
+
+    @Test func theAustralianAmountsAreTheValuesOfTheHandsInPlay() throws {
+        var config = MatchConfig(rules: .australian)
+        #expect(config.minimumOffer.choices.isEmpty, "the flat count has no minimum")
+        config.plainHandValue = 250
+        // The sheet as it comes: every hand is worth the same, so there is nothing to offer.
+        #expect(config.minimumOffer.choices.isEmpty && config.minimumOffer.floor == 250)
+        #expect(config.minimumOffer.settled(1000) == nil)
+
+        config.addedHands = Self.book
+        var offer = config.minimumOffer
+        #expect(offer.choices.map(\.amount) == [500, 1000, 1500, 2000])
+        #expect(offer.choices.map(\.fishing) == [200, 400, 600, 800])
+        #expect(offer.choices.allSatisfy { $0.suggestedBy.isEmpty }, "the book suggests no minimum")
+        // Fewer hands at each step, and never none.
+        #expect(offer.choices.map(\.inPlay) == offer.choices.map(\.inPlay).sorted(by: >))
+        #expect(offer.choices.allSatisfy { $0.inPlay > 0 && $0.inPlay <= $0.whole })
+        let thousand = try #require(offer.choices.first { $0.amount == 1000 })
+        #expect(thousand.inPlay == 71 && thousand.concealedOnly == 11)
+        // An amount between two values is the next one up; one that changes nothing, or
+        // that nothing reaches, is no minimum.
+        #expect(offer.settled(250) == nil && offer.settled(nil) == nil)
+        // The Basic Hand has no value of its own, so anything above 250 leaves it out.
+        #expect(offer.settled(400)?.amount == 500)
+        #expect(offer.settled(600)?.amount == 1000 && offer.settled(1000)?.amount == 1000)
+        #expect(offer.settled(2001) == nil)
+
+        // The club's list above the book: its 750s are a step, and it suggests 1,000.
+        config.addedHands = Self.club
+        offer = config.minimumOffer
+        #expect(offer.choices.map(\.amount) == [750, 1000, 1500, 2000])
+        #expect(offer.floor == 500)
+        #expect(offer.choices.first { $0.amount == 1000 }?.suggestedBy == ["U3A Social House Rules"])
+        #expect(offer.choices.filter { !$0.suggestedBy.isEmpty }.count == 1)
+        // Buried Treasure fishes for 1,000 and the book's hands of 2,000 for 800.
+        #expect(offer.choices.first { $0.amount == 2000 }?.fishing == nil)
+        #expect(offer.choices.first { $0.amount == 1000 }?.fishing == 400)
+
+        // What is dealt is one of the amounts, or none.
+        config.minimumPoints = 800
+        #expect(config.withMinimumSettled.minimumPoints == 1000)
+        config.minimumPoints = 400
+        #expect(config.withMinimumSettled.minimumPoints == nil)
+        config.minimumPoints = 5000
+        #expect(config.withMinimumSettled.minimumPoints == nil)
+    }
+
+    @Test func theAmericanAmountsAreTheValuesOnTheCard() {
+        var config = MatchConfig(rules: .american)
+        let offer = config.minimumOffer
+        #expect(offer.choices.map(\.amount) == [30, 35, 40, 45, 50, 75] && offer.floor == 25)
+        #expect(offer.choices.first?.whole == AmericanCard.standard.hands.count)
+        #expect(offer.choices.map(\.inPlay) == offer.choices.map { c in AmericanCard.standard.hands.filter { $0.value >= c.amount }.count })
+        #expect(offer.choices.allSatisfy { $0.inPlay > 0 })
+        config.minimumPoints = 32
+        #expect(config.withMinimumSettled.minimumPoints == 35)
+        config.minimumPoints = 25
+        #expect(config.withMinimumSettled.minimumPoints == nil)
+        // Relaxed scoring elsewhere is left alone.
+        #expect(MatchConfig(rules: .chinese, minimumPoints: 0).withMinimumSettled.minimumPoints == 0)
+    }
+
+    @Test func theBritishAmountsAreFixedWithAnyAListSuggests() {
+        var config = MatchConfig(rules: .british)
+        #expect(config.minimumOffer.choices.map(\.amount) == [100, 200, 500, 1000])
+        #expect(!config.minimumOffer.stepped)
+        // A British score may be anything, so an amount is kept as it is.
+        config.minimumPoints = 300
+        #expect(config.withMinimumSettled.minimumPoints == 300)
+        var list = HandSet(name: "Club", hands: HandSet.thompsonMaloney.hands)
+        list.setMinimum(300, for: .british)
+        config.addedHands = HandChoice(sets: [list], ownHandsAfter: 0)
+        let offer = config.minimumOffer
+        #expect(offer.choices.map(\.amount) == [100, 200, 300, 500, 1000])
+        #expect(offer.choices.first { $0.amount == 300 }?.suggestedBy == ["Club"])
+        #expect((offer.choices.last?.inPlay ?? 0) < (offer.choices.last?.whole ?? 0))
+    }
+
+    @Test func aListCarriesItsSuggestedMinimum() throws {
+        #expect(HandSet.u3aSocial.minimum(for: .australian) == 1000)
+        #expect(HandSet.thompsonMaloney.minimums == nil)
+        #expect(HandSet.u3aSocial.text.contains("\nMinimum australian: 1000\n"))
+        // It survives being written out and read back, and being saved.
+        let again = try HandSet(text: HandSet.u3aSocial.text)
+        #expect(again.minimums == HandSet.u3aSocial.minimums)
+        let saved = try JSONDecoder().decode(HandSet.self, from: JSONEncoder().encode(HandSet.u3aSocial))
+        #expect(saved.minimum(for: .australian) == 1000)
+        // A list saved before there was such a thing still loads.
+        var object = try #require(JSONSerialization.jsonObject(with: JSONEncoder().encode(HandSet.thompsonMaloney)) as? [String: Any])
+        object["minimums"] = nil
+        let old = try JSONDecoder().decode(HandSet.self, from: JSONSerialization.data(withJSONObject: object))
+        #expect(old.minimums == nil && old.hands.count == 84)
+
+        var list = HandSet(name: "Club", hands: HandSet.thompsonMaloney.hands)
+        list.setMinimum(1500, for: .australian)
+        list.setMinimum(500, for: .british)
+        // Only the rules that take a minimum.
+        list.setMinimum(8, for: .chinese)
+        #expect(list.minimums == ["australian": 1500, "british": 500])
+        #expect(list.minimum(for: .chinese) == nil)
+        list.setMinimum(nil, for: .british)
+        list.setMinimum(0, for: .australian)
+        #expect(list.minimums == nil)
+
+        let text = "Mahjong Atlas hand list\nName: Club\nMinimum Australian: 1,500\nMinimum american: 35\nHand: Knitting\nTiles: 7 knitted pairs A B\nScore australian: 500\n"
+        let read = try HandSet(text: text)
+        #expect(read.minimums == ["australian": 1500, "american": 35])
+        for bad in ["Minimum: 1000", "Minimum chinese: 8", "Minimum australian: lots", "Minimum australian: 0"] {
+            #expect(throws: HandSet.TextProblem.self, "\(bad)") { _ = try HandSet(text: text.replacingOccurrences(of: "Minimum american: 35", with: bad)) }
+        }
     }
 
     @Test func theMinimumIsKeptWithASavedMatch() throws {
@@ -237,8 +346,8 @@ import Testing
         let (counts, jokers) = AmericanCard.tally(mine)
         #expect(held.card.closest(counts: counts, jokers: jokers, exposures: [], limit: 5).allSatisfy { $0.hand.value >= 30 })
         #expect(open.card.closest(counts: counts, jokers: jokers, exposures: [], limit: 5).first?.hand.value == 25)
-        for minimum in RuleSet.american.minimumChoices {
-            #expect(!dealt(minimum).card.listed.isEmpty, "something can go out at \(minimum)")
+        for choice in MatchConfig(rules: .american).minimumOffer.choices {
+            #expect(dealt(choice.amount).card.listed.count == choice.inPlay, "at \(choice.amount)")
         }
     }
 
@@ -262,7 +371,7 @@ import Testing
         let worth = try #require(try dealt(nil).handScore(for: 1)?.points)
         #expect(try dealt(nil).turnOptions(for: 1)?.canWin == true)
         #expect(worth < 100, "an everyday hand is worth little: \(worth)")
-        for minimum in RuleSet.british.minimumChoices {
+        for minimum in RuleSet.british.usualMinimums {
             let game = try dealt(minimum)
             #expect(game.pointsToGoOut == minimum)
             #expect(game.turnOptions(for: 1)?.canWin == false, "worth \(worth), needing \(minimum)")

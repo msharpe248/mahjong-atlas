@@ -167,9 +167,12 @@ ways up.
   tile sets. Swapping in a new card means supplying a new `CardDefinition`; nothing else changes.
 - **What a hand needs to go out** is one number, `Game.minimumPoints`. Under the rules with a
   minimum of their own (Chinese Official, Hong Kong, Singaporean) it is only ever relaxed to
-  nothing. Under the three that set none but give a hand a plain worth (`RuleSet.minimumChoices`:
+  nothing. Under the three that set none but give a hand a plain worth (`RuleSet.takesTableMinimum`:
   British, Australian by value, American) a table may choose an amount, and `Game.tableMinimum`
-  is that amount. A British hand is scored and compared (`Game.canGoOut`). A hand of a sheet, of
+  is that amount. New Game offers the amounts that do something (`MatchConfig.minimumOffer`): the
+  values the hands in play have, all but the lowest, or for the British game a fixed few. A hand
+  list may suggest one (`HandSet.minimums`, a `Minimum <rules>:` line in its text), which is
+  marked among the choices and never set by itself. A British hand is scored and compared (`Game.canGoOut`). A hand of a sheet, of
   an added list or of the card that can never be worth it is taken out of play where the game
   reads its hands (`Game.sheet`, `Game.addedHands`, `Game.card`; the whole of each is kept beside
   it), and one worth it only while nothing has been claimed is played concealed
@@ -216,7 +219,8 @@ meant to sit above it).
   may be, as those pictures hold it, and turns into the language's own words and back. The text
   of the hand stays the thing that is saved.
 - **A list is text too** (`HandSet.text`, `HandSet(text:)`): `Hand:`, `Tiles:`, `Play:`, `Score <rules>:`
-  and `Note:` lines under a `Mahjong Atlas hand list` heading. That is how lists are passed
+  and `Note:` lines under a `Mahjong Atlas hand list` heading, with `Name:`, `About:` and any
+  `Minimum <rules>:` lines before the first hand. That is how lists are passed
   between players; nothing is sent by the app.
 - **The lists the game comes with** are in `BuiltInSets.swift`: `HandSet.builtIn` (Thompson &
   Maloney, and the U3A Social House Rules), which New Game offers, and `HandSet.gamesOwn` (the Australian sheet and the American

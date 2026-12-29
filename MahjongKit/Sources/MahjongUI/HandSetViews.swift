@@ -288,6 +288,39 @@ struct HandSetDetailView: View {
         app.handSets.save(changed)
     }
 
+    /// What the list suggests a hand be worth before it may go out, for each of the games
+    /// that take such a minimum and that the list has hands for.
+    @ViewBuilder private func minimums(_ set: HandSet, mine: Bool) -> some View {
+        let takers = RuleSet.allCases.filter { $0.takesTableMinimum && set.count(for: $0) > 0 && (mine || set.minimum(for: $0) != nil) }
+        if !takers.isEmpty {
+            Section {
+                ForEach(takers) { rules in
+                    if mine {
+                        LabeledContent(rules.title) {
+                            TextField("None", text: Binding(get: { set.minimum(for: rules).map(String.init) ?? "" },
+                                                            set: { text in change(set) { $0.setMinimum(Int(text.filter(\.isNumber).prefix(6)), for: rules) } }))
+                                .multilineTextAlignment(.trailing)
+                                .frame(maxWidth: 110)
+                                #if os(iOS)
+                                .keyboardType(.numberPad)
+                                #endif
+                                .accessibilityIdentifier("set-minimum-\(rules.rawValue)")
+                        }
+                    } else if let least = set.minimum(for: rules) {
+                        LabeledContent(rules.title, value: "\(least.formatted()) points")
+                            .accessibilityIdentifier("set-minimum-\(rules.rawValue)")
+                    }
+                }
+            } header: {
+                Text("Suggested minimum")
+            } footer: {
+                Text(mine
+                     ? "What a hand should be worth before it may go out, for a table that wants to be rid of cheap hands: the amount for going out, not for fishing. New Game marks it among its choices, and whoever deals decides. Leave it empty to suggest none."
+                     : "What this list suggests a hand be worth before it may go out. New Game marks the amount among its choices; it is not set for you.")
+            }
+        }
+    }
+
     @ViewBuilder private func content(_ set: HandSet) -> some View {
         let mine = !set.isBuiltIn
         Form {
@@ -300,6 +333,7 @@ struct HandSetDetailView: View {
                     Text(set.about).font(.subheadline)
                 }
             }
+            minimums(set, mine: mine)
             Section {
                 ForEach(set.hands) { hand in
                     RowLink { opened = hand.id } label: { SetHandRow(hand: hand) }

@@ -12,7 +12,7 @@ public struct MatchConfig: Codable, Sendable, Equatable {
     /// What a hand needs to go out, where it is not what the rules say. Under the rules that
     /// have a minimum of their own (Chinese Official, Hong Kong, Singaporean) `nil` is that
     /// minimum and 0 is relaxed scoring, where any complete hand may go out. Under the rules
-    /// that have none but let a table set one (`RuleSet.minimumChoices`) it is the amount
+    /// that have none but let a table set one (`RuleSet.takesTableMinimum`) it is the amount
     /// chosen. Optional so that saved matches and settings from before this option still load.
     public var minimumPoints: Int?
     /// Optional rules switched on for the match. Only those belonging to `rules` have any
@@ -59,41 +59,105 @@ public struct MatchConfig: Codable, Sendable, Equatable {
     /// these rules.
     public var playedMinimum: Int? { rules.minimumToPlay(minimumPoints, byValue: plainHandValue != nil) }
 
-    /// What a minimum chosen by the table does to the hands in play.
-    public struct MinimumEffect: Sendable, Equatable {
-        /// What a hand must be worth.
-        public var minimum: Int
-        /// The hands of the sheet, the card or the added lists that can go out, and how many
-        /// there are without the minimum. Both 0 where the game has none of these.
+    /// One amount a table may choose as the least a hand must be worth to go out.
+    public struct MinimumChoice: Sendable, Equatable, Identifiable {
+        public var amount: Int
+        /// The hands of the sheet, the card or the added lists that can go out at this amount,
+        /// and how many there are with no minimum. Both 0 where the game has none of these.
         public var inPlay: Int
         public var whole: Int
         /// Of those in play, the hands that can go out only while no set has been claimed.
         public var concealedOnly: Int
-        /// Nothing could go out: every hand of the sheet or card is worth too little.
-        public var nothingCanGoOut: Bool
+        /// Australian: what a hand worth exactly this gives for fishing, where every such
+        /// hand gives the same. Clubs often state the rule by this figure.
+        public var fishing: Int?
+        /// The lists that suggest this amount, highest first.
+        public var suggestedBy: [String] = []
+        public var id: Int { amount }
+
+        public init(amount: Int, inPlay: Int, whole: Int, concealedOnly: Int, fishing: Int? = nil) {
+            (self.amount, self.inPlay, self.whole, self.concealedOnly, self.fishing) = (amount, inPlay, whole, concealedOnly, fishing)
+        }
     }
 
-    /// What the minimum chosen does to the hands of this match, or nil where there is none.
-    public var minimumEffect: MinimumEffect? {
-        guard let minimum = playedMinimum, minimum > 0, !rules.minimumChoices.isEmpty else { return nil }
+    /// The amounts a table may choose from for this match.
+    public struct MinimumOffer: Sendable, Equatable {
+        /// Lowest first. Each leaves fewer hands in play, or holds more of them concealed,
+        /// than the one before.
+        public var choices: [MinimumChoice] = []
+        /// The amounts are steps between the values of the hands in play, so that an amount
+        /// between two of them is the same as the next one up. Not so for the British game,
+        /// where a score may be anything.
+        public var stepped = true
+        /// An amount at or below this leaves every hand as it is.
+        public var floor = 0
+
+        public init() {}
+
+        /// The choice that an amount comes to, or nil if it would change nothing or leave
+        /// no hand able to go out.
+        public func settled(_ chosen: Int?) -> MinimumChoice? {
+            guard let chosen, chosen > 0 else { return nil }
+            if !stepped { return choices.first { $0.amount == chosen } ?? MinimumChoice(amount: chosen, inPlay: 0, whole: 0, concealedOnly: 0) }
+            guard chosen > floor else { return nil }
+            return choices.first { $0.amount >= chosen }
+        }
+    }
+
+    /// The amounts on offer as a minimum to go out, given the rules and the lists chosen.
+    /// Under the Australian rules and on the American card they are the values the hands in
+    /// play have, all but the lowest, since a minimum does something only where it falls
+    /// between two of them. What a list suggests is marked on the choice it comes to.
+    public var minimumOffer: MinimumOffer {
+        var offer = MinimumOffer()
+        guard rules.takesTableMinimum, !(rules == .australian && plainHandValue == nil) else { return offer }
+        let choice = addedHands?.isEmpty == false ? addedHands : nil
+        let hints = (choice?.sets ?? []).compactMap { set in set.minimum(for: rules).map { (amount: $0, name: set.name) } }
         switch rules {
         case .american:
-            let whole = addedHands?.isEmpty == false ? addedHands!.playedCard() : AmericanCard.standard
-            let inPlay = whole.played(atLeast: minimum).listed.count
-            return MinimumEffect(minimum: minimum, inPlay: inPlay, whole: whole.listed.count, concealedOnly: 0, nothingCanGoOut: inPlay == 0)
+            let whole = choice?.playedCard() ?? AmericanCard.standard
+            let amounts = Set(whole.listed.map(\.value)).sorted()
+            offer.floor = amounts.first ?? 0
+            offer.choices = amounts.dropFirst().map { amount in
+                MinimumChoice(amount: amount, inPlay: whole.listed.filter { $0.value >= amount }.count, whole: whole.listed.count, concealedOnly: 0)
+            }
         case .australian:
-            let choice = addedHands?.isEmpty == false ? addedHands : nil
+            let plain = plainHandValue
             let whole = choice?.played(rules: rules, own: AustralianScorer.hands, keep: [AustralianScorer.basic]).hands ?? AustralianScorer.hands
-            let inPlay = whole.played(atLeast: minimum, plain: plainHandValue)
-            return MinimumEffect(minimum: minimum, inPlay: inPlay.count, whole: whole.count, concealedOnly: inPlay.filter(\.keptConcealed).count,
-                                 nothingCanGoOut: inPlay.isEmpty)
+            // Every amount at which some hand drops out, or has to be kept concealed.
+            var marks = Set(whole.compactMap { $0.value?.value ?? plain })
+            marks.formUnion(whole.compactMap { $0.exposure == .concealed ? nil : $0.value?.exposed })
+            let amounts = marks.filter { $0 > 0 }.sorted()
+            offer.floor = amounts.first ?? 0
+            offer.choices = amounts.dropFirst().map { amount in
+                let inPlay = whole.played(atLeast: amount, plain: plain)
+                let fished = Set(whole.filter { ($0.value?.value ?? plain) == amount }.map { $0.value?.fishing ?? amount * 2 / 5 })
+                return MinimumChoice(amount: amount, inPlay: inPlay.count, whole: whole.count, concealedOnly: inPlay.filter(\.keptConcealed).count,
+                                     fishing: fished.count == 1 ? fished.first : nil)
+            }
         default:
             // A hand of the game's own is scored as it falls; only the added hands are fixed.
-            let whole = addedHands?.isEmpty == false ? addedHands!.played(rules: rules, own: []).hands : []
-            let inPlay = whole.played(atLeast: minimum, plain: nil)
-            return MinimumEffect(minimum: minimum, inPlay: inPlay.count, whole: whole.count, concealedOnly: inPlay.filter(\.keptConcealed).count,
-                                 nothingCanGoOut: false)
+            let whole = choice?.played(rules: rules, own: []).hands ?? []
+            offer.stepped = false
+            offer.choices = Set(rules.usualMinimums + hints.map(\.amount)).sorted().map { amount in
+                let inPlay = whole.played(atLeast: amount, plain: nil)
+                return MinimumChoice(amount: amount, inPlay: inPlay.count, whole: whole.count, concealedOnly: inPlay.filter(\.keptConcealed).count)
+            }
         }
+        for hint in hints {
+            guard let at = offer.settled(hint.amount).flatMap({ found in offer.choices.firstIndex { $0.amount == found.amount } }) else { continue }
+            offer.choices[at].suggestedBy.append(hint.name)
+        }
+        return offer
+    }
+
+    /// The match with its minimum settled on one of the amounts on offer: an amount left
+    /// over from other lists or other rules comes to the choice it is the same as, or to none.
+    public var withMinimumSettled: MatchConfig {
+        guard rules.takesTableMinimum else { return self }
+        var settled = self
+        settled.minimumPoints = minimumOffer.settled(playedMinimum)?.amount
+        return settled
     }
 
     /// Relaxed scoring: any complete hand may go out, whatever it is worth.

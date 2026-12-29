@@ -276,73 +276,110 @@ struct NewGameView: View {
     @State private var openedOn: RuleSet?
     /// The hand lists chosen for the rules showing. Each set of rules remembers its own.
     @State private var pick = HandPick()
-    /// What the minimum chosen does to the hands in play, worked out when a choice changes.
-    @State private var minimumEffect: MatchConfig.MinimumEffect?
+    /// The amounts on offer as a minimum to go out, worked out when the rules or the lists change.
+    @State private var minimumOffer: MatchConfig.MinimumOffer?
 
     /// The match as it would be dealt: the choices showing, with the hand lists picked.
-    private var toDeal: MatchConfig {
+    private var asChosen: MatchConfig {
         var dealt = config
         dealt.addedHands = pick.choice(from: app.handSets.all, rules: config.rules)
         if config.rules != .australian { dealt.plainHandValue = nil }
         return dealt
     }
 
-    /// Everything the effect of a minimum depends on.
+    /// Everything the amounts on offer depend on.
     private struct MinimumKey: Equatable {
         var rules: RuleSet
-        var minimum: Int?
         var plain: Int?
         var pick: HandPick
         var loaded: Bool
     }
 
+    /// The choice the minimum showing comes to, among those on offer.
+    private var minimumChosen: MatchConfig.MinimumChoice? {
+        guard let offer = minimumOffer else {
+            // Not worked out yet: the amount as it was left.
+            return config.playedMinimum.map { MatchConfig.MinimumChoice(amount: $0, inPlay: 0, whole: 0, concealedOnly: 0) }
+        }
+        return offer.settled(config.playedMinimum)
+    }
+
     /// The least a hand must be worth to go out, where the table may say: 0 is no minimum.
     private var minimum: Binding<Int> {
-        Binding(get: { config.playedMinimum ?? 0 }, set: { config.minimumPoints = $0 == 0 ? nil : $0 })
+        Binding(get: { minimumChosen?.amount ?? 0 }, set: { config.minimumPoints = $0 == 0 ? nil : $0 })
+    }
+
+    private func minimumLabel(_ choice: MatchConfig.MinimumChoice) -> String {
+        var text = "\(choice.amount.formatted()) points"
+        if let fishing = choice.fishing { text += " · fishing \(fishing.formatted())" }
+        if !choice.suggestedBy.isEmpty { text += " · suggested" }
+        return text
     }
 
     /// British, Australian and American: the least a hand must be worth to go out.
     @ViewBuilder private var minimumPicker: some View {
+        let offered = minimumOffer?.choices ?? []
+        let chosen = minimumChosen
+        // The amount showing is always one of the rows, even before the offer is worked out.
+        let rows = offered + (chosen.map { c in offered.contains { $0.amount == c.amount } ? [] : [c] } ?? [])
         Picker("A hand needs at least", selection: minimum) {
             Text("No minimum").tag(0)
-            ForEach(config.rules.minimumChoices, id: \.self) { Text("\($0.formatted()) points").tag($0) }
+            ForEach(rows) { Text(minimumLabel($0)).tag($0.amount) }
         }
         .accessibilityIdentifier("table-minimum")
-        Text(minimumNote).font(.footnote).foregroundStyle(minimumEffect?.nothingCanGoOut == true ? Color.red : Color.secondary)
+        .disabled(rows.isEmpty)
+        Text(minimumNote).font(.footnote).foregroundStyle(.secondary)
             .accessibilityIdentifier("table-minimum-note")
     }
 
+    private func listed(_ names: [String]) -> String {
+        let lists = names.count == 1 ? "the \(names[0]) list" : "the lists " + names.joined(separator: " and ")
+        return lists
+    }
+
     private var minimumNote: String {
-        guard let least = config.playedMinimum, least > 0 else {
-            return switch config.rules {
+        let offer = minimumOffer
+        guard let chosen = minimumChosen else {
+            if let offer, offer.choices.isEmpty {
+                return config.rules == .american
+                    ? "Every line in play is worth the same, so there is no minimum to set."
+                    : "Every hand in play is worth the same, so there is no minimum to set. Add a hand list whose hands have values of their own."
+            }
+            var text = switch config.rules {
             case .british: "Any complete hand may go out, as in the standard rules. A table that wants to be rid of cheap hands can set an amount."
             case .american: "Any line of the card may go out. A table that wants to be rid of the cheaper lines can set an amount."
             default: "Any hand in play may go out. A table that wants to be rid of the cheaper hands can set an amount."
             }
+            for choice in offer?.choices ?? [] where !choice.suggestedBy.isEmpty {
+                text += " \(listed(choice.suggestedBy).prefix(1).uppercased() + listed(choice.suggestedBy).dropFirst()) suggest\(choice.suggestedBy.count == 1 ? "s" : "") \(choice.amount.formatted())."
+            }
+            return text
         }
-        let amount = least.formatted()
-        guard let effect = minimumEffect, effect.minimum == least else { return "A hand must be worth \(amount) to go out." }
+        let amount = chosen.amount.formatted()
+        var text: String
         switch config.rules {
         case .british:
-            var text = "A hand's whole score, with its doubles and bonus tiles, must come to \(amount) before it can go out."
-            if effect.whole > 0 {
-                text += " \(effect.inPlay) of the \(effect.whole) added hands are worth that; the rest are left out."
-                if effect.concealedOnly > 0 { text += " \(effect.concealedOnly) of them only while no set has been claimed, so they are played concealed." }
+            text = "A hand's whole score, with its doubles and bonus tiles, must come to \(amount) before it can go out."
+            if chosen.whole > 0 {
+                text += " \(chosen.inPlay) of the \(chosen.whole) added hands are worth that; the rest are left out."
+                if chosen.concealedOnly > 0 { text += " \(chosen.concealedOnly) of them only while no set has been claimed, so they are played concealed." }
             }
-            return text + " Nobody scores for fishing for a hand that could not go out."
+            text += " Nobody scores for fishing for a hand that could not go out."
         case .american:
-            if effect.nothingCanGoOut { return "No line in play is worth \(amount), so nobody could go out. Choose a lower amount." }
-            return "A line must be worth \(amount) to go out. \(effect.inPlay) of the \(effect.whole) lines in play are; the rest are left out of the game."
+            text = "A line must be worth \(amount) to go out. \(chosen.inPlay) of the \(chosen.whole) lines in play are; the rest are left out of the game."
         default:
-            if effect.nothingCanGoOut {
-                return "No hand in play is worth \(amount), so nobody could go out. Add a list with dearer hands, or choose a lower amount."
+            text = "A hand must be worth \(amount) to go out"
+            text += chosen.fishing.map { ", which is \($0.formatted()) for fishing." } ?? "."
+            if chosen.whole > 0 {
+                text += " \(chosen.inPlay) of the \(chosen.whole) hands in play can be; the rest are left out of the game."
+                if chosen.concealedOnly > 0 {
+                    text += " \(chosen.concealedOnly) of them are worth it only while no set has been claimed, so they are played concealed."
+                }
             }
-            var text = "A hand must be worth \(amount) to go out. \(effect.inPlay) of the \(effect.whole) hands in play can be; the rest are left out of the game."
-            if effect.concealedOnly > 0 {
-                text += " \(effect.concealedOnly) of them are worth it only while no set has been claimed, so they are played concealed."
-            }
-            return text + " Nobody scores for fishing for a hand that is left out."
+            text += " Nobody scores for fishing for a hand that is left out."
         }
+        if !chosen.suggestedBy.isEmpty { text += " Suggested by \(listed(chosen.suggestedBy))." }
+        return text
     }
 
     /// Australian: whether hands score their own values, and what a hand with none scores.
@@ -506,15 +543,13 @@ struct NewGameView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             Button {
                 remember(pick, for: config.rules)
-                app.startMatch(toDeal)
+                app.startMatch(asChosen.withMinimumSettled)
             } label: {
                 Text("Deal").font(.headline).frame(maxWidth: 420)
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .keyboardShortcut(.defaultAction)
-            // A minimum that no hand in play can reach would leave nobody able to go out.
-            .disabled(minimumEffect?.nothingCanGoOut == true && minimumEffect?.minimum == config.playedMinimum)
             .padding(.horizontal, 20)
             .padding(.vertical, 10)
             .frame(maxWidth: .infinity)
@@ -526,6 +561,8 @@ struct NewGameView: View {
                 config = app.settings.config
                 // A launch option can open the screen on a given rule set, without saving it.
                 if let rules = app.demoNewGameRules {
+                    // The amount remembered belongs to the rules it was chosen under.
+                    if rules != config.rules { config.minimumPoints = nil }
                     config.rules = rules
                     if rules == .vietnamese, let sets = app.demoJokerSets {
                         var setup = VietnameseSetup()
@@ -552,8 +589,8 @@ struct NewGameView: View {
             // Relaxed scoring is the same choice wherever it is offered, so that carries over.
             if !(old.allowsRelaxed && new.allowsRelaxed) { config.minimumPoints = nil }
         }
-        .task(id: MinimumKey(rules: config.rules, minimum: config.playedMinimum, plain: config.plainHandValue, pick: pick, loaded: loaded)) {
-            minimumEffect = loaded ? toDeal.minimumEffect : nil
+        .task(id: MinimumKey(rules: config.rules, plain: config.plainHandValue, pick: pick, loaded: loaded)) {
+            minimumOffer = loaded ? asChosen.minimumOffer : nil
         }
     }
 }

@@ -144,12 +144,33 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
     public var name: String
     public var about: String
     public var hands: [SetHand]
+    /// What the list suggests a hand should be worth before it may go out, for each set of
+    /// rules that takes such a minimum, by the rules' name. A suggestion only: New Game marks
+    /// it among its choices and the player decides. Optional so that lists saved before this
+    /// still load.
+    public var minimums: [String: Int]?
 
-    public init(id: String = UUID().uuidString, name: String, about: String = "", hands: [SetHand] = []) {
+    public init(id: String = UUID().uuidString, name: String, about: String = "", hands: [SetHand] = [], minimums: [String: Int]? = nil) {
         self.id = id
         self.name = name
         self.about = about
         self.hands = hands
+        self.minimums = minimums?.isEmpty == false ? minimums : nil
+    }
+
+    /// The most a suggested minimum may be.
+    public static let largestMinimum = 100_000
+
+    /// The minimum the list suggests under these rules, if it suggests one.
+    public func minimum(for rules: RuleSet) -> Int? {
+        guard rules.takesTableMinimum, let n = minimums?[rules.rawValue], n > 0 else { return nil }
+        return n
+    }
+
+    public mutating func setMinimum(_ amount: Int?, for rules: RuleSet) {
+        var all = minimums ?? [:]
+        if let amount, amount > 0, rules.takesTableMinimum { all[rules.rawValue] = min(amount, HandSet.largestMinimum) } else { all[rules.rawValue] = nil }
+        minimums = all.isEmpty ? nil : all
     }
 
     /// The rule sets some hand of the set has a score for.
@@ -171,6 +192,9 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
     public var text: String {
         var out = [HandSet.heading, "Name: \(HandSet.oneLine(name))"]
         if !about.isEmpty { out.append("About: \(HandSet.oneLine(about))") }
+        for rules in RuleSet.allCases {
+            if let least = minimum(for: rules) { out.append("Minimum \(rules.rawValue.lowercased()): \(least)") }
+        }
         for hand in hands {
             out.append("")
             out.append("Hand: \(HandSet.oneLine(hand.name))")
@@ -209,6 +233,7 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
         guard text.utf8.count <= HandSet.longest else { throw TextProblem(line: 0, message: "This is too long to be a hand list.") }
         var name = ""
         var about = ""
+        var minimums: [String: Int] = [:]
         var hands: [SetHand] = []
         var current: SetHand?
         var startedAt = 0
@@ -241,6 +266,18 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
                 name = String(value.prefix(80))
             case "about":
                 about = String(value.prefix(600))
+            case "minimum":
+                // What the list suggests a hand be worth to go out, under one set of rules.
+                let takers = RuleSet.allCases.filter(\.takesTableMinimum)
+                guard key.count == 2, let rules = takers.first(where: { $0.rawValue.lowercased() == key[1] }) else {
+                    let names = takers.map { $0.rawValue.lowercased() }.joined(separator: ", ")
+                    throw TextProblem(line: number, message: "After “Minimum” name the rules it is for: \(names).")
+                }
+                let digits = value.replacingOccurrences(of: ",", with: "").replacingOccurrences(of: " ", with: "")
+                guard let amount = Int(digits), amount > 0, amount <= HandSet.largestMinimum else {
+                    throw TextProblem(line: number, message: "A minimum is a number: what a hand must be worth to go out.")
+                }
+                minimums[rules.rawValue] = amount
             case "hand":
                 try close(number)
                 guard !value.isEmpty else { throw TextProblem(line: number, message: "The hand needs a name.") }
@@ -277,7 +314,7 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
                 guard current != nil else { throw TextProblem(line: number, message: "“Note:” comes after a “Hand:” line.") }
                 current!.note = String(value.prefix(400))
             default:
-                throw TextProblem(line: number, message: "“\(word)” is not a line this knows. The lines are Name, About, Hand, Tiles, Play, Score and Note.")
+                throw TextProblem(line: number, message: "“\(word)” is not a line this knows. The lines are Name, About, Minimum, Hand, Tiles, Play, Score and Note.")
             }
         }
         try close(lines.count)
@@ -287,6 +324,7 @@ public struct HandSet: Codable, Hashable, Sendable, Identifiable {
         self.name = name.isEmpty ? "Pasted hands" : name
         self.about = about
         self.hands = hands
+        self.minimums = minimums.isEmpty ? nil : minimums
     }
 
     /// `1000`, `1000 / 400`, `1000, fishing 400, exposed 500, exposed fishing 200`.

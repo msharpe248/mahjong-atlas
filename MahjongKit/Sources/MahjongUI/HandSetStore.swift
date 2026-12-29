@@ -62,7 +62,7 @@ public final class HandSetLibrary {
     /// A copy of a set that can be changed, added to the player's own.
     @discardableResult
     public func copy(_ set: HandSet) -> HandSet {
-        var made = HandSet(name: freeName(set.name + " copy"), about: set.about, hands: set.hands)
+        var made = HandSet(name: freeName(set.name + " copy"), about: set.about, hands: set.hands, minimums: set.minimums)
         for i in made.hands.indices { made.hands[i].id = UUID() }
         save(made)
         return made

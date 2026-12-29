@@ -629,7 +629,7 @@ struct HelpTopic: Identifiable, Hashable {
                 Example(caption: "Two jokers finish this hand: one makes the pung of fives, one pairs the dragon", notation: "222m 55m 777p EEE C JJ"),
             ]),
             Section(heading: "A minimum to go out", body: [
-                "The rules let any complete hand go out. A table that wants to be rid of cheap hands can say what a hand must be worth first: 100, 200, 500 or 1,000, under A hand needs at least in New Game.",
+                "The rules let any complete hand go out. A table that wants to be rid of cheap hands can say what a hand must be worth first: 100, 200, 500 or 1,000, under A hand needs at least in New Game. A hand list may suggest an amount of its own, which is offered beside them.",
             ], bullets: [
                 "A hand may go out only when its whole score comes to the amount: its points with every double, flowers included, or the fixed amount of a special hand. Until it does there is no Mahjong, and the game says what the hand is worth and what it needs.",
                 "At 1,000 only a hand worth the limit goes out.",
@@ -846,12 +846,16 @@ struct HelpTopic: Identifiable, Hashable {
                 "If your tiles make more than one hand, the dearest is the one counted and crossed off.",
             ]),
             Section(heading: "A minimum to go out", body: [
-                "Where hands score their own values, a table can say what a hand must be worth before it may go out: 500, 1,000 or 1,500, under A hand needs at least in New Game. Clubs use it to keep their players off the cheap hands. With the Thompson & Maloney list, 1,000 is the same as allowing only the hands that give 400 or more for fishing.",
+                "Where hands score their own values, a table can say what a hand must be worth before it may go out, under A hand needs at least in New Game. Clubs use it to keep their players off the cheap hands.",
+                "The amounts offered are the values of the hands in play, all but the lowest: with the Thompson & Maloney list and hands of no value at 250, they are 500, 1,000, 1,500 and 2,000, where 500 leaves out only the hands with no value of their own. An amount between two values would leave the same hands as the next value up, so there is nothing to type.",
             ], bullets: [
+                "Each amount is shown with what a hand of that value gives for fishing, since clubs often word the rule that way. A minimum of 1,000 is the rule that a hand must fish for 400 or more.",
+                "A hand list can suggest an amount, and New Game marks it as suggested. It is not set for you: whoever deals decides.",
                 "A hand that can never be worth the amount is off the sheet for the match. Nobody can go out with it, be marked as fishing for it, or score for being one tile from it.",
                 "A hand worth the amount only while no set has been claimed is played concealed: it is marked Concealed and a claim toward it is not offered. Its last tile may still be a discard.",
                 "A hand no list gives a value to is worth the amount chosen for such hands, 500 at most. So a minimum of 1,000 or more leaves the Basic Hand out, unless a list gives it a value as the U3A Social House Rules list does.",
-                "New Game says how many hands are left in play, and will not deal if there are none. Winning Hands shows the sheet as it is played, and says how many hands were left out.",
+                "New Game says how many hands each amount leaves in play. Winning Hands shows the sheet as it is played, and says how many hands were left out.",
+                "Where every hand in play is worth the same, as with the sheet's own hands alone, there is no amount to offer.",
                 "If your tiles make a hand that was left out, the game says so, with what the hand is worth.",
                 "In the flat count every hand is worth the same, so there is no minimum to set.",
             ]),
@@ -889,6 +893,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "In advanced play, wrong calls cost nothing, since points here only ever go on a player's own score.",
                 "The minimum to go out is compared with what a hand scores for going out, not with what it gives for fishing. A club that words its rule as a fishing score means the same hands wherever fishing is two fifths of the value, as it is all through the Thompson & Maloney list.",
                 "The minimum holds everyone at the table, the computer players included. A club that holds only its experienced players to it has no counterpart here; a learner plays without one.",
+                "An amount remembered from an earlier game is kept only if it still means something with the lists now chosen. It comes to the next value up among the hands in play, or to no minimum if it would leave every hand in or every hand out.",
                 "Not included: the count of points and doubles that the books clubs use give an ordinary hand (the British rules in this game score that way; here such a hand scores a fixed amount of your choosing); jokers, which some clubs add and on which they differ; a kitty; hands tied to a date or named for a person or a club; and timed sessions.",
             ]),
         ])
@@ -940,6 +945,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "As you build, an example of the whole hand is shown in real tiles, and Another shows a different one.",
                 "There are four of each tile, and a hand can ask for more than that: four pungs of dragons, when there are three dragons. Such a hand says so where its example would be, names the part that asks too much, and cannot be played until it is put right.",
                 "To take a hand out of a list, open it and choose Delete This Hand at the foot of the screen, or press and hold it in the list (right-click on a Mac) and choose Delete Hand. A hand you add and leave without a name, tiles or worth is not kept.",
+                "A list for the British, Australian or American game can carry a suggested minimum: what a hand should be worth before it may go out, for a table that wants to be rid of cheap hands. Give it under Suggested minimum, as the amount for going out and not for fishing. New Game marks that amount among its choices under A hand needs at least. It is a suggestion: the game is dealt with no minimum unless whoever deals chooses one.",
             ], bullets: [
                 "Which tile a pair, pung or kong may be: one press for any tile, any numbered tile, any 1 or 9, any wind, any dragon, or any wind or dragon. Or choose more closely: a suit, then the numbers, then the winds and dragons beside them.",
                 "Any suit means the part may be in any of the three, whatever the other parts are in. None leaves numbered tiles out of the part.",
@@ -976,6 +982,7 @@ struct HelpTopic: Identifiable, Hashable {
                 "Nothing is sent by the game itself. The text holds the whole list and nothing else.",
             ], bullets: [
                 "The text starts with the line “Mahjong Atlas hand list”, then Name and About, then each hand: Hand, one Tiles line for each way of making it, Play, a Score line for each game, and a Note if there is one.",
+                "A suggested minimum is a line after About that names the rules: Minimum australian: 1000.",
                 "Play is concealed, pungs or open, with “from the wall” after it if the last tile must be drawn.",
                 "A Score line names the rules and gives the worth: Score australian: 1000, fishing 400, exposed 500, exposed fishing 200. Score australian: plain is a hand with no value of its own.",
                 "If pasted text cannot be read, the game says which line is wrong and why.",
@@ -999,13 +1006,14 @@ struct HelpTopic: Identifiable, Hashable {
                 "Purity is two hands, 2,000 with four pungs and 1,500 with a chow, each halved with a set claimed. Three Great Scholars is two hands the same way, 2,000 and 1,500.",
                 "Fishing is two fifths of a hand's worth, but for Buried Treasure, where the guide gives 1,000.",
                 "The guide's other rules are options of the Australian game: Crossing off starts again each round, East stays after a drawn hand, No fishing points in a drawn hand, Goulash after a drawn hand, and Goulash exchanges are between pairs.",
-                "The group keeps its experienced players to hands that give 400 or more for fishing. That is A hand needs at least, set to 1,000, in New Game: the hands worth 500 are left out, and a hand worth 1,000 that is halved with a set claimed is played concealed.",
+                "The group keeps its experienced players to hands that give 400 or more for fishing. That is A hand needs at least, set to 1,000, in New Game: the hands worth 500 are left out, and a hand worth 1,000 that is halved with a set claimed is played concealed. The list suggests that amount, so New Game marks it; a learner leaves it at No minimum.",
             ]),
             Section(heading: "How this game reads the rules", body: [
                 "Adding hands to a game raises questions no rule book answers, and the source of the list that comes with the game leaves some things open. These are the readings the game uses.",
             ], bullets: [
                 "Two hands are the same when every hand of tiles that makes one also makes the other, however each was written. The game settles it by dealing a few hundred hands of each and trying them against the other. On the American card, where every reading of a line can be listed, it compares the lists exactly.",
                 "Two names are the same if they differ only in capitals, accents, spaces and punctuation.",
+                "A list's suggested minimum never sets itself. Where two lists in a game suggest different amounts, each is marked with its list. Under the Australian rules and on the American card a suggestion that falls between two values is marked on the next value up, which leaves the same hands; one that would leave every hand in, or none, is not shown.",
                 "When a lower hand gives way because it is the same tiles, its name is kept as “also called” on the hand that stands.",
                 "Within one list, the order of the hands settles a tie between two of them.",
                 "When your tiles make more than one hand: in the Australian flat count, the first on the sheet is counted, and the Basic Hand only when nothing else fits. Where hands score their own values, the dearest is counted. On the American card, the dearest line.",
@@ -1099,11 +1107,12 @@ struct HelpTopic: Identifiable, Hashable {
                 "Jokerless: a winning hand with no jokers is worth double (hands in Singles & Pairs excepted, since they can never use jokers).",
             ]),
             Section(heading: "A minimum to go out", body: [
-                "A table that wants to be rid of the cheaper lines can say what a line must be worth before it may go out: 30, 35 or 50, under A hand needs at least in New Game.",
+                "A table that wants to be rid of the cheaper lines can say what a line must be worth before it may go out, under A hand needs at least in New Game. The amounts offered are the values on the card above the lowest: 30, 35, 40, 45, 50 and 75 on the card as it comes.",
             ], bullets: [
                 "The amount is the value printed beside the line, before anything is doubled for how the hand was won.",
                 "Lines worth less are left off the card for the match. Winning Hands does not show them, the strip above your tiles leaves them out, and the computer players do not play for them.",
                 "If your tiles match a line that was left off, the game says so, with what the line is worth.",
+                "A hand list added to the card can suggest an amount, which New Game marks.",
                 "This is the game's own option. Cards as they are published set no minimum.",
             ]),
             Section(heading: "About this card", body: [

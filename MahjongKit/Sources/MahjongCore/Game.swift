@@ -37,7 +37,7 @@ public struct Game: Codable, Sendable {
     /// The least a hand must be worth to go out where the table set the amount (British,
     /// Australian, American), or 0 where it set none. A hand on a sheet or a card that can
     /// never be worth it is out of play, and so is nobody's to aim for or to fish for.
-    public var tableMinimum: Int { rules.minimumChoices.isEmpty ? 0 : max(0, minimumPoints ?? 0) }
+    public var tableMinimum: Int { rules.takesTableMinimum ? max(0, minimumPoints ?? 0) : 0 }
     /// Hands in a row the dealer had kept the deal when this one began, for rules in which
     /// that matters. Set by the match.
     public var dealerStreak: Int?
