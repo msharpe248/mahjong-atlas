@@ -583,7 +583,7 @@ struct PartEditorView: View {
                             }
                         }
                         .padding(3)
-                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor, lineWidth: start == n ? 2.5 : 0))
+                        .overlay(RoundedRectangle(cornerRadius: 6).strokeBorder(.tint, lineWidth: start == n ? 2.5 : 0))
                         .opacity(start == n || open ? 1 : 0.45)
                     }
                     .buttonStyle(.plain)
@@ -662,7 +662,7 @@ struct Chip: View {
             .padding(.horizontal, 11)
             .padding(.vertical, 6)
             .foregroundStyle(selected ? Color.white : Color.primary)
-            .background(Capsule().fill(selected ? Color.accentColor : Color.secondary.opacity(0.16)))
+            .background(Capsule().fill(selected ? AnyShapeStyle(.tint) : AnyShapeStyle(Color.secondary.opacity(0.16))))
             .contentShape(Capsule())
         }
         .buttonStyle(.plain)
@@ -683,7 +683,7 @@ struct PickTile: View {
             GlyphTile(glyph: glyph, width: width, style: style)
                 .opacity(on ? 1 : 0.38)
                 .padding(2)
-                .overlay(RoundedRectangle(cornerRadius: width * 0.2).strokeBorder(Color.accentColor, lineWidth: on ? 2.5 : 0))
+                .overlay(RoundedRectangle(cornerRadius: width * 0.2).strokeBorder(.tint, lineWidth: on ? 2.5 : 0))
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(on ? .isSelected : [])

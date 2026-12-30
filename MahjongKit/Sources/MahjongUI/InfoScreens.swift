@@ -421,7 +421,7 @@ private struct ScoringTable<Footer: View>: View {
                                     Text(row.valueText ?? "\(row.value)")
                                         .font(.subheadline.bold().monospacedDigit())
                                         .padding(.horizontal, 8).padding(.vertical, 2)
-                                        .background(Color.accentColor.opacity(0.18), in: Capsule())
+                                        .background(.tint.opacity(0.18), in: Capsule())
                                 }
                                 Text(row.summary).font(.subheadline).foregroundStyle(.secondary)
                             }
@@ -463,7 +463,7 @@ private struct FanList: View {
                                 Text(row.valueText ?? "\(row.value)")
                                     .font(.subheadline.bold().monospacedDigit())
                                     .padding(.horizontal, 8).padding(.vertical, 2)
-                                    .background(Color.accentColor.opacity(0.18), in: Capsule())
+                                    .background(.tint.opacity(0.18), in: Capsule())
                             }
                             Text(row.summary).font(.subheadline).foregroundStyle(.secondary)
                         }
@@ -485,7 +485,7 @@ private struct FanList: View {
                                     Text("\(fan.points)")
                                         .font(.subheadline.bold().monospacedDigit())
                                         .padding(.horizontal, 8).padding(.vertical, 2)
-                                        .background(Color.accentColor.opacity(0.18), in: Capsule())
+                                        .background(.tint.opacity(0.18), in: Capsule())
                                 }
                                 Text(fan.summary).font(.subheadline).foregroundStyle(.secondary)
                                 if let example = fan.example {
@@ -611,7 +611,7 @@ public struct SettingsView: View {
                             RoundedRectangle(cornerRadius: 8)
                                 .fill(RadialGradient(colors: [theme.feltCenter.color, theme.feltEdge.color], center: .center, startRadius: 0, endRadius: 40))
                                 .frame(width: 52, height: 36)
-                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(Color.accentColor, lineWidth: theme.id == settings.themeID ? 3 : 0))
+                                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.tint, lineWidth: theme.id == settings.themeID ? 3 : 0))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(theme.name)
@@ -703,6 +703,8 @@ public struct SettingsView: View {
         }
         .formStyle(.grouped)
         .navigationTitle("Settings")
+        // Here as well as on the sheet, for the Mac's Settings window.
+        .themeTint()
     }
 }
 

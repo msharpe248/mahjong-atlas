@@ -24,6 +24,7 @@ public struct RootView: View {
             }
         }
         .animation(.easeInOut(duration: 0.25), value: app.session == nil)
+        .themeTint()
         .onGeometryChange(for: CGSize.self) { $0.size } action: { room = $0 }
         .sheet(item: $app.sheet) { sheet in
             // On an iPhone a sheet already takes the whole width, so there is nothing to grow.
@@ -40,6 +41,7 @@ public struct RootView: View {
                 case .handSets: HandSetsView()
                 }
             }
+            .themeTint()
             .environment(app)
         }
     }

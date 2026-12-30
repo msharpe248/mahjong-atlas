@@ -1363,6 +1363,9 @@ public final class AppModel {
     /// of jokers. Neither is saved.
     public private(set) var demoNewGameRules: RuleSet?
     public private(set) var demoJokerSets: Int?
+    /// From the launch options (`--theme <id>`): a theme to show instead of the player's own,
+    /// which is left as it was.
+    private var demoTheme: String?
     /// From the launch options: a hand list for Hand Lists to open on, and a hand of it to open
     /// in the editor. Each is used once.
     var demoOpenSet: String?
@@ -1404,6 +1407,7 @@ public final class AppModel {
         }
         guard args.contains(where: { $0.hasPrefix("--") }) else { return }
         if args.contains("--mute") { SoundPlayer.silent = true }
+        demoTheme = value("--theme")
         if args.contains("--sample-set") { handSets.save(DemoScenes.sampleSet) }
         if let rules = value("--demo").flatMap(RuleSet.init(rawValue:)) {
             let seed = UInt64(value("--seed") ?? "") ?? 42
@@ -1484,7 +1488,7 @@ public final class AppModel {
         }
     }
 
-    public var theme: TableTheme { themes.theme(settings.themeID) }
+    public var theme: TableTheme { themes.theme(demoTheme ?? settings.themeID) }
     public var tileStyle: TileStyle { themes.tileStyle(settings.tileStyleID) }
 
     public func startMatch(_ config: MatchConfig) {

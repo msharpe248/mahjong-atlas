@@ -27,25 +27,62 @@ public struct TableTheme: Codable, Identifiable, Hashable, Sendable {
     public var secondaryText: RGBA
     public var accent: RGBA
     public var onAccent: RGBA
+    /// The colour of buttons, switches and highlights on the app's plain pages and cards, which
+    /// are white or black whatever the theme: a deep shade for the light ones and a brighter one
+    /// for the dark. The accent will not do, being chosen to stand out on the felt. A pack may
+    /// leave these out, and then has the app's own green.
+    public var highlight: RGBA?
+    public var highlightDark: RGBA?
+
+    /// The highlight for a light or a dark page, whichever it is put on.
+    public var highlightColor: Color {
+        let light = highlight ?? Self.usualHighlight, dark = highlightDark ?? highlight ?? Self.usualHighlightDark
+        #if os(macOS)
+        return Color(nsColor: NSColor(name: nil) { look in
+            NSColor(look.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark.color : light.color)
+        })
+        #else
+        return Color(uiColor: UIColor { UIColor($0.userInterfaceStyle == .dark ? dark.color : light.color) })
+        #endif
+    }
+
+    /// The same as `AccentColor` in the apps' asset catalogues.
+    static let usualHighlight = RGBA(0x1F7A54), usualHighlightDark = RGBA(0x4AC78F)
 
     public static let jade = TableTheme(
         id: "jade", name: "Jade Felt", feltCenter: RGBA(0x2E7D5B), feltEdge: RGBA(0x14402F),
         panel: RGBA(0x0B261C, alpha: 0.55), text: RGBA(0xF4F1E6), secondaryText: RGBA(0xB9D3C5),
-        accent: RGBA(0xF2C14E), onAccent: RGBA(0x2A2104))
+        accent: RGBA(0xF2C14E), onAccent: RGBA(0x2A2104),
+        highlight: usualHighlight, highlightDark: usualHighlightDark)
     public static let midnight = TableTheme(
         id: "midnight", name: "Midnight", feltCenter: RGBA(0x243B63), feltEdge: RGBA(0x0D1729),
         panel: RGBA(0x060C18, alpha: 0.6), text: RGBA(0xEEF2FA), secondaryText: RGBA(0xA9B8D4),
-        accent: RGBA(0x7FD1FF), onAccent: RGBA(0x04233A))
+        accent: RGBA(0x7FD1FF), onAccent: RGBA(0x04233A),
+        highlight: RGBA(0x24599E), highlightDark: RGBA(0x4F9BE6))
     public static let rosewood = TableTheme(
         id: "rosewood", name: "Rosewood", feltCenter: RGBA(0x7A2E2A), feltEdge: RGBA(0x341110),
         panel: RGBA(0x1E0807, alpha: 0.6), text: RGBA(0xFBEFE3), secondaryText: RGBA(0xE0BFAF),
-        accent: RGBA(0xF0C987), onAccent: RGBA(0x33200A))
+        accent: RGBA(0xF0C987), onAccent: RGBA(0x33200A),
+        highlight: RGBA(0x8C322D), highlightDark: RGBA(0xD9786B))
     public static let sandstone = TableTheme(
         id: "sandstone", name: "Sandstone", feltCenter: RGBA(0xE9DFC8), feltEdge: RGBA(0xBFAE8A),
         panel: RGBA(0xFFFFFF, alpha: 0.6), text: RGBA(0x2B2418), secondaryText: RGBA(0x6B5E46),
-        accent: RGBA(0x1F6F78), onAccent: RGBA(0xFFFFFF))
+        accent: RGBA(0x1F6F78), onAccent: RGBA(0xFFFFFF),
+        highlight: RGBA(0x1F6F78), highlightDark: RGBA(0x3A9FAB))
 
     public static let builtIn: [TableTheme] = [.jade, .midnight, .rosewood, .sandstone]
+}
+
+/// Gives buttons, switches and highlights the colour of the theme in use. Put on the top of each
+/// window and each sheet; what is inside asks for `.tint`, never `Color.accentColor`, which is
+/// always the app's green (or, on a Mac, the colour chosen in System Settings).
+private struct ThemeTint: ViewModifier {
+    @Environment(AppModel.self) private var app
+    func body(content: Content) -> some View { content.tint(app.theme.highlightColor) }
+}
+
+extension View {
+    func themeTint() -> some View { modifier(ThemeTint()) }
 }
 
 /// The look of the tiles themselves. A "tile set" in the app is one of these.

@@ -173,6 +173,7 @@ struct HandEditorView: View {
                     h.tiles[target.way] = pattern.items.isEmpty ? "" : pattern.text
                 }
             }
+            .themeTint()
             .environment(app)
         }
     }

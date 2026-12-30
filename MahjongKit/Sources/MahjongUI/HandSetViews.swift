@@ -165,6 +165,7 @@ struct HandSetsView: View {
         .navigationDestination(item: $opened) { HandSetDetailView(id: $0) }
         .sheet(isPresented: $pasting) {
             PasteSetView { opened = $0 }
+                .themeTint()
                 .environment(app)
         }
         .onAppear {

@@ -206,7 +206,7 @@ struct ReviewView: View {
                 Text(Self.standing(out: out, ready: step.ready.contains(s), away: near?.away))
                     .font(.subheadline.bold())
                     .padding(.horizontal, 9).padding(.vertical, 2)
-                    .background((out || step.ready.contains(s) ? Color.accentColor : Color.secondary).opacity(0.18), in: Capsule())
+                    .background(out || step.ready.contains(s) ? AnyShapeStyle(.tint.opacity(0.18)) : AnyShapeStyle(Color.secondary.opacity(0.18)), in: Capsule())
             }
             .accessibilityElement(children: .combine)
             .accessibilityAddTraits(.isHeader)
@@ -343,7 +343,7 @@ struct ReviewView: View {
             Image(systemName: symbol).font(.title3.weight(.semibold)).frame(width: 34, height: 34).contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(disabled ? Color.secondary.opacity(0.5) : Color.accentColor)
+        .foregroundStyle(disabled ? AnyShapeStyle(Color.secondary.opacity(0.5)) : AnyShapeStyle(.tint))
         .disabled(disabled)
         .accessibilityLabel(label)
         .accessibilityIdentifier(id)

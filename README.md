@@ -49,7 +49,7 @@ one of the rule set's options for the demo (for example `--rule filipinoJoker`; 
 can be taken back from the table (`DemoScenes`), `--pause-at <n>` stops `--autoplay` at your turn once
 that many tiles have been discarded, `--hand <name>|nearest` opens a hand in the
 closest-hands strip laid out with your tiles, and `--aim <name>|nearest` aims for one once
-`--pause-at` has stopped the coach. A `--demo` match is never saved and does not count towards the statistics.
+`--pause-at` has stopped the coach. `--theme jade|midnight|rosewood|sandstone` shows a theme without changing the one chosen. A `--demo` match is never saved and does not count towards the statistics.
 For hand lists (the options keep the code's word for one, a set): `--sets <id>,<id>` adds lists to a
 demo, highest first, with `own` for the game's own hands (left out if it is not named; the built-in
 list is `thompson-maloney`), `--values <n>` scores an Australian demo's hands at their own values
@@ -250,7 +250,9 @@ to be played by itself).
 ## Theme packs
 
 A pack is a JSON file with `themes` (table colours) and `tileStyles` (tile colours and glyph
-style). `Packs/Sunset.json` is a working example. Colours are `r g b a` values from 0 to 1.
+style). `Packs/Sunset.json` is a working example. Colours are `r g b a` values from 0 to 1. A theme's
+`highlight` and `highlightDark` colour the buttons, switches and highlights on light and dark pages;
+without them a pack has the app's green. Views use `.tint` for these, never `Color.accentColor`.
 
 Version 1.0 has no way for a player to add a pack. The Settings section for it and the download
 from a web address were removed so that the app makes no network connections and asks for no

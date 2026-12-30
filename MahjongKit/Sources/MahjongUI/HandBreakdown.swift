@@ -340,7 +340,7 @@ struct SheetCard: View {
                     if sheet.won {
                         Text("Won").font(.subheadline.bold())
                             .padding(.horizontal, 9).padding(.vertical, 2)
-                            .background(Color.accentColor.opacity(0.18), in: Capsule())
+                            .background(.tint.opacity(0.18), in: Capsule())
                     }
                 }
                 .accessibilityElement(children: .combine)
