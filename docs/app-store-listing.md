@@ -21,7 +21,7 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 
 ## Promotional text (170 characters; can be changed without a new version)
 
-> Four-player mahjong in twelve regional variants. Play against three computer players, from beginner to expert. Pay once for iPhone, iPad and Mac. No adverts, no account.
+> Four-player mahjong in twelve regional variants, now with hand lists: add the special hands your table plays. Pay once for iPhone, iPad and Mac. No adverts, no account.
 
 ## Description
 
@@ -45,6 +45,12 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 >
 > Each rule set has its own scoring table and its own help. Where tables differ, the app tells you which reading it uses, and common variations can be switched on when you start a game.
 >
+> PLAY YOUR TABLE'S HANDS
+> • Add lists of special hands to any game, with each hand shown in tiles
+> • Three lists for Western players, among them the 84 hands of Thompson & Maloney and 245 hands as Australian clubs and tournaments play them
+> • Make your own list by pressing pictures of tiles, or copy one and change it
+> • Share a list as text with anyone who has the game
+>
 > LEARN AS YOU PLAY
 > • A guide to every tile, and numbers on the tiles if you want them
 > • The hands you are closest to, shown above your tiles
@@ -63,40 +69,46 @@ Mahjong. The name appears in the project (the name under the icon and the Mac ap
 > • Table themes and tile styles, including an easy-read set
 > • A mode for experienced players: no prompts, call your own tiles
 >
-> Your match is saved on your device as you play, along with your statistics for each rule set.
+> Your match and your hand lists are saved on your device, along with your statistics for each rule set.
 >
 > Problems and rules questions are welcome at the support page.
 
 ## What's New in This Version
 
 Each update needs this text (the limit is 4,000 characters). The description above gained one
-line in 1.1, under LEARN AS YOU PLAY, and gains the Vietnamese line in 1.2. The subtitle, the
+line in 1.1, under LEARN AS YOU PLAY, the Vietnamese line in 1.2, and in 1.3 the section PLAY YOUR
+TABLE'S HANDS and the words about hand lists being saved. The subtitle, the
 promotional text and the description say "twelve" from 1.2 on: until 1.2 is released, the product
 page should go on saying eleven.
 
 **1.3**
 
 > HAND LISTS
-> Add hands to any game. A hand list is a list of special hands with their tiles and what each is worth, and New Game can add one or several to the rules you are playing. Where two lists have the same hand, the one you put higher is the one used.
+> Add the special hands your table plays. A hand list holds hands with their tiles and what each is worth, and New Game can add one or several to any of the twelve rule sets.
 >
-> • Comes with the Thompson & Maloney list: 84 special hands of the Western game for the Australian and British rules, with their values.
-> • And with one club's house rules to go on top of it: the U3A Social House Rules, where the winner scores the hand, nobody pays, and an ordinary hand has a value of its own.
-> • And with Australian Scoring Games: 245 hands as Australian clubs and tournaments play them, each with its value, to play from by itself.
-> • Every hand is shown with an example in tiles, so you can see what it looks like.
-> • Make your own. Build a hand out of parts by pressing pictures of tiles, or type it, and see it in tiles as you go. Keep a hand to some tiles of a suit, such as only the green Bamboos, and duplicate a hand to make the next one from it. A hand that cannot be made says so.
-> • Copy the Australian sheet or the American card and change it: take hands off, add your own, and play from your version.
-> • Switch any hand of your own list off to play without it, and on again when you want it back.
-> • Pass a list on as text: copy it, send it, and whoever has the game pastes it in.
-> • In the Australian game, play the sheet's own hands, a list's, or both, and choose whether every hand is worth the same or each has its own value.
-> • More choices for Australian clubs: crossing off that starts again each round, East staying after a drawn hand, no fishing points when nobody goes out, and goulash exchanges between pairs.
-> • A minimum to go out, for tables that want to be rid of cheap hands: set what a hand must be worth in the Australian game (by value), the British game or on the American card, and the hands worth less are left out. A hand list can suggest the amount its club plays to.
+> THREE LISTS TO START WITH
+> • Thompson & Maloney: 84 special hands of the Western game, for the Australian and British rules.
+> • Australian Scoring Games: 245 hands as Australian clubs and tournaments play them.
+> • One club's house rules, to play on top of Thompson & Maloney.
 >
-> The help lists every reading the game makes where adding hands leaves a question open.
+> MAKE YOUR OWN
+> • Build a hand by pressing pictures of tiles, or type it. You see it in tiles as you go, and a hand that cannot be made says so.
+> • Copy a list that comes with the game, the Australian sheet or the American card, and change it.
+> • Switch a hand off to play without it, and on again when you want it back.
+> • Share a list as text. Anyone with the game can paste it in.
 >
-> ALSO IN THIS VERSION
-> • When a hand is won, the winner's tiles are shown in the order of the hand that was made.
-> • The table and the result say which hand of the match it is: hand 10 of 16.
+> MORE CHOICES FOR CLUBS
+> • A minimum to go out, to be rid of cheap hands, in the British, Australian and American games.
+> • In the Australian game, every hand can be worth the same or have its own value.
+> • Also for the Australian game: crossing off that starts again each round, East staying after a drawn hand, no fishing points when nobody goes out, and goulash exchanges between pairs.
+>
+> ALSO NEW
+> • The winner's tiles are shown in the order of the hand that was made.
+> • The table and the result say which hand of the match it is.
+> • Buttons, switches and highlights follow the table theme you choose.
 > • Vietnamese: the Beginner and Intermediate computer players give you more room.
+>
+> The help explains how the game reads each rule where adding hands leaves a question open.
 
 **1.2**
 
@@ -137,19 +149,19 @@ Do not repeat words that are already in the name or subtitle; Apple indexes thos
 The first submission of 1.0 was sent back on 4 December 2026 with a request for six things in
 the Notes box: a screen recording made on a real device, the app's purpose and audience, how
 to reach its main features, the outside services it uses, any regional differences, and any
-regulated or third-party material. The text below was drafted in answer (about 3,600
-characters; the box takes 4,000), and the version was approved after the resubmission. What
+regulated or third-party material. The text below was drafted in answer
+(the box takes 4,000 characters), and the version was approved after the resubmission. What
 was pasted may differ from this draft in places. Keep the notes this full for later versions,
 and bring items 3 and 6 up to date when the screens or the sounds change. The recording is
 not in the repository.
 
 > 1. SCREEN RECORDING
 > [link to the recording, or "Attached below."]
-> The app has no account registration or login, no user-generated content, and no paid content or features inside the app, so there are none of those flows to show. The app is paid for once on the App Store; everything is available from first launch.
+> The app has no account registration or login, no service for posting or viewing other people's content, and no paid content or features inside the app, so there are none of those flows to show. It is paid for once on the App Store.
 >
 > 2. PURPOSE AND AUDIENCE
 > Mahjong Atlas is a single-player board game: traditional four-player mahjong (the tile game played around a table, not the tile-matching puzzle) against three computer opponents. It offers twelve regional rule sets: Chinese Official, Hong Kong, Taiwanese, Japanese Riichi, Sichuan Bloody Battle, Singaporean, Vietnamese, British, Filipino, Indian, Australian and American.
-> It is for people who play mahjong and want to practise or play alone, and for people learning the game or a regional style new to them. The problem it solves: mahjong needs four players and its rules and scoring differ by region. The app supplies the other three players at three levels of skill, applies each rule set's rules and scoring, lists every point when a hand is won, and has built-in help, a tile guide, hints and a display of the hands the player is closest to.
+> It is for people who play mahjong and want to practise or play alone, and for people learning the game or a regional style new to them. Mahjong needs four players, and its rules differ by region. The app supplies the other three players at three levels of skill, applies each rule set's scoring, and has built-in help, a tile guide and hints.
 >
 > 3. SETUP AND MAIN FEATURES
 > No login, credentials, sample files or setup are needed. The app asks for no permissions.
@@ -158,18 +170,19 @@ not in the repository.
 > - Hint suggests a move. The strip above your tiles shows the hands you are closest to; tap one to see it laid out.
 > - When a hand is won, a result screen lists the score. Breakdown on that screen shows every player's hand, and Review the Play there steps back through the hand.
 > - The home screen also has Winning Hands (every scoring pattern), Tile Guide, How to Play (rules and scoring for each rule set), Statistics and Settings (table themes, tile styles, sounds and voices).
+> - New in 1.3, Hand Lists on the home screen: lists of special hands to read, and lists the player makes. New Game can add them to a game. A list is kept on the device; the player can copy it as text, use the system share sheet, or paste in text.
 > - The match is saved on the device and resumes at next launch.
 > The iPhone, iPad and Mac versions work the same way.
 >
 > 4. EXTERNAL SERVICES
-> None. The app makes no network connections and uses no data providers, authentication services, payment processors, analytics, advertising or AI services. The computer opponents are ordinary game logic that runs on the device. The app contains no third-party code or SDKs, only Apple's frameworks. It has no in-app purchases. The app has links to its support website, privacy policy and source code; these open in the device's web browser.
+> None. The app makes no network connections and uses no data providers, authentication, payment, analytics, advertising or AI services. The computer opponents are ordinary game logic on the device. There is no third-party code, only Apple's frameworks, and no in-app purchases. The app has links to its support website, privacy policy and source code; these open in the device's web browser.
 >
 > 5. REGIONAL DIFFERENCES
-> The app works the same in every region where it is offered. It is in English only, and no feature or content depends on the region or locale.
+> None. The app is in English only and works the same everywhere.
 >
 > 6. REGULATED INDUSTRY AND THIRD-PARTY MATERIAL
 > The app is not in a regulated industry. Play is for points only: there is no real-money gambling, no betting and nothing to buy. The "stakes" and "pot" shown in some rule sets are score only.
-> The app contains no licensed or protected third-party material. Mahjong is a traditional game in the public domain, and the app uses no third-party brand, characters or artwork. The tiles and tables are drawn by the app's own code. The American rule set uses a card of hands written for this app; it does not reproduce any published card. The sound effects and spoken calls were generated for the app by the developer with an AI tool (OpenAI's ChatGPT) during development and are bundled as audio files; two effects (the shuffle and the tile slide) derive from a recording released under Creative Commons Zero, a public domain dedication.
+> Mahjong is a traditional game, and the app uses no third-party characters or artwork. Three lists of special hands give the names, tiles and values of hands as players of the Western game use them: one follows "The Mah Jong Player's Companion" by Patricia Thompson and Betty Maloney, which the app credits, and two follow scoring lists used by Australian clubs. The Vietnamese rules follow a book by Bridget Young, also credited in the app. The tiles and tables are drawn by the app's own code. The American rule set uses a card of hands written for this app; it does not reproduce any published card. The sound effects and spoken calls were generated for the app by the developer with an AI tool (OpenAI's ChatGPT) and are bundled as audio files; two effects (the shuffle and the tile slide) derive from a recording released under Creative Commons Zero, a public domain dedication.
 
 ## Answers for the forms
 
@@ -177,7 +190,8 @@ not in the repository.
 
 **App privacy:** data is not collected.
 
-**Content rights:** no third-party content.
+**Content rights:** answered "no third-party content" for 1.0. The owner decides whether that still
+stands with the hand lists of 1.3, which follow a published book and two clubs' lists.
 
 **Export compliance:** no encryption (already declared in the project).
 
