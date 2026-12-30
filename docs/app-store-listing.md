@@ -153,10 +153,10 @@ regulated or third-party material. The text below was drafted in answer
 (the box takes 4,000 characters), and the version was approved after the resubmission. What
 was pasted may differ from this draft in places. Keep the notes this full for later versions,
 and bring items 3 and 6 up to date when the screens or the sounds change. The recording is
-not in the repository.
+not in the repository. The notes for 1.3 leave it out; if App Review asks for one, it has to be
+made on a real device.
 
-> 1. SCREEN RECORDING
-> [link to the recording, or "Attached below."]
+> 1. ACCOUNTS, CONTENT AND PURCHASES
 > The app has no account registration or login, no service for posting or viewing other people's content, and no paid content or features inside the app, so there are none of those flows to show. It is paid for once on the App Store.
 >
 > 2. PURPOSE AND AUDIENCE
